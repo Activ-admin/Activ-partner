@@ -1,0 +1,93 @@
+# Flutter/Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+
+# Android
+android/.gradle/
+android/build/
+android/.kotlin/
+android/local.properties
+android/captures/
+android/key.jks
+*.keystore
+
+# iOS
+ios/.symlinks/
+ios/Pods/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/.generated/
+ios/Runner/GeneratedPluginRegistrant.*
+
+# Xcode
+*.pbxuser
+!default.pbxuser
+*.mode1v2
+!default.mode1v2
+*.mode2v2
+!default.mode2v2
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xccheckout
+*.moved-aside
+DerivedData
+*.hmap
+*.ipa
+*.xcuserstate
+**/xcshareddata/
+**/xcdebugger/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# VS Code
+.vscode/
+
+# IntelliJ / Android Studio
+.idea/
+*.iws
+out/
+
+# Claude AI
+.claude/
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+*.env
+.env.*
+!.env.example
+
+# Web
+
+# Old TypeORM backup
+typeorm-archive-20261029/
+
+# Logs
+*.log
+hs_err_pid*
+replay_pid*
+
+# macOS
+.DS_Store
+
+# Old performance reports
+ACTIV_PARTNER_*PERFORMANCE*.md

@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build output
+dist/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+.secrets/
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Uploads (keep folder, ignore files)
+uploads/*
+!uploads/.gitkeep
+
+# Coverage
+coverage/
+
+/generated/prisma
+/src/generated/prisma
+
+# Old TypeORM backup
+typeorm-archive-20261029/
+
+# Logs
+*.log
+hs_err_pid*
+replay_pid*
+
+# macOS
+.DS_Store
+
+# Old performance reports
+ACTIV_PARTNER_*PERFORMANCE*.md
+
+.DS_Store

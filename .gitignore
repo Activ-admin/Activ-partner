@@ -1,0 +1,20 @@
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+activ-frontend/.env
+
+# Old TypeORM backup
+typeorm-archive-20261029/
+
+# Logs
+*.log
+hs_err_pid*
+replay_pid*
+
+# macOS
+.DS_Store
+
+# Old performance reports
+ACTIV_PARTNER_*PERFORMANCE*.md
