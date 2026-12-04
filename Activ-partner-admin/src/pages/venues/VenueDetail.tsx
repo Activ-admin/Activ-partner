@@ -24,6 +24,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { PartnerEditor } from '../partners/PartnerEditor';
+import { VenueSectionEditor, sectionTitles, type VenueEditSection } from './VenueSectionEditor';
 import { venuesApi } from '../../api/venues.api';
 import { activityLogoUrl } from '../../utils/activityLogos';
 import { Badge } from '../../components/ui/Badge';
@@ -33,10 +34,34 @@ import { RejectModal } from './RejectModal';
 import { RequestChangesModal } from './RequestChangesModal';
 import { useToast } from '../../hooks/useToast';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
-import type { Venue, VenueAnswer, BankAccount } from '../../types';
+import type { Venue, VenueAnswer, VenueImage, BankAccount } from '../../types';
 import { isPdfUrl, openPdfDocument, resolveAssetUrl } from '../../utils/documents';
 
 const assetUrl = resolveAssetUrl;
+
+type GalleryPhoto = Pick<VenueImage, 'imageUrl' | 'caption' | 'isPrimary'>;
+type CategoryGallery = {
+  name: string;
+  services: { id: string; name: string; photos: GalleryPhoto[] }[];
+};
+
+function PhotoGrid({ photos, label }: { photos: GalleryPhoto[]; label: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {photos.map((photo, index) => (
+        <div key={`${photo.imageUrl}-${index}`} className="relative aspect-video overflow-hidden rounded-lg bg-gray-100">
+          <img src={assetUrl(photo.imageUrl)} alt={photo.caption || `${label} photo ${index + 1}`}
+            loading="lazy" className="h-full w-full object-cover" />
+          {photo.isPrimary && (
+            <span className="absolute left-1 top-1 rounded bg-primary-600 px-1.5 py-0.5 text-xs font-medium text-white">
+              Cover
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const questionLabel = (answer: VenueAnswer) => {
   const question = typeof answer.question === 'object' ? (answer.question as any) : null;
@@ -95,7 +120,8 @@ export const VenueDetail: React.FC = () => {
   const queryClient = useQueryClient();
   const { success, error } = useToast();
 
-  const [partnerEditorOpen, setPartnerEditorOpen] = useState(false);
+  const [partnerEditorSection, setPartnerEditorSection] = useState<'profile' | 'bank' | null>(null);
+  const [venueEditor, setVenueEditor] = useState<{ section: VenueEditSection; serviceId?: string } | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -253,6 +279,40 @@ export const VenueDetail: React.FC = () => {
     items.findIndex((item) => item.id === category.id) === index,
   );
 
+  const images = venue.images ?? [];
+  const imagesByService = new Map<string, VenueImage[]>();
+  for (const image of images) {
+    if (!image.venueServiceId) continue;
+    const photos = imagesByService.get(image.venueServiceId) ?? [];
+    photos.push(image);
+    imagesByService.set(image.venueServiceId, photos);
+  }
+  const categoryGalleries = new Map<string, CategoryGallery>();
+  const activityPhotoUrls = new Set<string>();
+  for (const service of venue.services ?? []) {
+    const savedPhotos = new Map((imagesByService.get(service.id) ?? []).map(photo => [photo.imageUrl, photo]));
+    const cover = service.coverImageUrl || service.imageUrl;
+    const urls = [...new Set([...savedPhotos.keys(), ...(service.imageUrls ?? []), ...(cover ? [cover] : [])])];
+    if (!urls.length) continue;
+    const categoryId = service.categoryId || service.category?.id;
+    const key = categoryId || service.id;
+    const name = listedCategories.find(category => category.id === categoryId)?.name || service.category?.name || service.name;
+    const group: CategoryGallery = categoryGalleries.get(key) ?? { name, services: [] };
+    const photos = urls.map(imageUrl => {
+      activityPhotoUrls.add(imageUrl);
+      const saved = savedPhotos.get(imageUrl);
+      return { imageUrl, caption: saved?.caption, isPrimary: cover ? imageUrl === cover : !!saved?.isPrimary };
+    });
+    group.services.push({ id: service.id, name: service.name, photos });
+    categoryGalleries.set(key, group);
+  }
+  const venuePhotos = images.filter(image => !image.venueServiceId &&
+    (image.venueServiceId === null || !activityPhotoUrls.has(image.imageUrl)));
+  const serviceIds = new Set(venue.services?.map(service => service.id));
+  const otherActivityPhotos = images.filter(image => image.venueServiceId && !serviceIds.has(image.venueServiceId));
+  const photoCount = venuePhotos.length + otherActivityPhotos.length + Array.from(categoryGalleries.values())
+    .reduce((total, group) => total + group.services.reduce((count, service) => count + service.photos.length, 0), 0);
+
   // Group answers by their question's categoryId, looked up from allCategories
   const answerGroups: { catId: string; catName: string; catIcon?: string; answers: VenueAnswer[] }[] = [];
   const catIndexMap: Record<string, number> = {};
@@ -274,6 +334,13 @@ export const VenueDetail: React.FC = () => {
     const cat = allCategories.find((c: any) => c.id === catId);
     return { catId, catName: cat?.name ?? catId, entries };
   });
+  const editButton = (section: VenueEditSection, serviceId?: string, label = 'Edit') => (
+    <button type="button" className="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5"
+      aria-label={`Edit ${sectionTitles[section]}${serviceId ? ` for ${venue.services?.find(service => service.id === serviceId)?.name}` : ''}`}
+      onClick={() => setVenueEditor({ section, serviceId })}>
+      <Pencil size={14} /> {label}
+    </button>
+  );
 
   return (
     <div className="space-y-5 max-w-5xl">
@@ -385,7 +452,7 @@ export const VenueDetail: React.FC = () => {
                     : 'Complete the bank details and set the account status to Approved after verifying them.'}
               </p>
               {partnerId && (
-                <button type="button" onClick={() => setPartnerEditorOpen(true)} className="mt-1 font-medium underline">
+                <button type="button" onClick={() => setPartnerEditorSection('bank')} className="mt-1 font-medium underline">
                   Edit partner bank details
                 </button>
               )}
@@ -409,6 +476,7 @@ export const VenueDetail: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-100 p-5">
             <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <Building2 size={16} className="text-gray-400" /> Venue Information
+              {editButton('information')}
             </h3>
             <div className="space-y-3">
               <InfoRow label="Description" value={venue.description} />
@@ -451,12 +519,14 @@ export const VenueDetail: React.FC = () => {
           </div>
 
           {/* Availability */}
-          {availGroups.length > 0 && (
+          {allCategories.length > 0 && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <Calendar size={16} className="text-gray-400" /> Availability Schedule
+                {editButton('availability')}
               </h3>
               <div className="space-y-5">
+                {!availGroups.length && <p className="text-sm text-gray-500">No availability configured.</p>}
                 {availGroups.map((group) => (
                   <div key={group.catId}>
                     {/* Show category header only when there are multiple category groups */}
@@ -499,6 +569,7 @@ export const VenueDetail: React.FC = () => {
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <DollarSign size={16} className="text-gray-400" /> Services &amp; Pricing
+                {editButton('services')}
               </h3>
               <div className="space-y-3">
                 {venue.services.map((svc) => (
@@ -507,9 +578,9 @@ export const VenueDetail: React.FC = () => {
                     className="p-3 bg-gray-50 rounded-lg"
                   >
                     <div className="flex items-start gap-4">
-                      {assetUrl((svc as any).coverImageUrl ?? svc.imageUrl) && (
+                      {assetUrl(svc.coverImageUrl ?? svc.imageUrl) && (
                         <img
-                          src={assetUrl((svc as any).coverImageUrl ?? svc.imageUrl)}
+                          src={assetUrl(svc.coverImageUrl ?? svc.imageUrl)}
                           alt={svc.name}
                           className="w-14 h-14 object-cover rounded-lg shrink-0"
                         />
@@ -536,19 +607,10 @@ export const VenueDetail: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    {/* Multiple service images */}
-                    {Array.isArray((svc as any).imageUrls) && (svc as any).imageUrls.length > 1 && (
-                      <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {(svc as any).imageUrls.map((url: string, i: number) => (
-                          <img
-                            key={i}
-                            src={assetUrl(url)}
-                            alt={`${svc.name} ${i + 1}`}
-                            className="w-full aspect-square object-cover rounded-md"
-                          />
-                        ))}
-                      </div>
-                    )}
+                    <div className="mt-2 flex flex-wrap justify-end gap-2">
+                      {editButton('services', svc.id, 'Edit service')}
+                      {editButton('photos', svc.id, 'Edit photos')}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -556,12 +618,13 @@ export const VenueDetail: React.FC = () => {
           )}
 
           {/* Amenities */}
-          {amenities.length > 0 && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Star size={16} className="text-gray-400" /> Amenities
+                {editButton('amenities')}
               </h3>
               <div className="flex flex-wrap gap-2">
+                {!amenities.length && <p className="text-sm text-gray-500">No amenities configured.</p>}
                 {amenities.map((a, i) => (
                   <span
                     key={i}
@@ -572,41 +635,46 @@ export const VenueDetail: React.FC = () => {
                 ))}
               </div>
             </div>
-          )}
 
-          {/* Images */}
-          {venue.images && venue.images.length > 0 && (
-            <div className="bg-white rounded-xl border border-gray-100 p-5">
-              <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                <Image size={16} className="text-gray-400" /> Photos ({venue.images.length})
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {venue.images.map((img) => (
-                  <div
-                    key={img.id}
-                    className="relative aspect-video rounded-lg overflow-hidden bg-gray-100"
-                  >
-                    <img
-                      src={assetUrl(img.imageUrl)}
-                      alt={img.caption ?? 'Venue photo'}
-                      className="w-full h-full object-cover"
-                    />
-                    {img.isPrimary && (
-                      <span className="absolute top-1 left-1 text-xs bg-primary-600 text-white px-1.5 py-0.5 rounded font-medium">
-                        Primary
-                      </span>
+          <div className="space-y-4 rounded-xl border border-gray-100 bg-white p-5">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+              <Image size={16} className="text-gray-400" /> Photos ({photoCount})
+              {editButton('photos')}
+            </h3>
+            {!photoCount && <p className="text-sm text-gray-500">No photos uploaded.</p>}
+            {Array.from(categoryGalleries.entries(), ([key, group]) => (
+              <section key={key} aria-label={`${group.name} photos`} className="space-y-3 rounded-lg border border-gray-100 p-3">
+                <h4 className="text-sm font-semibold text-gray-900">{group.name}</h4>
+                {group.services.map(service => (
+                  <div key={service.id} className="space-y-2">
+                    {(group.services.length > 1 || service.name !== group.name) && (
+                      <h5 className="text-sm font-medium text-gray-700">{service.name}</h5>
                     )}
+                    <PhotoGrid photos={service.photos} label={service.name} />
                   </div>
                 ))}
-              </div>
-            </div>
-          )}
+              </section>
+            ))}
+            {venuePhotos.length > 0 && (
+              <section aria-label="Venue photos" className="space-y-2">
+                <h4 className="text-sm font-semibold text-gray-900">Venue photos</h4>
+                <PhotoGrid photos={venuePhotos} label="Venue" />
+              </section>
+            )}
+            {otherActivityPhotos.length > 0 && (
+              <section aria-label="Other activity photos" className="space-y-2">
+                <h4 className="text-sm font-semibold text-gray-900">Other activity photos</h4>
+                <PhotoGrid photos={otherActivityPhotos} label="Activity" />
+              </section>
+            )}
+          </div>
 
           {/* Venue Answers — grouped by category */}
           {answerGroups.length > 0 && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <ClipboardList size={16} className="text-gray-400" /> Q&amp;A Responses
+                {editButton('answers')}
               </h3>
               <div className="space-y-5">
                 {answerGroups.map((group) => (
@@ -672,7 +740,7 @@ export const VenueDetail: React.FC = () => {
                 <InfoRow label="Account Holder" value={partner.bankAccountHolderName || bankAccount?.accountHolderName} />
               </div>
               {partnerId && <div className="mt-4 flex justify-end border-t border-gray-100 pt-4">
-                <button type="button" onClick={() => setPartnerEditorOpen(true)} className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto">
+                <button type="button" onClick={() => setPartnerEditorSection('profile')} className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto">
                   <Pencil size={14} /> Edit partner
                 </button>
               </div>}
@@ -680,10 +748,11 @@ export const VenueDetail: React.FC = () => {
           )}
 
           {/* KYC Documents — data comes from venue.partner (flat object) */}
-          {partner && (partner.aadhaarNumber || partner.panCardUrl || partner.aadhaarCardUrl || partner.gstinDocUrl) && (
+          {partner && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <ShieldCheck size={16} className="text-gray-400" /> KYC Documents
+                {editButton('legal')}
               </h3>
               <div className="space-y-4">
 
@@ -718,6 +787,8 @@ export const VenueDetail: React.FC = () => {
                   Not Submitted
                 </span>
               )}
+              {partnerId && <button type="button" className="btn-secondary inline-flex items-center gap-1.5"
+                aria-label="Edit bank details" onClick={() => setPartnerEditorSection('bank')}><Pencil size={14} /> Edit</button>}
             </div>
             {bankAccount ? (
               <div className="space-y-3">
@@ -754,13 +825,14 @@ export const VenueDetail: React.FC = () => {
           </div>
 
           {/* Categories (multi-category support) */}
-          {allCategories.length > 0 && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Tag size={16} className="text-gray-400" />
                 {allCategories.length > 1 ? `Categories (${allCategories.length})` : 'Category'}
+                {editButton('categories')}
               </h3>
               <div className="space-y-2">
+                {!allCategories.length && <p className="text-sm text-gray-500">No categories selected.</p>}
                 {allCategories.map((cat: any, i: number) => (
                   <div key={cat.id ?? i} className="flex items-start gap-2">
                     <img src={activityLogoUrl(cat.name)} alt="" className="w-7 h-7 object-contain shrink-0" />
@@ -774,7 +846,6 @@ export const VenueDetail: React.FC = () => {
                 ))}
               </div>
             </div>
-          )}
 
           {/* Timeline */}
           <div className="bg-white rounded-xl border border-gray-100 p-5">
@@ -864,7 +935,9 @@ export const VenueDetail: React.FC = () => {
       </div>
 
       {/* Modals */}
-      {partnerEditorOpen && partnerId && <PartnerEditor key={partnerId} id={partnerId} onClose={() => setPartnerEditorOpen(false)} />}
+      {partnerEditorSection && partnerId && <PartnerEditor key={partnerId} id={partnerId}
+        section={partnerEditorSection} onClose={() => setPartnerEditorSection(null)} />}
+      {venueEditor && <VenueSectionEditor venue={venue} {...venueEditor} onClose={() => setVenueEditor(null)} />}
       <ApproveModal
         open={approveOpen}
         venueName={venue.name}

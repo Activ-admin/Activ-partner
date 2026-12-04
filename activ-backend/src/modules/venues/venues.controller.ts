@@ -39,7 +39,7 @@ import { ManageActivityDto } from "./dto/manage-activity.dto";
 import { AdminCreateVenueDto } from "./dto/admin-create-venue.dto";
 import { UpdateVenueDto } from "./dto/update-venue.dto";
 import { VenueApprovalDto } from "./dto/venue-approval.dto";
-import { AddVenueServiceDto } from "./dto/add-venue-service.dto";
+import { AddVenueServiceDto, UpdateVenueServiceDto } from "./dto/add-venue-service.dto";
 import { SubmitVenueUpdateDto } from "./dto/submit-venue-update.dto";
 import { ReviewVenueUpdateDto } from "./dto/review-venue-update.dto";
 import { CreateVenueActivityDto } from "./dto/create-venue-activity.dto";
@@ -239,10 +239,10 @@ export class VenuesController {
 
   @Patch(":id/availability")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER)
+  @Roles(UserRole.PARTNER, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: "Set venue operating days and timings per category (Partner only)",
+    summary: "Set venue operating days and timings per category",
     description:
       "Save per-category day-wise availability. Each category can have different operating hours per day.",
   })
@@ -323,6 +323,7 @@ export class VenuesController {
       id,
       body.venue_timing,
       user.id,
+      user.role === UserRole.ADMIN,
     );
     return { message: "Venue availability saved successfully", data };
   }
@@ -525,17 +526,18 @@ export class VenuesController {
 
   @Patch("services/:serviceId")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: "Update a venue service (Partner only)" })
+  @Roles(UserRole.PARTNER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Update a venue service" })
   async updateService(
     @Param("serviceId", ParseUUIDPipe) serviceId: string,
-    @Body() serviceDto: AddVenueServiceDto,
+    @Body() serviceDto: UpdateVenueServiceDto,
     @CurrentUser() user: any,
   ) {
     const data = await this.venuesService.updateService(
       serviceId,
       serviceDto,
       user.id,
+      user.role === UserRole.ADMIN,
     );
     return { message: "Service updated successfully", data };
   }
@@ -678,26 +680,26 @@ export class VenuesController {
 
   @Delete("images/:imageId")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER)
+  @Roles(UserRole.PARTNER, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Remove a venue image (Partner only)" })
+  @ApiOperation({ summary: "Remove a venue or activity photo" })
   async removeImage(
     @Param("imageId", ParseUUIDPipe) imageId: string,
     @CurrentUser() user: any,
   ) {
-    await this.venuesService.removeImage(imageId, user.id);
+    await this.venuesService.removeImage(imageId, user.id, user.role === UserRole.ADMIN);
     return { message: "Image removed successfully", data: null };
   }
 
   @Patch("images/:imageId/set-primary")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER)
-  @ApiOperation({ summary: "Set an image as primary (Partner only)" })
+  @Roles(UserRole.PARTNER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Set a primary venue photo or activity cover" })
   async setPrimaryImage(
     @Param("imageId", ParseUUIDPipe) imageId: string,
     @CurrentUser() user: any,
   ) {
-    const data = await this.venuesService.setPrimaryImage(imageId, user.id);
+    const data = await this.venuesService.setPrimaryImage(imageId, user.id, user.role === UserRole.ADMIN);
     return { message: "Primary image set successfully", data };
   }
 
@@ -876,10 +878,10 @@ export class VenuesController {
 
   @Post("activities/:serviceId/images")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER)
+  @Roles(UserRole.PARTNER, UserRole.ADMIN)
   @ApiOperation({
     summary:
-      "Steps 2/3 — Upload images for an activity (min 4 enforced at submit, not here)",
+      "Upload images for an activity",
   })
   @ApiConsumes("multipart/form-data")
   @ApiBody({
@@ -928,6 +930,7 @@ export class VenuesController {
       urls,
       user.id,
       replaceImages === "true",
+      user.role === UserRole.ADMIN,
     );
     return { message: "Activity images uploaded successfully", data };
   }
@@ -1344,6 +1347,36 @@ export class VenuesController {
   }
 
   // ============ Admin Endpoints ============
+
+  @Post("admin/:id/images")
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @UseInterceptors(FilesInterceptor("images", 12, {
+    storage: memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+  }))
+  async uploadVenueImages(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentUser() user: any,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    if (!files?.length) throw new BadRequestException("Please select at least one image");
+    const urls = await this.cloudinaryService.uploadFiles(files, "activ/venues", "image");
+    return { data: await this.venuesService.addImages(id, urls, user.id, true) };
+  }
+
+  @Patch("admin/:id/answers/:answerId")
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  async editVenueAnswer(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("answerId", ParseUUIDPipe) answerId: string,
+    @Body("answer") answer: unknown,
+  ) {
+    if (answer == null) throw new BadRequestException("An answer is required");
+    await this.venuesService.editAdminAnswer(id, answerId, answer);
+    return { message: "Answer saved successfully" };
+  }
 
   @Post("admin/create")
   @ApiBearerAuth()

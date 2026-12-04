@@ -35,6 +35,23 @@ export const venuesApi = {
     api.get('/venues/admin/pending', { params }),
   getStats: () => api.get('/venues/admin/stats'),
   getById: (id: string) => api.get(`/venues/admin/${id}`),
+  update: (id: string, data: object) => api.patch(`/venues/${id}`, data),
+  updateService: (id: string, data: object) => api.patch(`/venues/services/${id}`, data),
+  updateAvailability: (id: string, venue_timing: object) => api.patch(`/venues/${id}/availability`, { venue_timing }),
+  updateAnswer: (venueId: string, answerId: string, answer: unknown) =>
+    api.patch(`/venues/admin/${venueId}/answers/${answerId}`, { answer }),
+  uploadPhotos: (venueId: string, serviceId: string | undefined, files: File[]) => {
+    const data = new FormData();
+    files.forEach(file => data.append('images', file));
+    return api.post(serviceId ? `/venues/activities/${serviceId}/images` : `/venues/admin/${venueId}/images`, data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  setPrimaryPhoto: (id: string) => api.patch(`/venues/images/${id}/set-primary`),
+  removePhoto: (id: string) => api.delete(`/venues/images/${id}`),
+  updateLegal: (id: string, data: FormData) => api.patch(`/venues/${id}/legal`, data, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }),
   processApproval: (id: string, data: { status: string; reason?: string }) =>
     api.patch(`/venues/admin/${id}/approval`, data),
   approve: (id: string) =>

@@ -25,7 +25,7 @@ import { fillAgreementAcceptance } from "./agreement-pdf-layout";
 import { CreateVenueDto } from "./dto/create-venue.dto";
 import { UpdateVenueDto } from "./dto/update-venue.dto";
 import { VenueApprovalDto } from "./dto/venue-approval.dto";
-import { AddVenueServiceDto } from "./dto/add-venue-service.dto";
+import { AddVenueServiceDto, UpdateVenueServiceDto } from "./dto/add-venue-service.dto";
 import { CreateVenueActivityDto } from "./dto/create-venue-activity.dto";
 import { SetActivityAmenitiesDto } from "./dto/set-activity-amenities.dto";
 import { ActivityApprovalDto } from "./dto/activity-approval.dto";
@@ -1893,6 +1893,7 @@ export class VenuesService {
       >
     >,
     partnerId: string,
+    isAdmin = false,
   ): Promise<any> {
     const venue = await this.prisma.venues.findUnique({
       where: { id: venueId },
@@ -1900,7 +1901,7 @@ export class VenuesService {
     if (!venue)
       throw new NotFoundException(`Venue with id ${venueId} not found`);
 
-    if (venue.partner_id !== partnerId) {
+    if (!isAdmin && venue.partner_id !== partnerId) {
       throw new ForbiddenException("You can only update your own venue");
     }
 
@@ -2094,6 +2095,14 @@ export class VenuesService {
     return saved;
   }
 
+  async editAdminAnswer(venueId: string, answerId: string, answer: any) {
+    const updated = await this.prisma.partner_venue_answers.updateMany({
+      where: { id: answerId, venue_id: venueId },
+      data: { answer, updated_at: new Date() },
+    });
+    if (!updated.count) throw new NotFoundException("Venue answer not found");
+  }
+
   async update(
     id: string,
     updateVenueDto: UpdateVenueDto,
@@ -2241,6 +2250,8 @@ export class VenuesService {
               },
             });
         }
+        if (currentUser.role === UserRole.ADMIN)
+          await syncLegacyActivityVisibility(tx, id);
       }
     });
     if (answers?.length) await this.saveAnswers(id, answers, venue.partnerId);
@@ -2841,11 +2852,14 @@ export class VenuesService {
     serviceId: string,
     coverUrl: string,
     partnerId: string,
+    isAdmin = false,
+    photoId?: string,
   ): Promise<any> {
-    await this.findManagedActivity(serviceId, partnerId);
+    await this.findManagedActivity(serviceId, partnerId, isAdmin);
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       const image = await tx.partner_venue_images.findFirst({
-        where: { venue_service_id: serviceId, url: coverUrl },
+        where: { venue_service_id: serviceId, ...(photoId ? { id: photoId } : { url: coverUrl }) },
       });
       if (!image)
         throw new BadRequestException(
@@ -2867,11 +2881,16 @@ export class VenuesService {
     serviceId: string,
     imageUrl: string,
     partnerId: string,
+    isAdmin = false,
+    photoId?: string,
   ): Promise<any> {
-    await this.findManagedActivity(serviceId, partnerId);
+    await this.findManagedActivity(serviceId, partnerId, isAdmin);
+    if (typeof imageUrl !== "string" || !imageUrl.trim())
+      throw new BadRequestException("A photo URL is required");
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       await tx.partner_venue_images.deleteMany({
-        where: { venue_service_id: serviceId, url: imageUrl },
+        where: { venue_service_id: serviceId, ...(photoId ? { id: photoId } : { url: imageUrl }) },
       });
       const images = await tx.partner_venue_images.findMany({
         where: { venue_service_id: serviceId },
@@ -2892,15 +2911,17 @@ export class VenuesService {
     venueId: string,
     imageUrls: string[],
     partnerId: string,
+    isAdmin = false,
   ): Promise<any[]> {
     const venue = await this.findOne(venueId);
-    if (venue.partnerId !== partnerId)
+    if (!isAdmin && venue.partnerId !== partnerId)
       throw new ForbiddenException(
         "You can only add images to your own venues",
       );
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
       const existing = await tx.partner_venue_images.findMany({
-        where: { venue_id: venueId },
+        where: { venue_id: venueId, venue_service_id: null },
         orderBy: { sort_order: "asc" },
       });
       const rows = imageUrls.map((url, index) => ({
@@ -2921,42 +2942,58 @@ export class VenuesService {
     });
   }
 
-  async removeImage(imageId: string, partnerId: string): Promise<void> {
+  async removeImage(imageId: string, partnerId: string, isAdmin = false): Promise<void> {
     const image = await this.prisma.partner_venue_images.findUnique({
       where: { id: imageId },
       include: { venues: true },
     });
     if (!image) throw new NotFoundException("Image not found");
-    if (image.venues.partner_id !== partnerId)
+    if (!isAdmin && image.venues.partner_id !== partnerId)
       throw new ForbiddenException("Access denied");
     if (image.venue_service_id)
       await this.deleteServiceImage(
         image.venue_service_id,
         image.url,
         partnerId,
+        isAdmin,
+        isAdmin ? image.id : undefined,
       );
-    else
-      await this.prisma.partner_venue_images.delete({ where: { id: imageId } });
+    else {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM venues WHERE id = ${image.venue_id}::uuid FOR UPDATE`;
+        await tx.partner_venue_images.deleteMany({ where: { id: imageId } });
+        const remaining = await tx.partner_venue_images.findMany({
+          where: { venue_id: image.venue_id, venue_service_id: null },
+          orderBy: { sort_order: "asc" },
+        });
+        if (remaining.length && !remaining.some((photo) => photo.is_primary)) {
+          await tx.partner_venue_images.update({ where: { id: remaining[0].id }, data: { is_primary: true } });
+        }
+      });
+    }
   }
 
-  async setPrimaryImage(imageId: string, partnerId: string): Promise<any> {
+  async setPrimaryImage(imageId: string, partnerId: string, isAdmin = false): Promise<any> {
     const image = await this.prisma.partner_venue_images.findUnique({
       where: { id: imageId },
       include: { venues: true },
     });
     if (!image) throw new NotFoundException("Image not found");
-    if (image.venues.partner_id !== partnerId)
+    if (!isAdmin && image.venues.partner_id !== partnerId)
       throw new ForbiddenException("Access denied");
-    await this.prisma.$transaction([
-      this.prisma.partner_venue_images.updateMany({
-        where: { venue_id: image.venue_id },
+    if (isAdmin && image.venue_service_id)
+      return this.setServiceCover(image.venue_service_id, image.url, partnerId, true, image.id);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM venues WHERE id = ${image.venue_id}::uuid FOR UPDATE`;
+      await tx.partner_venue_images.updateMany({
+        where: { venue_id: image.venue_id, ...(isAdmin ? { venue_service_id: null } : {}) },
         data: { is_primary: false },
-      }),
-      this.prisma.partner_venue_images.update({
+      });
+      await tx.partner_venue_images.update({
         where: { id: imageId },
         data: { is_primary: true, updated_at: new Date() },
-      }),
-    ]);
+      });
+    });
     return {
       id: imageId,
       venueId: image.venue_id,
@@ -3012,10 +3049,21 @@ export class VenuesService {
 
   async updateService(
     serviceId: string,
-    serviceDto: Partial<AddVenueServiceDto>,
+    serviceDto: UpdateVenueServiceDto,
     partnerId: string,
+    isAdmin = false,
   ): Promise<VenueService> {
-    const service = await this.findManagedActivity(serviceId, partnerId);
+    const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
+    partnerId = service.venues.partner_id;
+    if (isAdmin && serviceDto.pricePerHour !== undefined &&
+        (serviceDto.pricePerHour < 0 || !Number.isSafeInteger(Math.round(serviceDto.pricePerHour * 100)))) {
+      throw new BadRequestException("Enter a valid non-negative service price");
+    }
+    if (isAdmin && [serviceDto.capacity, serviceDto.minDuration, serviceDto.maxDuration].some(
+      (value) => value !== undefined && (!Number.isInteger(value) || value < 1 || value > 2147483647),
+    )) {
+      throw new BadRequestException("Capacity and duration must be positive whole numbers");
+    }
     await this.prisma.partner_venue_services.update({
       where: { id: serviceId },
       data: {
@@ -3039,6 +3087,13 @@ export class VenuesService {
         ...(serviceDto.capacity !== undefined
           ? { capacity: serviceDto.capacity }
           : {}),
+        ...(serviceDto.amenities ? {
+          partner_service_amenities: {
+            deleteMany: {},
+            create: [...new Set(serviceDto.amenities.map((value) => value.trim()).filter(Boolean))]
+              .map((title, sort_order) => ({ title, sort_order })),
+          },
+        } : {}),
         updated_at: new Date(),
       },
     });
@@ -3362,7 +3417,7 @@ export class VenuesService {
   // a VenueService scoped to one Category, with its own draft -> pending ->
   // approved/rejected review — independent of the parent Venue's status.
 
-  private async findManagedActivity(serviceId: string, partnerId: string) {
+  private async findManagedActivity(serviceId: string, partnerId: string, isAdmin = false) {
     const service = await this.prisma.partner_venue_services.findUnique({
       where: { id: serviceId },
       include: {
@@ -3372,7 +3427,7 @@ export class VenuesService {
       },
     });
     if (!service) throw new NotFoundException("Activity not found");
-    if (!partnerId || service.venues.partner_id !== partnerId) {
+    if (!isAdmin && (!partnerId || service.venues.partner_id !== partnerId)) {
       throw new ForbiddenException(
         "You can only manage activities on your own venues",
       );
@@ -4178,8 +4233,9 @@ export class VenuesService {
     newUrls: string[],
     partnerId: string,
     replaceImages = false,
+    isAdmin = false,
   ): Promise<any> {
-    const service = await this.findManagedActivity(serviceId, partnerId);
+    const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       if (replaceImages) {

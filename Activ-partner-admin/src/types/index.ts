@@ -108,6 +108,7 @@ export type VenueStatus = 'pending' | 'approved' | 'rejected' | 'suspended' | 'd
 export interface VenueImage {
   id: string;
   venueId: string;
+  venueServiceId?: string | null;
   imageUrl: string;
   isPrimary: boolean;
   caption?: string;
@@ -127,6 +128,8 @@ export interface VenueService {
   maxDuration?: number;
   capacity?: number;
   imageUrl?: string;
+  coverImageUrl?: string;
+  imageUrls?: string[];
   isActive: boolean;
   categoryId?: string;
   category?: Category;
@@ -167,7 +170,7 @@ export interface VenueAnswer {
 
 export interface VenueAvailabilityEntry {
   day: string;
-  slots: { openTime: string; closeTime: string }[];
+  slots: { openTime: string; closeTime: string; capacity?: number; price?: number; discountedPrice?: number }[];
 }
 
 export interface Venue {
@@ -183,6 +186,10 @@ export interface Venue {
   name: string;
   description?: string;
   address: string;
+  flatBuilding?: string;
+  venuePhone?: string;
+  locationUrl?: string;
+  commission?: number;
   city: string;
   state: string;
   country: string;

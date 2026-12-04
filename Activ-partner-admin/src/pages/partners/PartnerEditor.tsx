@@ -138,7 +138,7 @@ export const validateBankField = (key: string, val: string | undefined): string 
   return null;
 };
 
-export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
+export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?: 'profile' | 'bank' }> = ({ id, onClose, section }) => {
   const submitting = useRef(false);
   const uploadingRef = useRef(false);
   const [uploading, setUploading] = useState(false);
@@ -251,7 +251,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
     aadhaarCardUrl: { kind: 'aadhaar', label: 'Aadhaar document' },
   };
 
-  const hasGroupErrors = groups.some(group =>
+  const visibleGroups = section === 'bank' ? [] : section === 'profile' ? groups.slice(0, 2) : groups;
+  const hasGroupErrors = visibleGroups.some(group =>
     group.fields.some(([key]) => Boolean(validateField(key, value(key))))
   );
 
@@ -264,10 +265,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
       validateBankField('upiId', bank.upiId)
     );
   };
-  const hasBankErrors = accounts.some(bankHasError);
+  const hasBankErrors = section !== 'profile' && accounts.some(bankHasError);
   const hasValidationErrors = Boolean(hasGroupErrors || hasBankErrors);
 
-  return <Modal open onClose={close} title="Partner details" size="xl" subtitle={id}>
+  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={id}>
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
       <form className="space-y-6" onSubmit={event => {
         event.preventDefault();
@@ -282,7 +283,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
       }}>
         <fieldset disabled={mutation.isPending || uploading} className="space-y-6">
           <p className="text-xs text-gray-500">Created: {formatIndiaDateTime(partner.createdAt)} | Updated: {formatIndiaDateTime(partner.updatedAt)} | Venues: {partner.venueCount ?? 0}</p>
-          {groups.map(group => <section key={group.title} className="space-y-3">
+          {visibleGroups.map(group => <section key={group.title} className="space-y-3">
             <h4 className="font-semibold text-gray-900">{group.title}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{group.fields.map(([key, label]) => {
               const val = value(key);
@@ -314,7 +315,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
               </div>;
             })}</div>
           </section>)}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {section !== 'bank' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {([
               ['status', 'Account status', accountStatusOptions],
               ['kycStatus', 'Verification status', kycStatusOptions],
@@ -331,8 +332,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
                 />
               </label>
             ))}
-          </div>
-          <section className="space-y-3"><h4 className="font-semibold text-gray-900">Bank accounts</h4>
+          </div>}
+          {section !== 'profile' && <section className="space-y-3"><h4 className="font-semibold text-gray-900">Bank accounts</h4>
             {accounts.length === 0 && <p className="text-sm text-gray-500">No bank accounts added.</p>}
             {accounts.map((bank, index) => <div key={bank.id ?? index} className="border rounded-lg p-3 space-y-3">
               <h5 className="text-sm font-medium">Account {index + 1}</h5>
@@ -410,7 +411,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void }> = ({ i
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="cursor-pointer disabled:cursor-not-allowed" checked={bank.isPrimary} onChange={event => updateBank(index, 'isPrimary', event.target.checked)} />Primary account</label>
             </div>)}
             <button type="button" className="btn-secondary" onClick={() => setBanks([...accounts, { accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', accountType: 'Saving Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: accounts.length === 0, rejectionReason: '' }])}>Add bank account</button>
-          </section>
+          </section>}
         </fieldset>
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !banks) || hasValidationErrors}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}

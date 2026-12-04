@@ -18,14 +18,22 @@ describe('activity photo review uploads', () => {
     const files = [{ buffer: Buffer.from('photo') }] as Express.Multer.File[];
     await controller.uploadActivityImages('activity', { id: 'partner' }, files, 'true');
     expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
-      'activity', ['photo-url'], 'partner', true,
+      'activity', ['photo-url'], 'partner', true, false,
     );
   });
 
   it('preserves append behavior for other callers', async () => {
     await controller.uploadActivityImages('activity', { id: 'partner' }, [{ buffer: Buffer.from('photo') }] as Express.Multer.File[]);
     expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
-      'activity', ['photo-url'], 'partner', false,
+      'activity', ['photo-url'], 'partner', false, false,
+    );
+  });
+
+  it('allows an admin to append to the selected activity', async () => {
+    const files = [{ buffer: Buffer.from('photo') }] as Express.Multer.File[];
+    await controller.uploadActivityImages('activity', { id: 'admin', role: 'admin' }, files);
+    expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
+      'activity', ['photo-url'], 'admin', false, true,
     );
   });
 

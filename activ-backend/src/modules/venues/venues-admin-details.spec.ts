@@ -40,6 +40,7 @@ describe('admin venue detail access', () => {
       prisma: {
         venues: { findUnique: jest.fn(async ({ where }) => reviews[where.id] ?? null) },
         users: { findUnique: jest.fn(async () => ({ name: 'Test Admin' })) },
+        partner_venue_answers: { updateMany: jest.fn(async () => ({ count: 1 })) },
         partner_bank_accounts: { findFirst: jest.fn(async () => ({ id: 'bank-1', partner_id: 'partner', account_holder_name: 'Test Holder', bank_name: 'HDFC Bank', account_number: '1234567890', ifsc_code: 'HDFC0001234', account_type: 'SAVINGS', branch_name: 'Indore', cancelled_cheque_url: '/cheque.jpg', status: 'APPROVED', is_primary: true })) },
       },
       findOne: jest.fn(async (id: string) => {
@@ -80,6 +81,28 @@ describe('admin venue detail access', () => {
   });
 
   afterAll(async () => { await app?.close(); });
+
+  it.each(['admin', 'partner', 'team_member', 'user'])('limits answer editing for role %s', async (role) => {
+    const result = await fetch(`${url}/venues/admin/${pendingId}/answers/${approvedId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token(role)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer: ['Updated response'] }),
+    });
+    expect(result.status).toBe(role === 'admin' ? 200 : 403);
+    if (role === 'admin') expect(service['prisma'].partner_venue_answers.updateMany).toHaveBeenCalledWith({
+      where: { id: approvedId, venue_id: pendingId },
+      data: { answer: ['Updated response'], updated_at: expect.any(Date) },
+    });
+  });
+
+  it.each(['admin', 'partner', 'team_member', 'user'])('guards venue photo uploads for role %s', async (role) => {
+    const result = await fetch(`${url}/venues/admin/${pendingId}/images`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token(role)}` },
+      body: new FormData(),
+    });
+    expect(result.status).toBe(role === 'admin' ? 400 : 403);
+  });
 
   it('returns submitted pending details and normalized legal documents to admins', async () => {
     const response = await request(`admin/${pendingId}`, 'admin');
