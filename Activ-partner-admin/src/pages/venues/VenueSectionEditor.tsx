@@ -9,7 +9,6 @@ import { resolveAssetUrl } from '../../utils/documents';
 
 export const sectionTitles = {
   information: 'Venue information',
-  availability: 'Availability schedule',
   services: 'Services & pricing',
   amenities: 'Amenities',
   photos: 'Photos',
@@ -42,12 +41,6 @@ const documents = [
   ['aadhaarCard', 'Aadhaar card', 'aadhaarCardUrl', 'clearAadhaarCard'],
   ['panCard', 'PAN card', 'panCardUrl', 'clearPanCard'],
   ['gstinDoc', 'GST certificate', 'gstinDocUrl', 'clearGstinDoc'],
-] as const;
-const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-type EditSlot = { open: string; close: string; capacity: string; price: string; discountedPrice: string };
-const slotFields = [
-  ['open', 'Opening time'], ['close', 'Closing time'], ['capacity', 'Capacity'],
-  ['price', 'Price (₹)'], ['discountedPrice', 'Discounted price (₹)'],
 ] as const;
 
 const lines = (value: string) => value.split('\n').map(line => line.trim()).filter(Boolean);
@@ -84,22 +77,19 @@ function answerLabel(answer: VenueAnswer) {
   return question?.questionText || question?.question || 'Answer';
 }
 
-export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
-  venue: Venue; section: VenueEditSection; serviceId?: string; onClose: () => void;
+export function VenueSectionEditor({ venue, section, onClose }: {
+  venue: Venue; section: VenueEditSection; onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const services = venue.services ?? [];
   const categories = venue.categories?.length ? venue.categories : venue.category ? [venue.category] : [];
-  const [selectedService, setSelectedService] = useState(serviceId || (section === 'services' ? services[0]?.id : '') || '');
-  const [categoryId, setCategoryId] = useState(categories[0]?.id || Object.keys(venue.availability ?? {})[0] || '');
+  const [selectedService, setSelectedService] = useState((section === 'services' ? services[0]?.id : '') || '');
   const [categoryIds, setCategoryIds] = useState(() => [...new Set(services.length
     ? services.map(service => service.categoryId).filter((id): id is string => !!id)
     : categories.map(category => category.id))]);
-  const [schedule, setSchedule] = useState<Record<string, EditSlot[]>>(() => readSchedule(categoryId));
   const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadVersion, setUploadVersion] = useState(0);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
   const answer = venue.answers?.find(item => item.id === answerId);
@@ -110,17 +100,16 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
     enabled: section === 'categories',
   });
   const mutation = useMutation({
-    mutationFn: (save: () => Promise<unknown>) => save(),
-    onSuccess: async () => {
+    mutationFn: ({ save }: { save: () => Promise<unknown>; closeAfterSave?: boolean }) => save(),
+    onSuccess: async (_, { closeAfterSave }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['venue', venue.id] }),
         queryClient.invalidateQueries({ queryKey: ['venues'] }),
         queryClient.invalidateQueries({ queryKey: ['partners'] }),
       ]);
       toast.success('Changes saved');
-      if (section === 'photos') {
-        setRemovePhotoId('');
-      } else onClose();
+      setRemovePhotoId('');
+      if (closeAfterSave) onClose();
     },
   });
   const photos = (venue.images ?? []).filter(photo => (photo.venueServiceId || '') === selectedService);
@@ -132,15 +121,6 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
     mutation.reset();
   };
   const close = () => { if (!mutation.isPending) onClose(); };
-
-  function readSchedule(id: string) {
-    return Object.fromEntries((venue.availability?.[id] ?? []).map(({ day, slots }) => [
-      day.toLowerCase(), slots.map(({ openTime, closeTime, capacity, price, discountedPrice }) => ({
-        open: openTime, close: closeTime, capacity: capacity ? String(capacity) : '',
-        price: price ? String(price) : '', discountedPrice: String(discountedPrice ?? ''),
-      })),
-    ]));
-  }
 
   async function save(form: FormData) {
     switch (section) {
@@ -166,17 +146,6 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
       case 'categories':
         await venuesApi.update(venue.id, { categoryIds });
         return;
-      case 'availability': {
-        const schedulePayload = Object.fromEntries(Object.entries(schedule).map(([day, slots]) => [day, slots.map(slot => ({
-          open: slot.open,
-          close: slot.close,
-          ...(slot.capacity && { capacity: Number(slot.capacity) }),
-          ...(slot.price && { price: Number(slot.price) }),
-          ...(slot.discountedPrice && { discountedPrice: Number(slot.discountedPrice) }),
-        }))]));
-        await venuesApi.updateAvailability(venue.id, { [categoryId]: schedulePayload });
-        return;
-      }
       case 'answers': {
         if (!answer) return;
         const value = String(form.get('answer'));
@@ -204,24 +173,25 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
         if ([...payload.keys()].length) await venuesApi.updateLegal(venue.id, payload);
         return;
       }
-      case 'photos':
-        if (selectedFiles.length > 12 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
-          throw new Error('Upload up to 12 photos at a time, up to 5 MB each.');
-        }
-        await venuesApi.uploadPhotos(venue.id, service?.id, selectedFiles);
-        setSelectedFiles([]);
-        setUploadVersion(version => version + 1);
     }
+  }
+
+  async function uploadPhotos() {
+    if (selectedFiles.length > 12 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
+      throw new Error('Upload up to 12 photos at a time, up to 5 MB each.');
+    }
+    await venuesApi.uploadPhotos(venue.id, service?.id, selectedFiles);
+    setSelectedFiles([]);
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (section === 'photos' || mutation.isPending) return;
     const form = new FormData(event.currentTarget);
-    mutation.mutate(() => save(form));
+    mutation.mutate({ save: () => save(form), closeAfterSave: !selectedFiles.length });
   }
   const unavailable = (section === 'services' && !service) || (section === 'answers' && !answer)
-    || (section === 'availability' && !categoryId) || (section === 'categories' && (!categoryIds.length || !activeCategories.isSuccess))
-    || (section === 'photos' && !selectedFiles.length);
+    || (section === 'categories' && (!categoryIds.length || !activeCategories.isSuccess));
   const removedCategory = services.some(item => item.categoryId && !categoryIds.includes(item.categoryId));
 
   return <Modal open onClose={close} title={`Edit ${sectionTitles[section]}`} size="xl">
@@ -263,42 +233,6 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
             <input type="checkbox" required /> I confirm that services in removed categories will be archived.
           </label>}
         </>}
-        {section === 'availability' && <>
-          <label><span className="label">Category</span>
-            <select className="input w-full" value={categoryId} onChange={event => {
-              setCategoryId(event.target.value);
-              setSchedule(readSchedule(event.target.value));
-            }}>
-              {!categoryId && <option value="">Select a category</option>}
-              {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </label>
-          {categoryId && days.map(day => (
-            <div key={day} className="space-y-2 rounded-lg border p-3">
-              <h4 className="font-medium capitalize">{day}</h4>
-              {(schedule[day] ?? []).map((slot, index) => (
-                <div key={index} className="grid items-end gap-2 sm:grid-cols-3">
-                  {slotFields.map(([key, label]) => (
-                    <label key={key}><span className="label">{label}</span>
-                      <input className="input w-full" type={key === 'open' || key === 'close' ? 'text' : 'number'}
-                        required={key === 'open' || key === 'close'} step={key === 'capacity' ? 1 : 'any'} min={0}
-                        placeholder={key === 'open' || key === 'close' ? '09:00 AM' : undefined}
-                        value={slot[key]} onChange={event => setSchedule(current => ({
-                          ...current, [day]: current[day].map((item, i) => i === index ? { ...item, [key]: event.target.value } : item),
-                        }))} />
-                    </label>
-                  ))}
-                  <button type="button" className="btn-secondary" onClick={() => setSchedule(current => ({
-                    ...current, [day]: current[day].filter((_, i) => i !== index),
-                  }))}>Remove time range</button>
-                </div>
-              ))}
-              <button type="button" className="btn-secondary" onClick={() => setSchedule(current => ({
-                ...current, [day]: [...(current[day] ?? []), { open: '', close: '', capacity: '', price: '', discountedPrice: '' }],
-              }))}>Add time range</button>
-            </div>
-          ))}
-        </>}
         {section === 'answers' && (answer ? <>
           <label><span className="label">Question</span>
             <select className="input w-full" value={answerId} onChange={event => setAnswerId(event.target.value)}>
@@ -333,7 +267,8 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
             </div>
           ))}
         </>}
-        {section === 'photos' && <>
+        {(section === 'photos' || (section === 'services' && service)) && <section className="space-y-3">
+          {section === 'services' && <h4 className="text-sm font-semibold">Service photos</h4>}
           <div className="grid gap-3 sm:grid-cols-2">
             {photos.map((photo, index) => {
               const cover = service ? photoCover === photo.imageUrl : photo.isPrimary;
@@ -341,9 +276,9 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
                 <img className="aspect-video w-full rounded object-cover" src={resolveAssetUrl(photo.imageUrl)} alt={photo.caption || `Photo ${index + 1}`} />
                 <div className="flex flex-wrap items-center gap-2">
                   {cover ? <span className="text-sm font-medium">Cover photo</span>
-                    : <button type="button" className="btn-secondary" onClick={() => mutation.mutate(() => venuesApi.setPrimaryPhoto(photo.id))}>Set as cover</button>}
+                    : <button type="button" className="btn-secondary" onClick={() => mutation.mutate({ save: () => venuesApi.setPrimaryPhoto(photo.id) })}>Set as cover</button>}
                   {removePhotoId === photo.id ? <>
-                    <button type="button" className="btn-secondary text-red-700" onClick={() => mutation.mutate(() => venuesApi.removePhoto(photo.id))}>Confirm removal</button>
+                    <button type="button" className="btn-secondary text-red-700" onClick={() => mutation.mutate({ save: () => venuesApi.removePhoto(photo.id) })}>Confirm removal</button>
                     <button type="button" className="btn-secondary" onClick={() => setRemovePhotoId('')}>Keep photo</button>
                   </> : <button type="button" className="btn-secondary text-red-700" onClick={() => setRemovePhotoId(photo.id)}>Remove photo</button>}
                 </div>
@@ -351,17 +286,34 @@ export function VenueSectionEditor({ venue, section, serviceId, onClose }: {
             })}
           </div>
           <label><span className="label">Add photos</span>
-            <input key={`${selectedService}:${uploadVersion}`} type="file" multiple accept="image/*" className="w-full text-sm"
-              onChange={event => setSelectedFiles(Array.from(event.target.files ?? []))} />
+            <input type="file" multiple accept="image/*" className="w-full text-sm" onChange={event => {
+              const added = Array.from(event.currentTarget.files ?? []);
+              setSelectedFiles(files => [...files, ...added]);
+              event.currentTarget.value = '';
+            }} />
           </label>
-        </>}
+          <p className="text-xs text-gray-500">Select up to 12 photos per upload, 5 MB each.</p>
+          {selectedFiles.length > 0 && <ul className="space-y-1">
+            {selectedFiles.map((file, index) => (
+              <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 break-all">{file.name}</span>
+                <button type="button" aria-label={`Remove selected photo ${file.name}`} className="text-red-700"
+                  onClick={() => setSelectedFiles(files => files.filter((_, position) => position !== index))}>Remove</button>
+              </li>
+            ))}
+          </ul>}
+          <button type="button" className="btn-secondary" disabled={!selectedFiles.length || mutation.isPending}
+            onClick={() => mutation.mutate({ save: uploadPhotos })}>
+            Upload photos{selectedFiles.length > 0 && ` (${selectedFiles.length})`}
+          </button>
+        </section>}
       </fieldset>
       {mutation.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(mutation.error)}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-secondary" disabled={mutation.isPending} onClick={close}>{section === 'photos' ? 'Done' : 'Cancel'}</button>
-        <button type="submit" className="btn-primary" disabled={mutation.isPending || unavailable}>
-          {mutation.isPending ? 'Saving…' : section === 'photos' ? 'Upload photos' : 'Save changes'}
-        </button>
+        {section !== 'photos' && <button type="submit" className="btn-primary" disabled={mutation.isPending || unavailable}>
+          {mutation.isPending ? 'Saving…' : 'Save changes'}
+        </button>}
       </div>
     </form>
   </Modal>;

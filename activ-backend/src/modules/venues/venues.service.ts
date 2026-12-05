@@ -1893,7 +1893,6 @@ export class VenuesService {
       >
     >,
     partnerId: string,
-    isAdmin = false,
   ): Promise<any> {
     const venue = await this.prisma.venues.findUnique({
       where: { id: venueId },
@@ -1901,7 +1900,7 @@ export class VenuesService {
     if (!venue)
       throw new NotFoundException(`Venue with id ${venueId} not found`);
 
-    if (!isAdmin && venue.partner_id !== partnerId) {
+    if (venue.partner_id !== partnerId) {
       throw new ForbiddenException("You can only update your own venue");
     }
 

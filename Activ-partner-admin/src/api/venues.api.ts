@@ -37,7 +37,6 @@ export const venuesApi = {
   getById: (id: string) => api.get(`/venues/admin/${id}`),
   update: (id: string, data: object) => api.patch(`/venues/${id}`, data),
   updateService: (id: string, data: object) => api.patch(`/venues/services/${id}`, data),
-  updateAvailability: (id: string, venue_timing: object) => api.patch(`/venues/${id}/availability`, { venue_timing }),
   updateAnswer: (venueId: string, answerId: string, answer: unknown) =>
     api.patch(`/venues/admin/${venueId}/answers/${answerId}`, { answer }),
   uploadPhotos: (venueId: string, serviceId: string | undefined, files: File[]) => {

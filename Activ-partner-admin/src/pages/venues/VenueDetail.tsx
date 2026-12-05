@@ -121,7 +121,7 @@ export const VenueDetail: React.FC = () => {
   const { success, error } = useToast();
 
   const [partnerEditorSection, setPartnerEditorSection] = useState<'profile' | 'bank' | null>(null);
-  const [venueEditor, setVenueEditor] = useState<{ section: VenueEditSection; serviceId?: string } | null>(null);
+  const [venueEditor, setVenueEditor] = useState<VenueEditSection | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -334,11 +334,11 @@ export const VenueDetail: React.FC = () => {
     const cat = allCategories.find((c: any) => c.id === catId);
     return { catId, catName: cat?.name ?? catId, entries };
   });
-  const editButton = (section: VenueEditSection, serviceId?: string, label = 'Edit') => (
+  const editButton = (section: VenueEditSection) => (
     <button type="button" className="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5"
-      aria-label={`Edit ${sectionTitles[section]}${serviceId ? ` for ${venue.services?.find(service => service.id === serviceId)?.name}` : ''}`}
-      onClick={() => setVenueEditor({ section, serviceId })}>
-      <Pencil size={14} /> {label}
+      aria-label={`Edit ${sectionTitles[section]}`}
+      onClick={() => setVenueEditor(section)}>
+      <Pencil size={14} /> Edit
     </button>
   );
 
@@ -523,7 +523,6 @@ export const VenueDetail: React.FC = () => {
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <Calendar size={16} className="text-gray-400" /> Availability Schedule
-                {editButton('availability')}
               </h3>
               <div className="space-y-5">
                 {!availGroups.length && <p className="text-sm text-gray-500">No availability configured.</p>}
@@ -606,10 +605,6 @@ export const VenueDetail: React.FC = () => {
                           )}
                         </div>
                       </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap justify-end gap-2">
-                      {editButton('services', svc.id, 'Edit service')}
-                      {editButton('photos', svc.id, 'Edit photos')}
                     </div>
                   </div>
                 ))}
@@ -937,7 +932,7 @@ export const VenueDetail: React.FC = () => {
       {/* Modals */}
       {partnerEditorSection && partnerId && <PartnerEditor key={partnerId} id={partnerId}
         section={partnerEditorSection} onClose={() => setPartnerEditorSection(null)} />}
-      {venueEditor && <VenueSectionEditor venue={venue} {...venueEditor} onClose={() => setVenueEditor(null)} />}
+      {venueEditor && <VenueSectionEditor venue={venue} section={venueEditor} onClose={() => setVenueEditor(null)} />}
       <ApproveModal
         open={approveOpen}
         venueName={venue.name}

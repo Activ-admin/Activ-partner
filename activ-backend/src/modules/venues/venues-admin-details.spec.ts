@@ -82,6 +82,15 @@ describe('admin venue detail access', () => {
 
   afterAll(async () => { await app?.close(); });
 
+  it('forbids admins from editing partner availability', async () => {
+    const result = await fetch(`${url}/venues/${approvedId}/availability`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token('admin')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ venue_timing: {} }),
+    });
+    expect(result.status).toBe(403);
+  });
+
   it.each(['admin', 'partner', 'team_member', 'user'])('limits answer editing for role %s', async (role) => {
     const result = await fetch(`${url}/venues/admin/${pendingId}/answers/${approvedId}`, {
       method: 'PATCH',

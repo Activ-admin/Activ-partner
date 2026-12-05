@@ -239,7 +239,7 @@ export class VenuesController {
 
   @Patch(":id/availability")
   @ApiBearerAuth()
-  @Roles(UserRole.PARTNER, UserRole.ADMIN)
+  @Roles(UserRole.PARTNER)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Set venue operating days and timings per category",
@@ -323,7 +323,6 @@ export class VenuesController {
       id,
       body.venue_timing,
       user.id,
-      user.role === UserRole.ADMIN,
     );
     return { message: "Venue availability saved successfully", data };
   }
