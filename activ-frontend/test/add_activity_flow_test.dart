@@ -11,6 +11,7 @@ import 'package:activ_app/Screens/Home/Activities/AddActivities/AddSelectedVenue
 import 'package:activ_app/Screens/Home/Activities/AddActivities/AddVenuePhotoListViewScreen.dart';
 import 'package:activ_app/Screens/Home/Activities/AddActivities/AddVenueTimingScreen.dart';
 import 'package:activ_app/Screens/Home/Activities/AddActivities/AddActivityConfigureScreen.dart';
+import 'package:activ_app/Screens/ListActivityTypeScreen.dart';
 import 'package:activ_app/api_calling/activity_setup_api.dart';
 import 'package:activ_app/api_calling/api_constant.dart';
 import 'package:activ_app/Utills/activity_flow_checkpoint.dart';
@@ -38,6 +39,57 @@ void main() {
   });
   http.Response response(Object? data, [int status = 200]) =>
       http.Response(jsonEncode({'data': data}), status);
+
+  for (final onboarding in [false, true]) {
+    testWidgets(
+        'cue sports are indoor in ${onboarding ? 'onboarding' : 'Add Activity'}',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/categories/active')) {
+          return response([
+            {'id': 'pool-table', 'name': 'Pool Table', 'description': 'Pool table bookings'},
+            {'id': 'swimming', 'name': 'Swimming', 'description': 'Swimming pool bookings'},
+            {'id': 'snooker', 'name': 'Snooker', 'description': 'Snooker bookings'},
+          ]);
+        }
+        if (request.url.path.endsWith('/my-approved-venues')) {
+          return response([{'id': 'venue', 'name': 'Arena', 'services': []}]);
+        }
+        throw StateError('Unexpected request ${request.url}');
+      });
+      await tester.pumpWidget(MaterialApp(
+        home: onboarding
+            ? ListActivityTypeScreen(client: client)
+            : AddListActivityTypeScreen(client: client),
+      ));
+      await tester.pumpAndSettle();
+      final filters = find.byWidgetPredicate(
+          (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal);
+      await tester.drag(filters, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Water Sports'));
+      await tester.pumpAndSettle();
+      expect(find.text('Swimming'), findsOneWidget);
+      expect(find.text('Pool Table'), findsNothing);
+      expect(find.text('Snooker'), findsNothing);
+
+      await tester.drag(filters, const Offset(500, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Indoor Sports'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pool Table'), findsOneWidget);
+      expect(find.text('Snooker'), findsOneWidget);
+      expect(find.text('Swimming'), findsNothing);
+      final billiardsIcons = find.byWidgetPredicate((widget) =>
+          widget is Image && widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == 'assets/activities/billiards.png');
+      expect(billiardsIcons, findsNWidgets(2));
+    });
+  }
 
   testWidgets('timing prices and capacity accept digits only', (tester) async {
     tester.view.devicePixelRatio = 1;

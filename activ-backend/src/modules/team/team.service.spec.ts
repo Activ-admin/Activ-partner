@@ -155,6 +155,36 @@ describe('current-schema team management', () => {
     expect(errors.map(({ property }) => property)).toEqual(['email']);
     expect(errors[0].constraints).toHaveProperty('whitelistValidation');
   });
+  describe.each([CreateTeamMemberDto, UpdateTeamMemberDto])('%s full name validation', (Dto) => {
+    const memberWithName = (fullName: unknown) =>
+      plainToInstance(Dto, { ...dto, fullName }, { enableImplicitConversion: true });
+
+    it.each(["A. P. O’Neil-Singh", 'अभिषेक शर्मा', 'José Núñez', '李'])('accepts and trims %s', async (name) => {
+      const input = memberWithName(`  ${name}  `);
+      expect(input.fullName).toBe(name);
+      expect(await validate(input)).toEqual([]);
+    });
+
+    it.each(['', '   ', '🤗🎂', 'Abhishek 🤗', 'Member123', '---', 'A\nB', 'A'.repeat(101), null, true, {}])(
+      'rejects %p',
+      async (fullName) => {
+        expect((await validate(memberWithName(fullName))).map(error => error.property)).toContain('fullName');
+      },
+    );
+  });
+
+  it('permits partial updates without a name', async () => {
+    const input = plainToInstance(UpdateTeamMemberDto, { permissions: { bookingManagement: false } });
+    expect(await validate(input)).toEqual([]);
+  });
+
+  it('requires a corrected legacy name before resending the SMS', async () => {
+    prisma.partner_staff_profiles.findFirst.mockResolvedValue({ ...staff, display_name: '🤗🎂' });
+    await expect(service.resendInvitation('staff', 'partner')).rejects.toThrow('Update the member’s full name');
+    expect(prisma.users.update).not.toHaveBeenCalled();
+    expect(mail.sendTeamMemberInviteSms).not.toHaveBeenCalled();
+  });
+
   it('resends an owned invitation with a fresh password by SMS', async () => {
     const member = await service.resendInvitation('staff', 'partner');
     expect(member.invitationDelivery).toEqual({ smsSent: true });

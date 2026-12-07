@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { partnersApi, type PartnerDocumentKind } from '../../api/partners.api';
+import { FilePicker } from '../../components/ui/FilePicker';
 
 export const PartnerDocumentUpload: React.FC<{
   partnerId: string;
@@ -15,8 +16,8 @@ export const PartnerDocumentUpload: React.FC<{
   const imageOnly = kind === 'avatar';
   return <div className="mt-2 space-y-1">
     <label className="block text-xs font-medium text-primary-700">
-      Upload {label}
-      <input type="file" className="block w-full mt-1 cursor-pointer text-xs text-gray-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-primary-700 disabled:cursor-not-allowed disabled:file:cursor-not-allowed" disabled={uploading}
+      <span className="mb-1 block">Upload {label}</span>
+      <FilePicker aria-label={`Upload ${label}`} disabled={uploading}
         accept={imageOnly ? '.jpg,.jpeg,.png,.webp' : '.jpg,.jpeg,.png,.webp,.pdf'}
         onChange={async event => {
           const file = event.target.files?.[0];

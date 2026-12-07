@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { categoriesApi } from '../../api/categories.api';
 import { venuesApi } from '../../api/venues.api';
 import { Modal } from '../../components/ui/Modal';
+import { FilePicker } from '../../components/ui/FilePicker';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useToast } from '../../hooks/useToast';
-import type { Category, Venue, VenueAnswer, VenueService } from '../../types';
+import type { Category, Question, Venue, VenueAnswer } from '../../types';
 import { resolveAssetUrl } from '../../utils/documents';
+import { CategoryActivityFields, categoryQuestionsKey, categorySetup, emptyActivity, type CategoryActivity } from './CategoryActivityFields';
 
 export const sectionTitles = {
   information: 'Venue information',
@@ -31,7 +34,7 @@ const informationFields: Field[] = [
 const serviceFields: Field[] = [
   ['name', 'Service name'], ['description', 'Description', 'textarea'],
   ['pricePerHour', 'Price per hour (₹)', 'number'], ['capacity', 'Capacity', 'number'],
-  ['minDuration', 'Minimum duration (min)', 'number'], ['maxDuration', 'Maximum duration (min)', 'number'],
+  ['minDuration', 'Minimum booking duration (min)', 'number'], ['maxDuration', 'Maximum booking duration (min)', 'number'],
 ];
 const legalFields: Field[] = [
   ['aadhaarName', 'Aadhaar name'], ['aadhaarNumber', 'Aadhaar number'], ['panNumber', 'PAN number'],
@@ -85,10 +88,13 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   const services = venue.services ?? [];
   const categories = venue.categories?.length ? venue.categories : venue.category ? [venue.category] : [];
   const [selectedService, setSelectedService] = useState((section === 'services' ? services[0]?.id : '') || '');
-  const [categoryIds, setCategoryIds] = useState(() => [...new Set(services.length
+  const [initialCategoryIds] = useState(() => [...new Set(services.length
     ? services.map(service => service.categoryId).filter((id): id is string => !!id)
     : categories.map(category => category.id))]);
+  const [categoryIds, setCategoryIds] = useState(initialCategoryIds);
+  const [activityDetails, setActivityDetails] = useState<Record<string, CategoryActivity>>({});
   const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
+  const [booleanAnswer, setBooleanAnswer] = useState<string>();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
@@ -99,6 +105,14 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     queryFn: async () => (await categoriesApi.getAllActive()).data.data as Category[],
     enabled: section === 'categories',
   });
+  const categoryOptions = activeCategories.data
+    ? [...activeCategories.data, ...categories.filter(category =>
+        initialCategoryIds.includes(category.id) && !activeCategories.data.some(active => active.id === category.id),
+      ).filter((category, index, all) => all.findIndex(item => item.id === category.id) === index)]
+    : [];
+  const newCategories = categoryOptions.filter(category =>
+    categoryIds.includes(category.id) && !initialCategoryIds.includes(category.id),
+  );
   const mutation = useMutation({
     mutationFn: ({ save }: { save: () => Promise<unknown>; closeAfterSave?: boolean }) => save(),
     onSuccess: async (_, { closeAfterSave }) => {
@@ -143,9 +157,14 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       case 'amenities':
         await venuesApi.update(venue.id, { amenities: lines(String(form.get('amenities'))) });
         return;
-      case 'categories':
-        await venuesApi.update(venue.id, { categoryIds });
+      case 'categories': {
+        const setup = categorySetup(initialCategoryIds, categoryIds, newCategories.map(category => ({
+          category, activity: activityDetails[category.id] ?? emptyActivity,
+          questions: queryClient.getQueryData<Question[]>(categoryQuestionsKey(category.id)),
+        })));
+        await venuesApi.updateCategories(venue.id, setup);
         return;
+      }
       case 'answers': {
         if (!answer) return;
         const value = String(form.get('answer'));
@@ -192,19 +211,23 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   }
   const unavailable = (section === 'services' && !service) || (section === 'answers' && !answer)
     || (section === 'categories' && (!categoryIds.length || !activeCategories.isSuccess));
-  const removedCategory = services.some(item => item.categoryId && !categoryIds.includes(item.categoryId));
+  const removedCategory = initialCategoryIds.some(id => !categoryIds.includes(id));
+  const serviceLabel = section === 'photos' ? 'Photo gallery' : 'Service';
 
   return <Modal open onClose={close} title={`Edit ${sectionTitles[section]}`} size="xl">
     <form onSubmit={onSubmit} className="space-y-4">
       <fieldset disabled={mutation.isPending} className="space-y-4">
         {section === 'information' && <EditFields fields={informationFields} values={venue} />}
         {(section === 'services' || section === 'photos') && (
-          <label><span className="label">{section === 'photos' ? 'Photo gallery' : 'Service'}</span>
-            <select className="input w-full" value={selectedService} onChange={event => selectService(event.target.value)}>
-              {section === 'photos' && <option value="">Venue photos</option>}
-              {services.map((item: VenueService) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
+          <div>
+            <span className="label">{serviceLabel}</span>
+            <SelectMenu ariaLabel={serviceLabel} value={selectedService} onChange={selectService}
+              placeholder="Select a service" disabled={mutation.isPending || (section === 'services' && !services.length)}
+              options={[
+                ...(section === 'photos' ? [{ value: '', label: 'Venue photos' }] : []),
+                ...services.map(item => ({ value: item.id, label: item.name })),
+              ]} />
+          </div>
         )}
         {section === 'services' && (service
           ? <div key={service.id} className="space-y-3">
@@ -220,46 +243,68 @@ export function VenueSectionEditor({ venue, section, onClose }: {
         {section === 'categories' && <>
           {activeCategories.isPending && <p role="status">Loading categories…</p>}
           {activeCategories.isError && <button type="button" className="btn-secondary" onClick={() => void activeCategories.refetch()}>Try loading categories again</button>}
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(activeCategories.data ?? []).map(category => (
+          <div className="grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-1 sm:grid-cols-2">
+            {categoryOptions.map(category => (
               <label key={category.id} className="flex items-center gap-2">
-                <input type="checkbox" checked={categoryIds.includes(category.id)} onChange={event =>
-                  setCategoryIds(ids => event.target.checked ? [...ids, category.id] : ids.filter(id => id !== category.id))} />
+                <input type="checkbox" checked={categoryIds.includes(category.id)} onChange={event => {
+                  const selected = event.target.checked;
+                  setCategoryIds(ids => selected ? [...ids, category.id] : ids.filter(id => id !== category.id));
+                  if (!selected) setActivityDetails(details => {
+                    const next = { ...details };
+                    delete next[category.id];
+                    return next;
+                  });
+                  mutation.reset();
+                }} />
                 {category.name}
               </label>
             ))}
           </div>
+          {newCategories.map(category => <CategoryActivityFields key={category.id} category={category}
+            activity={activityDetails[category.id] ?? emptyActivity}
+            update={patch => setActivityDetails(details => ({
+              ...details, [category.id]: { ...(details[category.id] ?? emptyActivity), ...patch },
+            }))} />)}
           {removedCategory && <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" required /> I confirm that services in removed categories will be archived.
           </label>}
         </>}
         {section === 'answers' && (answer ? <>
-          <label><span className="label">Question</span>
-            <select className="input w-full" value={answerId} onChange={event => setAnswerId(event.target.value)}>
-              {venue.answers.map(item => <option key={item.id} value={item.id}>{answerLabel(item)}</option>)}
-            </select>
-          </label>
-          <label key={answer.id}><span className="label">Answer</span>
-            {typeof answer.answer === 'boolean'
-              ? <select className="input w-full" name="answer" defaultValue={String(answer.answer)}>
-                  <option value="true">Yes</option><option value="false">No</option>
-                </select>
-              : <textarea className="input w-full" name="answer" rows={4}
+          <div>
+            <span className="label">Question</span>
+            <SelectMenu ariaLabel="Question" value={answerId} placeholder="Select a question" disabled={mutation.isPending}
+              options={venue.answers.map(item => ({ value: item.id, label: answerLabel(item) }))}
+              onChange={id => {
+                if (id === answerId) return;
+                setAnswerId(id);
+                setBooleanAnswer(undefined);
+              }} />
+          </div>
+          {typeof answer.answer === 'boolean'
+            ? <div>
+                <span className="label">Answer</span>
+                <SelectMenu ariaLabel="Answer" value={booleanAnswer ?? String(answer.answer)} placeholder="Select an answer"
+                  options={[{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]}
+                  onChange={setBooleanAnswer} disabled={mutation.isPending} />
+                <input type="hidden" name="answer" value={booleanAnswer ?? String(answer.answer)} />
+              </div>
+            : <label key={answer.id}><span className="label">Answer</span>
+                <textarea className="input w-full" name="answer" rows={4}
                   aria-describedby={Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string') ? 'answer-format' : undefined}
                   defaultValue={typeof answer.answer === 'string' ? answer.answer
                     : Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string')
-                      ? answer.answer.join('\n') : JSON.stringify(answer.answer, null, 2)} />}
-            {Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string') && (
-              <small id="answer-format">Enter one answer per line.</small>
-            )}
-          </label>
+                      ? answer.answer.join('\n') : JSON.stringify(answer.answer, null, 2)} />
+                {Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string') && (
+                  <small id="answer-format">Enter one answer per line.</small>
+                )}
+              </label>}
         </> : <p className="text-sm text-gray-600">There are no saved responses for this venue.</p>)}
         {section === 'legal' && <>
           <EditFields fields={legalFields} values={partner} />
           {documents.map(([fileKey, label, urlKey, clearKey]) => (
             <div key={fileKey} className="space-y-2 rounded-lg border p-3">
               <label><span className="label">{label}</span>
-                <input className="w-full text-sm" name={fileKey} type="file" accept="image/*,application/pdf" />
+                <FilePicker aria-label={label} name={fileKey} accept="image/*,application/pdf" />
               </label>
               {fieldValue(partner, urlKey) && <label className="flex items-center gap-2 text-sm">
                 <input name={clearKey} type="checkbox" /> Remove current document
@@ -286,7 +331,7 @@ export function VenueSectionEditor({ venue, section, onClose }: {
             })}
           </div>
           <label><span className="label">Add photos</span>
-            <input type="file" multiple accept="image/*" className="w-full text-sm" onChange={event => {
+            <FilePicker aria-label="Add photos" multiple accept="image/*" onChange={event => {
               const added = Array.from(event.currentTarget.files ?? []);
               setSelectedFiles(files => [...files, ...added]);
               event.currentTarget.value = '';

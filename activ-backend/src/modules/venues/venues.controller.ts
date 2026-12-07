@@ -32,11 +32,14 @@ import {
 } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
 import { createHash } from "crypto";
+import { plainToInstance } from "class-transformer";
+import { validateSync } from "class-validator";
 import { isValidGstin } from "../../common/utils/gstin-validation";
 import { VenuesService } from "./venues.service";
 import { CreateVenueDto } from "./dto/create-venue.dto";
 import { ManageActivityDto } from "./dto/manage-activity.dto";
 import { AdminCreateVenueDto } from "./dto/admin-create-venue.dto";
+import { AdminEditCategoriesDto } from "./dto/admin-edit-categories.dto";
 import { UpdateVenueDto } from "./dto/update-venue.dto";
 import { VenueApprovalDto } from "./dto/venue-approval.dto";
 import { AddVenueServiceDto, UpdateVenueServiceDto } from "./dto/add-venue-service.dto";
@@ -67,6 +70,67 @@ export class VenuesController {
     private readonly venuesService: VenuesService,
     private readonly cloudinaryService: CloudinaryService,
   ) {}
+
+  @Patch("admin/:id/categories")
+  @ApiBearerAuth()
+  @Roles(UserRole.ADMIN)
+  @ApiConsumes("multipart/form-data")
+  @UseInterceptors(FilesInterceptor("files", 48, {
+    storage: memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, fields: 1 },
+  }))
+  async editAdminCategories(
+    @Param("id", ParseUUIDPipe) id: string,
+    @UploadedFiles() files: Express.Multer.File[] = [],
+    @Body("setup") setup: string,
+  ) {
+    let payload: unknown;
+    try { payload = JSON.parse(setup); }
+    catch { throw new BadRequestException("Invalid category setup"); }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new BadRequestException("Invalid category setup");
+    }
+    const dto = plainToInstance(AdminEditCategoriesDto, payload);
+    if (validateSync(dto, { whitelist: true, forbidNonWhitelisted: true }).length) {
+      throw new BadRequestException("Check the category details, photo count, amenities and schedule");
+    }
+    const usedFiles = new Set<number>();
+    for (const activity of dto.activities) {
+      const photoHashes = new Set<string>();
+      const selected = [
+        ...activity.photos.map(index => ({ index, photo: true })),
+        ...activity.fileAnswers.map(({ fileIndex }) => ({ index: fileIndex, photo: false })),
+      ];
+      for (const { index, photo } of selected) {
+        const file = files[index];
+        const bytes = file?.buffer;
+        if (!file || !bytes || usedFiles.has(index)) {
+          throw new BadRequestException("Select a separate file for each upload");
+        }
+        const jpeg = file.mimetype === "image/jpeg" && bytes.subarray(0, 3).toString("hex") === "ffd8ff";
+        const png = file.mimetype === "image/png" && bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+        const pdf = !photo && file.mimetype === "application/pdf" && bytes.subarray(0, 5).toString() === "%PDF-";
+        if (!jpeg && !png && !pdf) {
+          throw new BadRequestException(photo ? "Choose JPG or PNG photos" : "Choose a PDF, JPG or PNG document");
+        }
+        usedFiles.add(index);
+        if (photo) {
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          if (photoHashes.has(hash)) throw new BadRequestException("Choose different photos for each activity");
+          photoHashes.add(hash);
+        }
+      }
+    }
+    if (usedFiles.size !== files.length) throw new BadRequestException("Remove unused uploads");
+    await this.venuesService.editAdminCategories(id, dto, (indexes, kind) =>
+      this.cloudinaryService.uploadFiles(
+        indexes.map(index => files[index]),
+        kind === "photo" ? "activ/services" : "activ/activity-answers",
+        kind === "photo" ? "image" : "auto",
+      ),
+    );
+    return { message: "Venue categories updated" };
+  }
 
   // ============ Partner Endpoints ============
 

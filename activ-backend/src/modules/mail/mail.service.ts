@@ -98,6 +98,11 @@ export class MailService extends LegacyMailService implements OnModuleInit {
     const row = await this.deliveries.enqueue(this.job('approval', params, params.toEmail), tx, alreadySent);
     return row.id;
   }
+  async prepareVenueReactivationEmail(params: { toEmail: string; partnerName: string; venueName: string; deliveryKey: string }, tx: any): Promise<string> {
+    if (!this.deliveries) throw new Error('Durable reactivation email delivery is required');
+    const row = await this.deliveries.enqueue(this.job('reactivation', params, params.toEmail), tx);
+    return row.id;
+  }
   async deliverPreparedEmail(id: string): Promise<boolean> {
     try { return (await this.deliveries.deliver(id)).sent; }
     catch { this.logger.warn('Prepared email is pending; use email delivery recovery'); return false; }
