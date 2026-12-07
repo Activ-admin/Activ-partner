@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { Upload, X, Image } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Image } from 'lucide-react';
+import { FilePicker } from '../ui/FilePicker';
 
 interface ImageUploadProps {
   value?: string;
@@ -8,7 +9,6 @@ interface ImageUploadProps {
 }
 
 export const ImageUpload: React.FC<ImageUploadProps> = ({ value, onChange, label = 'Upload Image' }) => {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(value || null);
 
   const handleFile = (file: File) => {
@@ -30,7 +30,6 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ value, onChange, label
   const handleRemove = () => {
     setPreview(null);
     onChange(null, null);
-    if (inputRef.current) inputRef.current.value = '';
   };
 
   return (
@@ -48,26 +47,19 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ value, onChange, label
           </button>
         </div>
       ) : (
-        <div
+        <label
           onDrop={handleDrop}
           onDragOver={(e) => e.preventDefault()}
-          onClick={() => inputRef.current?.click()}
           className="w-full h-40 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-primary-400 hover:bg-primary-50/50 transition-colors"
         >
-          <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center mb-2">
+          <span className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center mb-2">
             <Image size={18} className="text-primary-600" />
-          </div>
-          <p className="text-sm font-medium text-gray-700">Drag & drop or click to upload</p>
-          <p className="text-xs text-gray-400 mt-1">PNG, JPG up to 5MB</p>
-        </div>
+          </span>
+          <FilePicker aria-label={label || 'Upload image'} accept="image/*"
+            onChange={event => { const file = event.target.files?.[0]; if (file) handleFile(file); }} />
+          <span className="text-xs text-gray-400 mt-1">Drag and drop a PNG or JPG up to 5 MB</span>
+        </label>
       )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => { const file = e.target.files?.[0]; if (file) handleFile(file); }}
-      />
     </div>
   );
 };

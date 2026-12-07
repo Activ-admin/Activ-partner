@@ -1,3 +1,5 @@
+import '../Utills/activity_categories.dart';
+
 String activityLogoAsset(String name, {String? category}) {
   final label = (category?.trim().isNotEmpty == true ? category! : name)
       .toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
@@ -29,7 +31,7 @@ String activityLogoAsset(String name, {String? category}) {
     logo = 'cricket-nets';
   } else if (label.contains('cricket')) {
     logo = 'cricket';
-  } else if (label.contains('billiard') || label.contains('snooker')) {
+  } else if (isCueSport(label)) {
     logo = 'billiards';
   } else if (label.contains('bowling')) {
     logo = 'bowling';

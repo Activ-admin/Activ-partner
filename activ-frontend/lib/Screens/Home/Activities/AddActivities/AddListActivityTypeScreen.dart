@@ -16,6 +16,7 @@ import '../../../../api_calling/api_constant.dart';
 import '../../../../api_calling/api_request.dart';
 import '../../../CommonCode.dart';
 import 'AddVenuePhotoUploadScreen.dart';
+import '../../../../Utills/activity_categories.dart';
 import '../../../../Utills/activity_draft_identity.dart';
 import '../../../../Utills/activity_flow_checkpoint.dart';
 import '../../../onboarding_widgets.dart';
@@ -61,7 +62,6 @@ class _State extends State<AddListActivityTypeScreen> {
       'martial',
       'boxing',
       'mma',
-      'billiard',
       'bowling',
       'shooting',
       'archery',
@@ -487,8 +487,10 @@ class _State extends State<AddListActivityTypeScreen> {
       final searchable = '${model.title} ${model.description}'.toLowerCase();
       final matchesSearch = query.isEmpty || searchable.contains(query);
       final matchesFilter = _selectedFilter == 'All' ||
-          (_filterKeywords[_selectedFilter] ?? const <String>[])
-              .any(searchable.contains);
+          (isCueSport(model.title)
+              ? _selectedFilter == 'Indoor Sports'
+              : (_filterKeywords[_selectedFilter] ?? const <String>[])
+                  .any(searchable.contains));
       return matchesSearch && matchesFilter;
     }).toList();
     if (activeList.isEmpty)

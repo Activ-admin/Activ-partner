@@ -7,13 +7,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { VenueDetail } from '../src/pages/venues/VenueDetail';
 import { venuesApi } from '../src/api/venues.api';
 import { partnersApi } from '../src/api/partners.api';
+import { categoriesApi } from '../src/api/categories.api';
+import { questionsApi } from '../src/api/questions.api';
 
 vi.mock('../src/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('../src/api/venues.api', () => ({ venuesApi: {
   getById: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
-  removePhoto: vi.fn(), updateService: vi.fn(),
+  removePhoto: vi.fn(), updateService: vi.fn(), updateAnswer: vi.fn(),
+  updateCategories: vi.fn(), getActiveAmenities: vi.fn(),
 } }));
 vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), update: vi.fn() } }));
+vi.mock('../src/api/categories.api', () => ({ categoriesApi: { getAllActive: vi.fn() } }));
+vi.mock('../src/api/questions.api', () => ({ questionsApi: { getByCategory: vi.fn() } }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 function renderVenue() {
@@ -87,6 +92,8 @@ it('uses one service editor to save details, upload a batch and remove a saved p
   expect(dialog.getByRole('img', { name: 'Court photo' })).toBeTruthy();
   const files = ['court.jpg', 'seats.jpg', 'entrance.jpg'].map(name => new File([name], name, { type: 'image/jpeg' }));
   const picker = dialog.getByLabelText('Add photos');
+  expect(dialog.getByText('Choose File')).toBeTruthy();
+  expect(dialog.getByText('No file chosen')).toBeTruthy();
   fireEvent.change(picker, { target: { files: files.slice(0, 2) } });
   fireEvent.change(picker, { target: { files: files.slice(2) } });
   fireEvent.click(dialog.getByRole('button', { name: 'Remove selected photo seats.jpg' }));
@@ -131,6 +138,135 @@ it('groups service photos by category and displays standalone venue photos separ
   const venue = within(screen.getByRole('region', { name: 'Venue photos' }));
   expect(venue.getAllByRole('img')).toHaveLength(1);
   expect(venue.getByRole('img', { name: 'Entrance' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Photos' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Photos' }));
+  const gallery = dialog.getByRole('button', { name: 'Photo gallery' });
+  expect(dialog.getByText('Choose File')).toBeTruthy();
+  expect(dialog.getByRole('img', { name: 'Entrance' })).toBeTruthy();
+  fireEvent.click(gallery);
+  fireEvent.click(screen.getByRole('option', { name: 'Court A' }));
+  expect(dialog.getByRole('img', { name: 'Basketball A' })).toBeTruthy();
+  fireEvent.click(gallery);
+  fireEvent.click(screen.getByRole('option', { name: 'Venue photos' }));
+  expect(dialog.getByRole('img', { name: 'Entrance' })).toBeTruthy();
+  client.clear();
+});
+
+it('labels suspended and archived photos by activity and only shows configured booking durations', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    categories: [{ id: 'archery', name: 'Archery' }, { id: 'cricket', name: 'Cricket' }],
+    services: [
+      { id: 'archery-range', name: 'Archery Range', categoryId: 'archery', status: 'approved', isActive: false, minDuration: null },
+      { id: 'cricket-turf', name: 'Cricket Turf', categoryId: 'cricket', status: 'approved', isActive: true, minDuration: 100, maxDuration: 500 },
+    ],
+    archivedServices: [
+      { id: 'archery-old', name: 'Original Archery', categoryId: 'archery', status: 'archived', isActive: false },
+    ],
+    images: [
+      { id: 'current', venueServiceId: 'archery-range', imageUrl: '/archery.jpg' },
+      { id: 'old', venueServiceId: 'archery-old', imageUrl: '/original-archery.jpg' },
+    ],
+  } } } as any);
+  const client = renderVenue();
+  const services = within((await screen.findByRole('heading', { name: /Services & Pricing/ })).parentElement!);
+  expect(services.getByText('Archery Range').parentElement?.textContent).toContain('Suspended');
+  expect(services.getByText('Minimum booking duration: 100 min')).toBeTruthy();
+  expect(services.getByText('Maximum booking duration: 500 min')).toBeTruthy();
+  expect(services.queryByText(/Min:|duration: +min/)).toBeNull();
+
+  const suspended = within(screen.getByRole('region', { name: 'Archery Range photos' }));
+  expect(suspended.getByText('Suspended')).toBeTruthy();
+  expect(suspended.getByRole('img', { name: 'Archery Range photo 1' })).toBeTruthy();
+  const archived = within(screen.getByRole('region', { name: 'Original Archery photos' }));
+  expect(archived.getByText('Archived')).toBeTruthy();
+  expect(archived.getByRole('img', { name: 'Original Archery photo 1' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Other activity photos' })).toBeNull();
+  client.clear();
+});
+
+it('switches questions and saves the selected Yes or No answer as a boolean', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    answers: [
+      { id: 'lighting', question: { questionText: 'Lighting' }, answer: true },
+      { id: 'ball', question: { questionText: 'Ball Provided' }, answer: true },
+    ],
+  } } } as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Q&A responses' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Q&A responses' }));
+  const answer = dialog.getByRole('button', { name: 'Answer' });
+  fireEvent.click(answer);
+  fireEvent.click(screen.getByRole('option', { name: 'No' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Question' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Ball Provided' }));
+  expect(answer.textContent).toBe('Yes');
+  fireEvent.click(answer);
+  fireEvent.click(screen.getByRole('option', { name: 'No' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(venuesApi.updateAnswer).toHaveBeenCalledWith('venue', 'ball', false));
+  client.clear();
+});
+
+it('requires activity setup for a newly selected category before saving', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    categories: [{ id: 'tennis', name: 'Tennis' }],
+    services: [{ id: 'existing', categoryId: 'tennis', name: 'Tennis' }],
+  } } } as any);
+  vi.mocked(categoriesApi.getAllActive).mockResolvedValue({ data: { data: [
+    { id: 'tennis', name: 'Tennis' }, { id: 'basketball', name: 'Basketball' },
+  ] } } as any);
+  vi.mocked(questionsApi.getByCategory).mockResolvedValue({ data: { data: [
+    { id: 'description', questionText: 'Activity description', questionType: 'textarea', isRequired: true },
+    { id: 'plan', questionText: 'Floor plan', questionType: 'file', isRequired: true },
+  ] } } as any);
+  vi.mocked(venuesApi.getActiveAmenities).mockResolvedValue({ data: { data: [{ title: 'Parking' }] } } as any);
+  vi.mocked(venuesApi.updateCategories).mockResolvedValue({} as any);
+
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Categories' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Categories' }));
+  expect(dialog.queryByRole('group', { name: 'Tennis details' })).toBeNull();
+  fireEvent.click(await dialog.findByRole('checkbox', { name: 'Basketball' }));
+  const details = within(dialog.getByRole('group', { name: 'Basketball details' }));
+  const description = await details.findByLabelText(/Activity description/);
+  expect(questionsApi.getByCategory).toHaveBeenCalledWith('basketball', expect.anything());
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  expect((await dialog.findByRole('alert')).textContent).toContain('Choose 4–12');
+  expect(venuesApi.updateCategories).not.toHaveBeenCalled();
+
+  const photos = ['front', 'court', 'rear', 'side'].map(name => new File([name], `${name}.jpg`, { type: 'image/jpeg' }));
+  fireEvent.change(details.getByLabelText(/Activity photos/), { target: { files: photos } });
+  fireEvent.click(await details.findByRole('checkbox', { name: 'Parking' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(dialog.getByRole('alert').textContent).toContain('Activity description'));
+  fireEvent.change(description, { target: { value: 'Indoor court' } });
+  fireEvent.change(details.getByLabelText(/Floor plan/), {
+    target: { files: [new File(['%PDF-'], 'plan.pdf', { type: 'application/pdf' })] },
+  });
+  fireEvent.change(details.getByLabelText('Opening time'), { target: { value: '09:00' } });
+  fireEvent.change(details.getByLabelText('Closing time'), { target: { value: '10:00' } });
+  fireEvent.change(details.getByLabelText('Capacity'), { target: { value: '8' } });
+  fireEvent.change(details.getByLabelText('Slot price (₹)'), { target: { value: '500' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(venuesApi.updateCategories).toHaveBeenCalledTimes(1));
+  const [venueId, body] = vi.mocked(venuesApi.updateCategories).mock.calls[0];
+  expect(venueId).toBe('venue');
+  expect(JSON.parse(String(body.get('setup')))).toEqual({
+    previousCategoryIds: ['tennis'], categoryIds: ['tennis', 'basketball'],
+    activities: [{
+      categoryId: 'basketball', photos: [1, 2, 3, 4], amenities: ['Parking'],
+      answers: [{ questionId: 'description', answer: 'Indoor court' }],
+      fileAnswers: [{ questionId: 'plan', fileIndex: 0 }],
+      slots: [{ day: 'Monday', open: '09:00', close: '10:00', capacity: 8, price: 500 }],
+    }],
+  });
+  expect(body.getAll('files')).toHaveLength(5);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit Categories' })).toBeNull());
   client.clear();
 });
 
@@ -144,8 +280,52 @@ it('shows the partner schedule without an edit button', async () => {
   } } } as any);
   const client = renderVenue();
   expect(await screen.findByRole('heading', { name: 'Availability Schedule' })).toBeTruthy();
-  expect(screen.getByText(/09:00.*17:00/)).toBeTruthy();
+  const schedule = within(screen.getByRole('region', { name: 'Basketball availability' }));
+  expect(schedule.getByRole('heading', { name: 'Basketball' })).toBeTruthy();
+  expect(schedule.getByText(/09:00.*17:00/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Edit Availability schedule' })).toBeNull();
+  client.clear();
+});
+
+it('groups amenities and schedules by category and orders each schedule Monday through Sunday', async () => {
+  const days = ['sunday', 'Wednesday', 'mon', 'FRI', 'Saturday', 'tuesday', 'Thursday'];
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved', amenities: ['Free Parking'],
+    categories: [{ id: 'basketball', name: 'Basketball' }, { id: 'tennis', name: 'Tennis' }],
+    services: [
+      { id: 'court-a', categoryId: 'basketball', name: 'Court A', amenities: ['Changing Room', 'Water'] },
+      { id: 'court-b', categoryId: 'basketball', name: 'Court B', amenities: ['Water', 'Benches'] },
+      { id: 'court-t', categoryId: 'tennis', name: 'Tennis Court', amenities: ['Floodlights'] },
+    ],
+    availability: {
+      basketball: days.map(day => ({ day, slots: [{ openTime: '09:00', closeTime: '17:00' }] })),
+      tennis: [
+        { day: 'Sunday', slots: [] },
+        { day: 'monday', slots: [{ openTime: '18:00', closeTime: '20:00' }] },
+      ],
+    },
+  } } } as any);
+  const client = renderVenue();
+  const shared = within(await screen.findByRole('region', { name: 'Venue-wide amenities' }));
+  expect(shared.getByText('Free Parking')).toBeTruthy();
+  const basketballAmenities = within(screen.getByRole('region', { name: 'Basketball amenities' }));
+  expect(basketballAmenities.getByText('Changing Room')).toBeTruthy();
+  expect(basketballAmenities.getAllByText('Water')).toHaveLength(1);
+  expect(basketballAmenities.getByText('Benches')).toBeTruthy();
+  expect(basketballAmenities.queryByText('Floodlights')).toBeNull();
+  const tennisAmenities = within(screen.getByRole('region', { name: 'Tennis amenities' }));
+  expect(tennisAmenities.getByText('Floodlights')).toBeTruthy();
+  expect(tennisAmenities.queryByText('Free Parking')).toBeNull();
+
+  const weekday = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/;
+  const basketballSchedule = within(screen.getByRole('region', { name: 'Basketball availability' }));
+  expect(basketballSchedule.getAllByText(weekday).map(day => day.textContent)).toEqual([
+    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+  ]);
+  const tennisSchedule = within(screen.getByRole('region', { name: 'Tennis availability' }));
+  expect(tennisSchedule.getAllByText(weekday).map(day => day.textContent)).toEqual(['Monday', 'Sunday']);
+  expect(tennisSchedule.getByText(/18:00.*20:00/)).toBeTruthy();
+  expect(tennisSchedule.getByText('Closed')).toBeTruthy();
   client.clear();
 });
 
@@ -162,7 +342,7 @@ it('opens the correct partner from the venue page and refreshes the displayed de
   } } } as any);
   vi.mocked(partnersApi.update).mockImplementation(async () => { name = 'Updated'; return { data: {} } as any; });
   const client = renderVenue();
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit partner' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
   const firstName = await screen.findByLabelText('First name');
   expect(partnersApi.getById).toHaveBeenCalledWith('owner-partner');
   fireEvent.change(firstName, { target: { value: 'Updated' } });

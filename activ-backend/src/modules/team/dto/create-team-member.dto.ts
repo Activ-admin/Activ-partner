@@ -3,6 +3,9 @@ import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength
 import { Transform, Type } from 'class-transformer';
 import { TeamMemberRole } from '../../../common/enums/team-member-role.enum';
 
+export const TEAM_MEMBER_NAME_MAX_LENGTH = 100;
+export const TEAM_MEMBER_NAME_PATTERN = /^\p{L}[\p{L}\p{M}]*(?:(?: +|[’'-]|\. *)\p{L}[\p{L}\p{M}]*)*\.?$/u;
+
 class PermissionsDto {
   @ApiPropertyOptional({ default: false })
   @IsOptional()
@@ -22,10 +25,11 @@ class PermissionsDto {
 
 export class CreateTeamMemberDto {
   @ApiProperty({ example: 'Abhishek Sharma' })
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  @IsNotEmpty()
+  @Transform(({ obj, key }) => typeof obj[key] === 'string' ? obj[key].trim() : obj[key], { toClassOnly: true })
+  @IsNotEmpty({ message: 'Full name is required' })
   @IsString()
-  @MaxLength(100)
+  @MaxLength(TEAM_MEMBER_NAME_MAX_LENGTH, { message: 'Full name must be 100 characters or fewer' })
+  @Matches(TEAM_MEMBER_NAME_PATTERN, { message: 'Use only letters, spaces, periods, apostrophes or hyphens in the full name' })
   fullName: string;
 
   @ApiProperty({ example: '+919876543210', description: 'Mobile number in E.164 format' })

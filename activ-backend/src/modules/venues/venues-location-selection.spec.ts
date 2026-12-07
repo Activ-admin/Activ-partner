@@ -78,7 +78,7 @@ describe('venue location rates and selected categories', () => {
     expect(tx.partner_venue_services.updateMany).not.toHaveBeenCalled();
   });
 
-  it('omits archived categories from the venue returned to the admin', async () => {
+  it('keeps archived activities separate from selectable admin services and partner details', async () => {
     const activity = (id: string, status: string) => ({
       id, status, service_category_id: id, partner_service_categories: { id, name: id },
       partner_venue_images: [], partner_service_amenities: [],
@@ -96,5 +96,12 @@ describe('venue location rates and selected categories', () => {
     const result = await reader.findOne(venue.id);
     expect(result.categories.map((category) => category.id)).toEqual(['volleyball']);
     expect(result.services.map((activity) => activity.categoryId)).toEqual(['volleyball']);
+    expect(result.archivedServices).toBeUndefined();
+    const admin = await reader.findAdminVenue(venue.id);
+    expect(admin.categories.map((category) => category.id)).toEqual(['volleyball']);
+    expect(admin.services.map((activity) => activity.categoryId)).toEqual(['volleyball']);
+    expect(admin.archivedServices).toEqual([
+      expect.objectContaining({ id: 'basketball', categoryId: 'basketball', status: 'archived' }),
+    ]);
   });
 });

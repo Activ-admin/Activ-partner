@@ -136,7 +136,7 @@ export const EMAIL_TEMPLATES = {
     status: "Active",
     tone: "green",
     paragraphs: [
-      "Your venue has been reactivated and is now live and available for bookings on ACTIV.",
+      "Your venue has been reactivated on ACTIV.",
       "Open ACTIV Partner to review your venue details, activities, and schedule.",
     ],
   },

@@ -29,12 +29,13 @@ import { venuesApi } from '../../api/venues.api';
 import { activityLogoUrl } from '../../utils/activityLogos';
 import { Badge } from '../../components/ui/Badge';
 import { formatIndiaDate } from '../../utils/indiaDate';
+import { weekdayOrder, weekdays } from '../../utils/weekdays';
 import { ApproveModal } from './ApproveModal';
 import { RejectModal } from './RejectModal';
 import { RequestChangesModal } from './RequestChangesModal';
 import { useToast } from '../../hooks/useToast';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
-import type { Venue, VenueAnswer, VenueImage, BankAccount } from '../../types';
+import type { Venue, VenueAnswer, VenueImage, VenueService, BankAccount } from '../../types';
 import { isPdfUrl, openPdfDocument, resolveAssetUrl } from '../../utils/documents';
 
 const assetUrl = resolveAssetUrl;
@@ -42,8 +43,17 @@ const assetUrl = resolveAssetUrl;
 type GalleryPhoto = Pick<VenueImage, 'imageUrl' | 'caption' | 'isPrimary'>;
 type CategoryGallery = {
   name: string;
+  status?: string;
   services: { id: string; name: string; photos: GalleryPhoto[] }[];
 };
+
+function activityAvailabilityLabel(service: VenueService) {
+  if (service.status === 'archived') return 'Archived';
+  if (service.status === 'suspended' || (service.status === 'approved' && service.isActive === false)) {
+    return 'Suspended';
+  }
+  if (service.isActive === false) return 'Inactive';
+}
 
 function PhotoGrid({ photos, label }: { photos: GalleryPhoto[]; label: string }) {
   return (
@@ -279,6 +289,27 @@ export const VenueDetail: React.FC = () => {
     items.findIndex((item) => item.id === category.id) === index,
   );
 
+  const galleryServices = [...(venue.services ?? []), ...(venue.archivedServices ?? [])];
+  const categoryNames = new Map<string, string>(listedCategories.map(category => [category.id, category.name]));
+  for (const service of galleryServices) {
+    const categoryId = service.categoryId || service.category?.id;
+    if (categoryId && !categoryNames.has(categoryId)) {
+      categoryNames.set(categoryId, service.category?.name || service.name);
+    }
+  }
+  const amenityGroups = new Map<string, { name: string; amenities: Set<string> }>();
+  if (amenities.length) {
+    amenityGroups.set('venue-wide', { name: 'Venue-wide', amenities: new Set(amenities) });
+  }
+  for (const service of venue.services ?? []) {
+    if (service.status === 'archived' || !service.amenities?.length) continue;
+    const categoryId = service.categoryId || service.category?.id;
+    const key = categoryId || service.id;
+    const name = categoryNames.get(key) ?? service.name;
+    const group = amenityGroups.get(key) ?? { name, amenities: new Set<string>() };
+    for (const amenity of service.amenities) group.amenities.add(amenity);
+    amenityGroups.set(key, group);
+  }
   const images = venue.images ?? [];
   const imagesByService = new Map<string, VenueImage[]>();
   for (const image of images) {
@@ -289,15 +320,17 @@ export const VenueDetail: React.FC = () => {
   }
   const categoryGalleries = new Map<string, CategoryGallery>();
   const activityPhotoUrls = new Set<string>();
-  for (const service of venue.services ?? []) {
+  for (const service of galleryServices) {
     const savedPhotos = new Map((imagesByService.get(service.id) ?? []).map(photo => [photo.imageUrl, photo]));
     const cover = service.coverImageUrl || service.imageUrl;
     const urls = [...new Set([...savedPhotos.keys(), ...(service.imageUrls ?? []), ...(cover ? [cover] : [])])];
     if (!urls.length) continue;
     const categoryId = service.categoryId || service.category?.id;
-    const key = categoryId || service.id;
-    const name = listedCategories.find(category => category.id === categoryId)?.name || service.category?.name || service.name;
-    const group: CategoryGallery = categoryGalleries.get(key) ?? { name, services: [] };
+    const status = activityAvailabilityLabel(service);
+    const key = status ? `activity:${service.id}` : categoryId || service.id;
+    const categoryName = categoryId ? categoryNames.get(categoryId) : service.category?.name;
+    const name = status ? service.name : categoryName || service.name;
+    const group: CategoryGallery = categoryGalleries.get(key) ?? { name, status, services: [] };
     const photos = urls.map(imageUrl => {
       activityPhotoUrls.add(imageUrl);
       const saved = savedPhotos.get(imageUrl);
@@ -308,7 +341,7 @@ export const VenueDetail: React.FC = () => {
   }
   const venuePhotos = images.filter(image => !image.venueServiceId &&
     (image.venueServiceId === null || !activityPhotoUrls.has(image.imageUrl)));
-  const serviceIds = new Set(venue.services?.map(service => service.id));
+  const serviceIds = new Set(galleryServices.map(service => service.id));
   const otherActivityPhotos = images.filter(image => image.venueServiceId && !serviceIds.has(image.venueServiceId));
   const photoCount = venuePhotos.length + otherActivityPhotos.length + Array.from(categoryGalleries.values())
     .reduce((total, group) => total + group.services.reduce((count, service) => count + service.photos.length, 0), 0);
@@ -330,10 +363,15 @@ export const VenueDetail: React.FC = () => {
   });
 
   // Availability is { [categoryId]: [{day, slots}] } — keyed by category ID
-  const availGroups = Object.entries(venue.availability ?? {}).map(([catId, entries]) => {
-    const cat = allCategories.find((c: any) => c.id === catId);
-    return { catId, catName: cat?.name ?? catId, entries };
-  });
+  const availGroups = Object.entries(venue.availability ?? {})
+    .filter(([, entries]) => entries.length > 0)
+    .map(([catId, entries]) => ({
+      catId,
+      catName: categoryNames.get(catId) ?? catId,
+      entries: entries
+        .map(entry => ({ ...entry, order: weekdayOrder(entry.day) }))
+        .sort((a, b) => a.order - b.order),
+    }));
   const editButton = (section: VenueEditSection) => (
     <button type="button" className="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5"
       aria-label={`Edit ${sectionTitles[section]}`}
@@ -519,7 +557,7 @@ export const VenueDetail: React.FC = () => {
           </div>
 
           {/* Availability */}
-          {allCategories.length > 0 && (
+          {(allCategories.length > 0 || availGroups.length > 0) && (
             <div className="bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <Calendar size={16} className="text-gray-400" /> Availability Schedule
@@ -527,18 +565,15 @@ export const VenueDetail: React.FC = () => {
               <div className="space-y-5">
                 {!availGroups.length && <p className="text-sm text-gray-500">No availability configured.</p>}
                 {availGroups.map((group) => (
-                  <div key={group.catId}>
-                    {/* Show category header only when there are multiple category groups */}
-                    {availGroups.length > 1 && (
-                      <p className="text-xs font-semibold text-primary-700 bg-primary-50 px-2.5 py-1 rounded-md inline-block mb-2 capitalize">
-                        {group.catName}
-                      </p>
-                    )}
+                  <section key={group.catId} aria-label={`${group.catName} availability`}>
+                    <h4 className="text-xs font-semibold text-primary-700 bg-primary-50 px-2.5 py-1 rounded-md inline-block mb-2 capitalize">
+                      {group.catName}
+                    </h4>
                     <div className="space-y-2">
                       {group.entries.map((avail, idx) => (
                         <div key={idx} className="grid grid-cols-[4.5rem_minmax(0,1fr)] sm:grid-cols-[6rem_minmax(0,1fr)] items-start gap-2 sm:gap-3">
                           <span className="text-xs font-medium text-gray-600 capitalize pt-1">
-                            {avail.day}
+                            {weekdays[avail.order] ?? avail.day}
                           </span>
                           <div className="flex flex-wrap gap-2">
                             {Array.isArray(avail.slots) && avail.slots.length > 0 ? (
@@ -557,7 +592,7 @@ export const VenueDetail: React.FC = () => {
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </section>
                 ))}
               </div>
             </div>
@@ -571,43 +606,48 @@ export const VenueDetail: React.FC = () => {
                 {editButton('services')}
               </h3>
               <div className="space-y-3">
-                {venue.services.map((svc) => (
-                  <div
-                    key={svc.id}
-                    className="p-3 bg-gray-50 rounded-lg"
-                  >
-                    <div className="flex items-start gap-4">
-                      {assetUrl(svc.coverImageUrl ?? svc.imageUrl) && (
-                        <img
-                          src={assetUrl(svc.coverImageUrl ?? svc.imageUrl)}
-                          alt={svc.name}
-                          className="w-14 h-14 object-cover rounded-lg shrink-0"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="font-medium text-gray-900 text-sm">{svc.name}</p>
-                          {svc.pricePerHour != null && (
-                            <p className="text-sm font-semibold text-primary-700 shrink-0">
-                              ₹{svc.pricePerHour}/hr
-                            </p>
-                          )}
-                        </div>
-                        {svc.description && (
-                          <p className="text-xs text-gray-500 mt-0.5">{svc.description}</p>
+                {venue.services.map((svc) => {
+                  const status = activityAvailabilityLabel(svc);
+                  return (
+                    <div
+                      key={svc.id}
+                      className="p-3 bg-gray-50 rounded-lg"
+                    >
+                      <div className="flex items-start gap-4">
+                        {assetUrl(svc.coverImageUrl ?? svc.imageUrl) && (
+                          <img
+                            src={assetUrl(svc.coverImageUrl ?? svc.imageUrl)}
+                            alt={svc.name}
+                            className="w-14 h-14 object-cover rounded-lg shrink-0"
+                          />
                         )}
-                        <div className="flex flex-wrap gap-3 mt-1 text-xs text-gray-400">
-                          {svc.capacity && <span>Capacity: {svc.capacity}</span>}
-                          <span>Min: {svc.minDuration} min</span>
-                          {svc.maxDuration && <span>Max: {svc.maxDuration} min</span>}
-                          {!svc.isActive && (
-                            <span className="text-red-400 font-medium">Inactive</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <p className="font-medium text-gray-900 text-sm">{svc.name}</p>
+                              {status && <Badge status={status} />}
+                            </div>
+                            {svc.pricePerHour != null && (
+                              <p className="text-sm font-semibold text-primary-700 shrink-0">
+                                ₹{svc.pricePerHour}/hr
+                              </p>
+                            )}
+                          </div>
+                          {svc.description && (
+                            <p className="text-xs text-gray-500 mt-0.5">{svc.description}</p>
+                          )}
+                          {((svc.capacity ?? 0) > 0 || (svc.minDuration ?? 0) > 0 || (svc.maxDuration ?? 0) > 0) && (
+                            <div className="flex flex-wrap gap-3 mt-1 text-xs text-gray-600">
+                              {(svc.capacity ?? 0) > 0 && <span>Capacity: {svc.capacity}</span>}
+                              {(svc.minDuration ?? 0) > 0 && <span>Minimum booking duration: {svc.minDuration} min</span>}
+                              {(svc.maxDuration ?? 0) > 0 && <span>Maximum booking duration: {svc.maxDuration} min</span>}
+                            </div>
                           )}
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -618,15 +658,19 @@ export const VenueDetail: React.FC = () => {
                 <Star size={16} className="text-gray-400" /> Amenities
                 {editButton('amenities')}
               </h3>
-              <div className="flex flex-wrap gap-2">
-                {!amenities.length && <p className="text-sm text-gray-500">No amenities configured.</p>}
-                {amenities.map((a, i) => (
-                  <span
-                    key={i}
-                    className="text-xs bg-primary-50 text-primary-700 px-2.5 py-1 rounded-full font-medium"
-                  >
-                    {a}
-                  </span>
+              {!amenityGroups.size && <p className="text-sm text-gray-500">No amenities configured.</p>}
+              <div className="space-y-4">
+                {Array.from(amenityGroups, ([key, group]) => (
+                  <section key={key} aria-label={`${group.name} amenities`} className="space-y-2">
+                    <h4 className="text-sm font-semibold text-gray-900">{group.name}</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {Array.from(group.amenities, amenity => (
+                        <span key={amenity} className="text-xs bg-primary-50 text-primary-700 px-2.5 py-1 rounded-full font-medium">
+                          {amenity}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             </div>
@@ -639,7 +683,10 @@ export const VenueDetail: React.FC = () => {
             {!photoCount && <p className="text-sm text-gray-500">No photos uploaded.</p>}
             {Array.from(categoryGalleries.entries(), ([key, group]) => (
               <section key={key} aria-label={`${group.name} photos`} className="space-y-3 rounded-lg border border-gray-100 p-3">
-                <h4 className="text-sm font-semibold text-gray-900">{group.name}</h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-sm font-semibold text-gray-900">{group.name}</h4>
+                  {group.status && <Badge status={group.status} />}
+                </div>
                 {group.services.map(service => (
                   <div key={service.id} className="space-y-2">
                     {(group.services.length > 1 || service.name !== group.name) && (
@@ -736,7 +783,7 @@ export const VenueDetail: React.FC = () => {
               </div>
               {partnerId && <div className="mt-4 flex justify-end border-t border-gray-100 pt-4">
                 <button type="button" onClick={() => setPartnerEditorSection('profile')} className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto">
-                  <Pencil size={14} /> Edit partner
+                  <Pencil size={14} /> Edit
                 </button>
               </div>}
             </div>

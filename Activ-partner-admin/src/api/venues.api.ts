@@ -36,6 +36,9 @@ export const venuesApi = {
   getStats: () => api.get('/venues/admin/stats'),
   getById: (id: string) => api.get(`/venues/admin/${id}`),
   update: (id: string, data: object) => api.patch(`/venues/${id}`, data),
+  updateCategories: (id: string, data: FormData) =>
+    api.patch(`/venues/admin/${id}/categories`, data, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  getActiveAmenities: () => api.get('/amenities/active'),
   updateService: (id: string, data: object) => api.patch(`/venues/services/${id}`, data),
   updateAnswer: (venueId: string, answerId: string, answer: unknown) =>
     api.patch(`/venues/admin/${venueId}/answers/${answerId}`, { answer }),

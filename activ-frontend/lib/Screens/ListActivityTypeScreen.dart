@@ -12,6 +12,7 @@ import '../../Style/app_size.dart';
 import '../../api_calling/api_constant.dart';
 import '../Beans/venue_type_model.dart';
 import '../api_calling/api_request.dart';
+import '../Utills/activity_categories.dart';
 import '../Utills/venue_session_ownership.dart';
 import 'CategoryQuestionsScreen.dart';
 import 'CommonCode.dart';
@@ -81,7 +82,9 @@ class _State extends State<ListActivityTypeScreen> {
       final matchesSearch =
           query.isEmpty || model.title.toLowerCase().contains(query);
       final matchesFilter = _selectedFilter == 'All' ||
-          (_filterTypeMap[_selectedFilter]?.contains(model.type) ?? false);
+          (isCueSport(model.title)
+              ? _selectedFilter == 'Indoor Sports'
+              : (_filterTypeMap[_selectedFilter]?.contains(model.type) ?? false));
       return matchesSearch && matchesFilter;
     }).toList()
       ..sort((a, b) =>

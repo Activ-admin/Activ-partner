@@ -40,6 +40,7 @@ import { QuestionsService } from "../questions/questions.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { NotificationType } from "../../common/domain-types";
 import { AdminNotificationsService } from "../admin-notifications/admin-notifications.service";
+import { AdminEditCategoriesDto } from "./dto/admin-edit-categories.dto";
 import { AdminNotificationType } from "../../common/domain-types";
 import { PushNotificationsService } from "../push-notifications/push-notifications.service";
 import { VenueUpdateRequestStatus } from "../../common/domain-types";
@@ -1183,7 +1184,7 @@ export class VenuesService {
   }
 
   async findAdminVenue(id: string) {
-    const venue = await this.findOne(id);
+    const venue = await this.findOne(id, { includeArchivedServices: true });
     const review = await this.prisma.venues.findUnique({
       where: { id },
       select: {
@@ -1250,6 +1251,8 @@ export class VenuesService {
     );
     return {
       ...venue,
+      services: (venue.services ?? []).filter((service) => service.status !== "archived"),
+      archivedServices: (venue.services ?? []).filter((service) => service.status === "archived"),
       liveReady: liveMissing.length === 0,
       liveMissing,
       status:
@@ -1378,7 +1381,7 @@ export class VenuesService {
     };
   }
 
-  async findOne(id: string): Promise<Venue> {
+  async findOne(id: string, { includeArchivedServices = false } = {}): Promise<Venue> {
     const venue = await this.prisma.venues.findUnique({
       where: { id },
       include: {
@@ -1492,7 +1495,7 @@ export class VenuesService {
         createdAt: image.created_at,
       })) as unknown as VenueImage[],
       services: venue.partner_venue_services
-        .filter((service) => service.status !== "ARCHIVED")
+        .filter((service) => includeArchivedServices || service.status !== "ARCHIVED")
         .map((service) => ({
           id: service.id,
           activityReference: service.public_reference ?? null,
@@ -2102,6 +2105,122 @@ export class VenuesService {
     if (!updated.count) throw new NotFoundException("Venue answer not found");
   }
 
+  async editAdminCategories(
+    venueId: string,
+    dto: AdminEditCategoriesDto,
+    upload: (indexes: number[], kind: "photo" | "answer") => Promise<string[]>,
+  ): Promise<void> {
+    const previouslySelected = new Set(dto.previousCategoryIds);
+    const checkSelection = (current: { service_category_id: string }[]) => {
+      const currentIds = new Set(current.map((service) => service.service_category_id));
+      if (currentIds.size !== previouslySelected.size || [...currentIds].some((id) => !previouslySelected.has(id))) {
+        throw new ConflictException("Venue categories changed. Reopen the editor and try again.");
+      }
+    };
+    const currentServices = {
+      where: { venue_id: venueId, status: { not: "ARCHIVED" as const } },
+      select: { service_category_id: true as const },
+    };
+    const addedIds = dto.categoryIds.filter((id) => !previouslySelected.has(id));
+    if (dto.activities.length !== addedIds.length ||
+        dto.activities.some((activity) => !addedIds.includes(activity.categoryId))) {
+      throw new BadRequestException("Complete the activity details for each new category");
+    }
+
+    const [venue, categories, catalog] = await Promise.all([
+      this.prisma.venues.findUnique({ where: { id: venueId }, select: {
+        id: true, partner_venue_services: currentServices,
+      } }),
+      addedIds.length ? this.prisma.partner_service_categories.findMany({
+        where: { id: { in: addedIds }, status: "APPROVED" },
+        select: { id: true, name: true },
+      }) : [],
+      addedIds.length ? this.prisma.partner_amenity_catalog.findMany({
+        where: { active: true }, select: { title: true },
+      }) : [],
+    ]);
+    if (!venue) throw new NotFoundException("Venue not found");
+    checkSelection(venue.partner_venue_services);
+    if (categories.length !== addedIds.length) throw new BadRequestException("Invalid or inactive category");
+    const amenityTitles = new Set(catalog.map((item) => item.title));
+
+    const activities = await Promise.all(dto.activities.map(async (activity) => {
+      const questions = await this.questionsService.findByCategoryId(activity.categoryId);
+      const answers = new Map(activity.answers.map(({ questionId, answer }) => [questionId, answer]));
+      const documents = new Map(activity.fileAnswers.map(({ questionId, fileIndex }) => [questionId, fileIndex]));
+      if (answers.size + documents.size !== activity.answers.length + activity.fileAnswers.length ||
+          [...answers.keys(), ...documents.keys()].some((id) => !questions.some((q) => q.id === id))) {
+        throw new BadRequestException("Answer each question for its own category, once");
+      }
+      for (const q of questions) {
+        if (q.questionType === "file" ? answers.has(q.id) : documents.has(q.id)) {
+          throw new BadRequestException(`Invalid answer format for ${q.questionText}`);
+        }
+        if (documents.has(q.id)) continue;
+        const value = answers.get(q.id);
+        this.validateActivityAnswer({
+          question: q.questionText, type: q.questionType, options: q.options,
+          min_length: q.minLength, max_length: q.maxLength, is_required: q.isRequired,
+        }, value);
+        if (value === undefined || (typeof value === "string" && !value.trim()) ||
+            (Array.isArray(value) && !value.length)) answers.delete(q.id);
+      }
+      if (activity.amenities.some((title) => !amenityTitles.has(title))) {
+        throw new BadRequestException("Select amenities from the active catalog");
+      }
+      const days: Record<string, typeof activity.slots> = {};
+      for (const slot of activity.slots) (days[slot.day] ??= []).push(slot);
+      const rows = availabilityRows(venueId, activity.categoryId, days);
+      const descriptionQuestion = questions.find((q) =>
+        ["activity description", "description"].includes(this.normalizeQuestionLabel(q.questionText)),
+      );
+      const description = descriptionQuestion && answers.get(descriptionQuestion.id);
+      return { ...activity, answers, documents, rows, description };
+    }));
+    const uploads = await Promise.all(activities.map(async (activity) => {
+      const [photos, documents] = await Promise.all([
+        upload(activity.photos, "photo"),
+        upload([...activity.documents.values()], "answer"),
+      ]);
+      const answers = new Map(activity.answers);
+      [...activity.documents.keys()].forEach((id, index) => answers.set(id, documents[index]));
+      return { ...activity, photos, answers };
+    }));
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
+      checkSelection(await tx.partner_venue_services.findMany(currentServices));
+      await tx.partner_venue_services.updateMany({
+        where: { venue_id: venueId, status: { not: "ARCHIVED" }, service_category_id: { notIn: dto.categoryIds } },
+        data: { status: "ARCHIVED", is_active: false, updated_at: new Date() },
+      });
+      for (const activity of uploads) {
+        const title = categories.find((category) => category.id === activity.categoryId)!.name;
+        await tx.partner_venue_services.create({
+          data: {
+            id: randomUUID(), venue_id: venueId, service_category_id: activity.categoryId,
+            title, status: "DRAFT", updated_at: new Date(),
+            description: typeof activity.description === "string" ? activity.description.trim() : undefined,
+            partner_venue_images: { createMany: { data: activity.photos.map((url, sort_order) => ({
+              id: randomUUID(), venue_id: venueId, url, sort_order, caption: title,
+              is_cover: sort_order === 0, updated_at: new Date(),
+            })) } },
+            partner_service_amenities: { createMany: { data: activity.amenities.map((title, sort_order) => ({ title, sort_order })) } },
+            partner_venue_answers: activity.answers.size ? { createMany: { data: [...activity.answers].map(([question_id, answer]) => ({
+              id: randomUUID(), venue_id: venueId, question_id,
+              answer: answer as runtime.InputJsonValue, updated_at: new Date(),
+            })) } } : undefined,
+          },
+        });
+        await tx.partner_venue_availability.deleteMany({
+          where: { venue_id: venueId, service_category_id: activity.categoryId },
+        });
+        await tx.partner_venue_availability.createMany({ data: activity.rows });
+      }
+      await syncLegacyActivityVisibility(tx, venueId);
+    });
+  }
+
   async update(
     id: string,
     updateVenueDto: UpdateVenueDto,
@@ -2237,6 +2356,8 @@ export class VenuesService {
               status: { not: "ARCHIVED" },
             },
           });
+          if (!existing && currentUser.role === UserRole.ADMIN)
+            throw new BadRequestException("Complete the activity details before adding a category");
           if (!existing)
             await tx.partner_venue_services.create({
               data: {
@@ -2568,20 +2689,20 @@ export class VenuesService {
           where: { id: partner.id },
           data: { status: "ACTIVE", updated_at: now },
         });
-        const deliveryId = await this.mailService.preparePartnerApprovalEmail(
-          {
-            toEmail: account.email.trim(),
-            partnerName:
-              account.name ||
-              partner.partner_business_profiles?.owner_name ||
-              partner.legal_name,
-            venueName,
-            password,
-            deliveryKey: `venue-approved:${id}`,
-          },
-          tx,
-          !!historicalReceipt,
-        );
+        const approvalEventId = randomUUID();
+        const recipient = {
+          toEmail: account.email.trim(),
+          partnerName: account.name || partner.partner_business_profiles?.owner_name || partner.legal_name,
+          venueName,
+        };
+        const reactivating = venue.review_status === VenueStatus.SUSPENDED && !password;
+        const deliveryId = reactivating
+          ? await this.mailService.prepareVenueReactivationEmail(
+              { ...recipient, deliveryKey: `venue-reactivated:${id}:${approvalEventId}` }, tx,
+            )
+          : await this.mailService.preparePartnerApprovalEmail(
+              { ...recipient, password, deliveryKey: `venue-approved:${id}` }, tx, !!historicalReceipt,
+            );
         if (!deliveryId)
           throw new Error(
             "Durable approval email preparation did not return a delivery record",
@@ -2617,7 +2738,7 @@ export class VenuesService {
         await syncLegacyActivityVisibility(tx, id);
         await tx.audit_events.create({
           data: {
-            id: randomUUID(),
+            id: approvalEventId,
             action: "venue.approved",
             entity_type: "venues",
             entity_id: id,
@@ -4407,7 +4528,7 @@ export class VenuesService {
       ? question.options.map(String)
       : [];
     if (type === "NUMBER" || type === "NUMBER_STEPPER") {
-      const value = typeof answer === "number" ? answer : Number(text);
+      const value = typeof answer === "number" ? answer : text ? Number(text) : NaN;
       if (
         !Number.isFinite(value) ||
         value < 0 ||
@@ -4424,7 +4545,7 @@ export class VenuesService {
       throw new BadRequestException(`${question.question} must be text`);
     } else if (
       ["CHECKBOX", "MULTISELECT"].includes(type) &&
-      !Array.isArray(answer)
+      (!Array.isArray(answer) || answer.some((value) => typeof value !== "string"))
     ) {
       throw new BadRequestException(
         `${question.question} requires one or more selections`,

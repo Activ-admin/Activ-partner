@@ -124,8 +124,8 @@ export interface VenueService {
   name: string;
   description?: string;
   pricePerHour: number;
-  minDuration: number;
-  maxDuration?: number;
+  minDuration: number | null;
+  maxDuration?: number | null;
   capacity?: number;
   imageUrl?: string;
   coverImageUrl?: string;
@@ -133,7 +133,7 @@ export interface VenueService {
   isActive: boolean;
   categoryId?: string;
   category?: Category;
-  status?: ActivityStatus;
+  status?: ActivityStatus | 'archived' | 'suspended';
   amenities?: string[];
   rejectionReason?: string;
   submittedAt?: string;
@@ -213,6 +213,7 @@ export interface Venue {
   liveMissing?: string[];
   images: VenueImage[];
   services: VenueService[];
+  archivedServices?: VenueService[];
   answers: VenueAnswer[];
   availability?: { [categoryId: string]: VenueAvailabilityEntry[] };
   createdAt: string;

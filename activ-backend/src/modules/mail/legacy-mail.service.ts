@@ -203,7 +203,7 @@ export class LegacyMailService {
     const subject = params.venueName ? 'Your ACTIV venue has been reactivated' : 'Your ACTIV partner account has been reactivated';
     const branded = this.brandedEmail(params.venueName ? 'venue_reactivated' : 'partner_reactivated', params);
     const notice = params.venueName
-      ? `Your venue "${params.venueName}" has been reactivated and is now live and available on ACTIV.`
+      ? `Your venue "${params.venueName}" has been reactivated on ACTIV.`
       : 'Your ACTIV partner account has been reactivated. You can now sign in to ACTIV Partner to manage your venues, activities, and bookings.';
     const text = `Hello ${params.partnerName || 'Partner'},\n\n${notice}\n\nTeam ACTIV`;
     try {

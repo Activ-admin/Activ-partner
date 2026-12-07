@@ -1108,7 +1108,7 @@ class _State extends State<LegalInformationScreen> {
               color: AppColors.darkBlack,
             ),
             decoration: InputDecoration(
-              hintText: 'Enter PAN Name', // Set the hint label text
+              hintText: 'Enter PAN Number',
               hintStyle: TextStyle(
                 fontSize:  AppSize.size_14,
                 fontFamily: 'Satoshi',

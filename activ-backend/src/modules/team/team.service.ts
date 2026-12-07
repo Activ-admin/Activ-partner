@@ -9,9 +9,10 @@ import {
 } from "@nestjs/common";
 import { randomInt, randomUUID } from "crypto";
 import * as bcrypt from "bcryptjs";
+import { maxLength } from "class-validator";
 import { PrismaService } from "../../prisma/prisma.service";
 import { TeamMemberRecord as TeamMember, TeamMemberStatus } from '../../common/domain-types';
-import { CreateTeamMemberDto } from "./dto/create-team-member.dto";
+import { CreateTeamMemberDto, TEAM_MEMBER_NAME_MAX_LENGTH, TEAM_MEMBER_NAME_PATTERN } from "./dto/create-team-member.dto";
 import { UpdateTeamMemberDto } from "./dto/update-team-member.dto";
 import { MailService } from "../mail/mail.service";
 import { PartnerRole } from "../../generated/prisma/client";
@@ -258,6 +259,10 @@ export class TeamService {
         throw new BadRequestException('This account is unavailable for invitation');
       }
       if (settings.setupStatus === TeamMemberStatus.ACTIVE) throw new BadRequestException('This member has already joined');
+      const name = this.toMember(row).fullName.trim();
+      if (!TEAM_MEMBER_NAME_PATTERN.test(name) || !maxLength(name, TEAM_MEMBER_NAME_MAX_LENGTH)) {
+        throw new BadRequestException('Update the member’s full name before resending the invitation');
+      }
       if (settings.lastInvitationAt && Date.parse(settings.lastInvitationAt) > Date.now() - 60000) {
         throw new BadRequestException('Wait one minute before resending the invitation');
       }

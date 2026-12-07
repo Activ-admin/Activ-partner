@@ -20,6 +20,11 @@ void main() {
       'Box Cricket': 'cricket',
       'Cricket Nets': 'cricket-nets',
       'Football Turf': 'football',
+      'Pool Table': 'billiards',
+      'Pool-table': 'billiards',
+      'Snooker': 'billiards',
+      'Billiards': 'billiards',
+      'Pool': 'swimming',
       'Martial Arts': 'martial-arts',
       'Other Activity': 'other',
     };

@@ -203,7 +203,10 @@ class _ManageTeamScreenState extends State<ManageTeamScreen> {
       final response = await (widget.client?.post ?? http.post)(
         Uri.parse(TEAM_URL),
         headers: await _authHeaders(),
-        body: jsonEncode(data.toPayload()),
+        body: jsonEncode({
+          ...data.toPayload(),
+          'permissions': {'bookingManagement': true},
+        }),
       );
       CommonUtilities.showLog('POST team ${response.statusCode}');
 
@@ -467,22 +470,17 @@ class _TeamMemberFormData {
     required this.fullName,
     required this.phone,
     required this.role,
-    required this.bookingManagement,
   });
 
   final String fullName;
   final String phone;
   final String role;
-  final bool bookingManagement;
 
   Map<String, dynamic> toPayload() {
     return {
       'fullName': fullName,
       'phone': phone,
       'role': role,
-      'permissions': {
-        'bookingManagement': bookingManagement,
-      },
     };
   }
 }
@@ -505,12 +503,19 @@ class _TeamMemberDialog extends StatefulWidget {
 }
 
 class _TeamMemberDialogState extends State<_TeamMemberDialog> {
+  static final _namePattern = RegExp(
+    r"^\p{L}[\p{L}\p{M}]*(?:(?: +|[’'-]|\. *)\p{L}[\p{L}\p{M}]*)*\.?$",
+    unicode: true,
+  );
+  static final _disallowedNameCharacters =
+      RegExp(r"[^\p{L}\p{M} .’'-]|[\uFE0E\uFE0F\u20E3]", unicode: true);
+  static const _nameMaxLength = 100;
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late String _role;
-  late bool _bookingManagement;
   bool _saving = false;
   bool _deleting = false;
+  String? _nameError;
 
   bool get _isEdit => widget.member != null;
 
@@ -526,7 +531,6 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
     _role = widget.roles.any((role) => role.value == initialRole)
         ? initialRole
         : widget.roles.first.value;
-    _bookingManagement = member?.bookingManagement ?? true;
   }
 
   @override
@@ -544,13 +548,25 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
     return digits;
   }
 
+  static String? _validateName(String name) {
+    if (name.isEmpty) return 'Full name is required';
+    if (name.runes.length > _nameMaxLength) {
+      return 'Full name must be 100 characters or fewer';
+    }
+    if (!_namePattern.hasMatch(name)) {
+      return 'Use only letters, spaces, periods, apostrophes or hyphens';
+    }
+    return null;
+  }
+
   Future<void> _submit() async {
     if (_saving || _deleting) return;
     final name = _nameController.text.trim();
     final phoneDigits = _phoneDigits(_phoneController.text);
 
-    if (name.isEmpty) {
-      CommonUtilities.createSnackBar(context, 'Full name is required');
+    final nameError = _validateName(name);
+    if (nameError != null) {
+      setState(() => _nameError = nameError);
       return;
     }
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phoneDigits)) {
@@ -564,7 +580,6 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
         fullName: name,
         phone: '+91$phoneDigits',
         role: _role,
-        bookingManagement: _bookingManagement,
       ),
     );
     if (mounted) setState(() => _saving = false);
@@ -627,8 +642,28 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
               const _RequiredLabel('Full Name'),
               _InputBox(
                 controller: _nameController,
-                hint: 'e.g. Abhishek Sharma',
+                hint: 'Enter full name',
+                inputFormatters: [
+                  FilteringTextInputFormatter.deny(_disallowedNameCharacters),
+                  LengthLimitingTextInputFormatter(_nameMaxLength),
+                ],
+                onChanged: (value) {
+                  if (_nameError != null) {
+                    setState(() => _nameError = _validateName(value.trim()));
+                  }
+                },
               ),
+              if (_nameError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _nameError!,
+                      style: const TextStyle(fontSize: 12, color: AppColors.red),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 14),
               const _RequiredLabel('Mobile Number'),
               _InputBox(
@@ -661,60 +696,15 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
               const SizedBox(height: 14),
               const Divider(height: 1, color: _ManageTeamScreenState._line),
               const SizedBox(height: 20),
-              const Text(
-                'Permissions',
-                style: TextStyle(
-                  color: _ManageTeamScreenState._ink,
+              Text(
+                widget.member?.bookingManagement == false
+                    ? 'Booking access is disabled for this team member'
+                    : 'This team member can review the booking',
+                style: const TextStyle(
+                  color: _ManageTeamScreenState._muted,
                   fontFamily: 'Satoshi',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Booking management',
-                          style: TextStyle(
-                            color: _ManageTeamScreenState._ink,
-                            fontFamily: 'Satoshi',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Allow managing customer bookings',
-                          style: TextStyle(
-                            color: _ManageTeamScreenState._muted,
-                            fontFamily: 'Satoshi',
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 36,
-                    height: 32,
-                    child: FittedBox(
-                      child: Switch(
-                        value: _bookingManagement,
-                        activeTrackColor: AppColors.purple,
-                        activeThumbColor: Colors.white,
-                        inactiveThumbColor: Colors.white,
-                        inactiveTrackColor: const Color(0xFFE7E7E7),
-                        onChanged: (value) {
-                          setState(() => _bookingManagement = value);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
               ),
               if (_isEdit) ...[
                 const SizedBox(height: 26),
@@ -1123,6 +1113,7 @@ class _InputBox extends StatelessWidget {
     this.keyboardType,
     this.prefixText,
     this.inputFormatters,
+    this.onChanged,
   });
 
   final TextEditingController controller;
@@ -1130,6 +1121,7 @@ class _InputBox extends StatelessWidget {
   final TextInputType? keyboardType;
   final String? prefixText;
   final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1139,6 +1131,7 @@ class _InputBox extends StatelessWidget {
         controller: controller,
         keyboardType: keyboardType,
         inputFormatters: inputFormatters,
+        onChanged: onChanged,
         style: const TextStyle(
           color: _ManageTeamScreenState._ink,
           fontFamily: 'Satoshi',

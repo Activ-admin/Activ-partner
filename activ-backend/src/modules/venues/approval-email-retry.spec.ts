@@ -145,6 +145,7 @@ describe('atomic venue approval', () => {
   it.each([true, false])('preserves booking state %s through repeated suspensions and new activity approval', async (bookingAccept) => {
     const f = fixture();
     await f.approve();
+    const passwordHash = f.state.users.owner.password_hash;
     f.state.venues.venue.booking_accept = bookingAccept;
     f.state.services.activity.is_active = false;
 
@@ -155,11 +156,21 @@ describe('atomic venue approval', () => {
       await suspend();
       await suspend();
       expect(f.state.venues.venue).toMatchObject({ status: 'ARCHIVED', booking_accept: false });
-      await f.approve();
+      await Promise.all([f.approve(), f.approve()]);
       expect(f.state.venues.venue).toMatchObject({ status: 'PUBLISHED', booking_accept: bookingAccept });
       expect(f.state.venues.venue.metadata).toEqual({ existing: true });
       expect(f.state.services.activity.is_active).toBe(false);
     }
+    const reactivations = f.gmail.sendEmail.mock.calls.map(([message]) => message)
+      .filter(message => message.subject === 'Your ACTIV Venue Has Been Reactivated');
+    expect(reactivations).toEqual(Array(2).fill(expect.objectContaining({
+      recipientEmail: 'owner@example.com', text: expect.stringContaining('Arena'),
+    })));
+    expect(reactivations.every(message => !message.text.includes('Only-Test@123') &&
+      !message.text.includes('available for bookings'))).toBe(true);
+    expect(Object.values(f.state.deliveries).filter((row: any) => row.kind === 'reactivation')).toHaveLength(2);
+    expect(f.state.users.owner.password_hash).toBe(passwordHash);
+    expect(f.service.generatePassword).toHaveBeenCalledTimes(1);
 
     f.state.services.newActivity = { id: 'newActivity', venue_id: 'venue', status: 'PENDING', is_active: false };
     f.service.findOwnedActivity = jest.fn(async () => ({
@@ -169,6 +180,25 @@ describe('atomic venue approval', () => {
     }));
     await expect(f.service.processActivityApproval('newActivity', { status: 'approved' }, 'admin'))
       .resolves.toMatchObject({ status: 'approved', isActive: true, bookingAccept });
+  });
+
+  it('retries a failed reactivation email without repeating the approval', async () => {
+    const f = fixture();
+    await f.approve();
+    await f.service.processApproval('venue', { status: VenueStatus.SUSPENDED, reason: 'Venue review' }, 'admin');
+    f.gmail.sendEmail.mockRejectedValueOnce({ response: { status: 429 } });
+
+    await expect(f.approve()).resolves.toMatchObject({ status: 'approved' });
+    const row: any = Object.values(f.state.deliveries).find((delivery: any) => delivery.kind === 'reactivation');
+    expect(row).toMatchObject({ status: 'RETRY' });
+    const auditCount = Object.keys(f.state.audits).length;
+    await f.deliveries.retry(row.id);
+
+    expect(f.state.deliveries[row.id]).toMatchObject({ status: 'SENT' });
+    expect(f.gmail.sendEmail).toHaveBeenLastCalledWith(expect.objectContaining({
+      recipientEmail: 'owner@example.com', subject: 'Your ACTIV Venue Has Been Reactivated',
+    }));
+    expect(Object.keys(f.state.audits)).toHaveLength(auditCount);
   });
 
   it.each(['credentials', 'partner activation', 'email preparation', 'publication', 'activities', 'slots', 'audit', 'commit'])('rolls back every database effect on %s failure', async point => {
