@@ -236,14 +236,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 ],
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(6)
+                                  LengthLimitingTextInputFormatter(4)
                                 ],
                                 style: OnboardingStyles.body,
                                 decoration: OnboardingStyles.inputDecoration(),
-                                validator: (value) => RegExp(r'^\d{4,6}$')
+                                validator: (value) => RegExp(r'^\d{4}$')
                                         .hasMatch(value ?? '')
                                     ? null
-                                    : 'Enter the verification code from your email.',
+                                    : 'Enter the 4-digit verification code from your email.',
                                 onFieldSubmitted: (_) => _submit(),
                               ),
                             ] else ...[

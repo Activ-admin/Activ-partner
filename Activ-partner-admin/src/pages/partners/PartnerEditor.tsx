@@ -8,7 +8,7 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useToast } from '../../hooks/useToast';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
-type Bank = { id?: string; accountHolderName: string; bankName: string; accountNumber: string; ifscCode: string; accountType: string; branchName: string; cancelledChequeUrl: string; upiId: string; status: string; isPrimary: boolean; rejectionReason: string };
+type Bank = { id?: string; accountHolderName: string; bankName: string; accountNumber: string; confirmAccountNumber?: string; ifscCode: string; accountType: string; branchName: string; cancelledChequeUrl: string; upiId: string; status: string; isPrimary: boolean; rejectionReason: string };
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
@@ -27,7 +27,7 @@ const groups = [
   },
 ];
 
-const bankFields = [['accountHolderName', 'Account holder'], ['bankName', 'Bank name'], ['accountNumber', 'Account number'], ['ifscCode', 'IFSC code'], ['accountType', 'Account type'], ['branchName', 'Branch'], ['cancelledChequeUrl', 'Cancelled cheque URL'], ['upiId', 'UPI ID'], ['rejectionReason', 'Rejection reason']] as const;
+const bankFields = [['accountHolderName', 'Account holder'], ['bankName', 'Bank name'], ['accountNumber', 'Account number'], ['confirmAccountNumber', 'Confirm account number'], ['ifscCode', 'IFSC code'], ['accountType', 'Account type'], ['branchName', 'Branch'], ['cancelledChequeUrl', 'Cancelled cheque URL']] as const;
 
 const accountStatusOptions = [
   { value: 'PENDING', label: 'Pending', color: 'amber' },
@@ -48,8 +48,10 @@ const bankStatusOptions = [
 ];
 
 export const accountTypeOptions = [
-  { value: 'Saving Account', label: 'Savings Account' },
+  { value: 'Savings Account', label: 'Savings Account' },
   { value: 'Current Account', label: 'Current Account' },
+  { value: 'Salary Account', label: 'Salary Account' },
+  { value: 'Zero Balance Account / BSBDA', label: 'Zero Balance Account / BSBDA' },
 ];
 
 export const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
@@ -157,7 +159,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
       if (payload.aadhaarNumber !== undefined) {
         payload.aadhaarNumber = payload.aadhaarNumber ? payload.aadhaarNumber.replace(/\D/g, '') : '';
       }
-      return partnersApi.update(id, { ...payload, ...(banks ? { bankAccounts: banks } : {}) });
+      const sanitizedBanks = banks?.map(({ confirmAccountNumber: _confirm, ...rest }) => rest);
+      return partnersApi.update(id, { ...payload, ...(sanitizedBanks ? { bankAccounts: sanitizedBanks } : {}) });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['partners'] });
@@ -197,7 +200,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
     setChanges(previous => ({ ...previous, [key]: nextVal }));
   };
 
-  const accounts: Bank[] = banks ?? partner?.bankAccounts ?? [];
+  const accounts: Bank[] = (banks ?? partner?.bankAccounts ?? []).map((b: Bank) => ({
+    ...b,
+    confirmAccountNumber: b.confirmAccountNumber ?? b.accountNumber ?? '',
+  }));
   const updateBank = (index: number, field: string, value: string | boolean) => {
     setBanks(accounts.map((bank, i) => ({ ...bank, ...(i === index ? { [field]: value } : field === 'isPrimary' && value ? { isPrimary: false } : {}) })));
   };
@@ -361,7 +367,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                   }
                   const val = bank[key] ?? '';
                   const err = validateBankField(key, val);
-                  const maxLength = key === 'accountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
+                  const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
                   const isInvalid = Boolean(err && (val || attemptedSubmit));
                   return (
                     <div key={key}>
@@ -371,14 +377,14 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                           className={`input w-full ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
                           value={val}
                           maxLength={maxLength}
-                          inputMode={key === 'accountNumber' ? 'numeric' : undefined}
-                          required={['accountHolderName', 'bankName', 'accountNumber', 'ifscCode'].includes(key)}
+                          inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
+                          required={['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
                           placeholder={
                             key === 'accountHolderName'
                               ? 'Rahul Sharma'
                               : key === 'bankName'
                               ? 'HDFC Bank'
-                              : key === 'accountNumber'
+                              : key === 'accountNumber' || key === 'confirmAccountNumber'
                               ? '1234567890'
                               : key === 'ifscCode'
                               ? 'HDFC0001234'
@@ -410,7 +416,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
               </label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="cursor-pointer disabled:cursor-not-allowed" checked={bank.isPrimary} onChange={event => updateBank(index, 'isPrimary', event.target.checked)} />Primary account</label>
             </div>)}
-            <button type="button" className="btn-secondary" onClick={() => setBanks([...accounts, { accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', accountType: 'Saving Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: accounts.length === 0, rejectionReason: '' }])}>Add bank account</button>
+            <button type="button" className="btn-secondary" onClick={() => setBanks([...accounts, { accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: accounts.length === 0, rejectionReason: '' }])}>Add bank account</button>
           </section>}
         </fieldset>
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !banks) || hasValidationErrors}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>

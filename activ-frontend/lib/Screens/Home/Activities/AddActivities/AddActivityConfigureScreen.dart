@@ -152,7 +152,7 @@ class _State extends State<AddActivityConfigureScreen> {
       step: 'timing',
       data: {'timing': _timing},
     );
-    if (widget.hasPreviousTimingRoute && Navigator.of(context).canPop()) {
+    if (Navigator.of(context).canPop()) {
       Navigator.pop(context);
       return;
     }

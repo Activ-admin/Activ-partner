@@ -1,16 +1,29 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail, Paperclip } from 'lucide-react';
 import { supportApi } from '../../api/support.api';
 import { Pagination } from '../../components/ui/Pagination';
+import { SelectMenu } from '../../components/ui/SelectMenu';
 import { resolveAssetUrl } from '../../utils/documents';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
 export const SupportRequests: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [selectedStatus, setSelectedStatus] = useState<string>('');
+  const [reason, setReason] = useState('');
   const limit = 15;
+  const statusMutation = useMutation({
+    mutationFn: (payload: { status: string; adminNotes?: string }) =>
+      supportApi.updateRequest(id!, payload),
+    onSuccess: () => {
+      setReason('');
+      queryClient.invalidateQueries({ queryKey: ['support-request', id] });
+      queryClient.invalidateQueries({ queryKey: ['support-requests'] });
+    },
+  });
   const list = useQuery({
     queryKey: ['support-requests', page],
     queryFn: () => supportApi.getRequests({ page, limit }),
@@ -46,7 +59,20 @@ export const SupportRequests: React.FC = () => {
         <article className="card p-5 sm:p-7 space-y-5">
           <div className="flex justify-between gap-4 flex-wrap">
             <h3 className="text-lg font-semibold text-gray-900 break-words"><Mail size={18} className="inline mr-2" />{request.subject}</h3>
-            <span className="text-xs font-medium bg-primary-50 text-primary-700 rounded-full px-3 py-1 self-start">{request.status.replace(/_/g, ' ').toLowerCase()}</span>
+            <div className="w-44">
+              <SelectMenu
+                ariaLabel="Request status"
+                value={selectedStatus || (request.status || 'pending').toLowerCase()}
+                disabled={statusMutation.isPending}
+                options={[
+                  { value: 'pending', label: 'Pending' },
+                  { value: 'in_progress', label: 'In Progress' },
+                  { value: 'resolved', label: 'Resolved' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                ]}
+                onChange={(val) => setSelectedStatus(val)}
+              />
+            </div>
           </div>
           <p className="text-xs text-gray-500">Submitted {formatIndiaDateTime(request.created_at)}</p>
           <p className="whitespace-pre-wrap break-words text-sm text-gray-800">{request.message}</p>
@@ -58,6 +84,34 @@ export const SupportRequests: React.FC = () => {
               ))}
             </div>
           )}
+          <div className="border-t border-gray-100 pt-4 space-y-3">
+            <label className="block">
+              <span className="label">Reason / Resolution note</span>
+              <textarea
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Add a reason or resolution note for the vendor..."
+                className="input"
+                disabled={statusMutation.isPending}
+              />
+            </label>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={statusMutation.isPending}
+                onClick={() =>
+                  statusMutation.mutate({
+                    status: selectedStatus || (request.status || 'pending').toLowerCase(),
+                    ...(reason.trim() ? { adminNotes: reason.trim() } : {}),
+                  })
+                }
+              >
+                {statusMutation.isPending ? 'Updating...' : 'Update status'}
+              </button>
+            </div>
+          </div>
         </article>
       ) : !id ? (
         <div className="card overflow-hidden">

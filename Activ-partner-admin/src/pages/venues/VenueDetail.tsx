@@ -48,8 +48,9 @@ type CategoryGallery = {
 };
 
 function activityAvailabilityLabel(service: VenueService) {
-  if (service.status === 'archived') return 'Archived';
-  if (service.status === 'suspended' || (service.status === 'approved' && service.isActive === false)) {
+  const st = String(service.status || '').toLowerCase();
+  if (st === 'archived') return 'Archived';
+  if (st === 'suspended' || (st === 'approved' && service.isActive === false)) {
     return 'Suspended';
   }
   if (service.isActive === false) return 'Inactive';
@@ -378,8 +379,8 @@ export const VenueDetail: React.FC = () => {
     const q = typeof ans.question === 'object' ? (ans.question as any) : null;
     const catId: string = q?.categoryId ?? 'global';
     const cat = allCategories.find((c: any) => c.id === catId);
-    const catName: string = cat?.name ?? 'General Questions';
-    const catIcon: string | undefined = cat?.icon;
+    const catName: string = q?.category?.name ?? cat?.name ?? 'General Questions';
+    const catIcon: string | undefined = q?.category?.icon ?? cat?.icon;
     if (catIndexMap[catId] === undefined) {
       catIndexMap[catId] = answerGroups.length;
       answerGroups.push({ catId, catName, catIcon, answers: [] });

@@ -347,6 +347,7 @@ export class PartnersService {
       adminNotes: request.rejection_reason,
       createdAt: request.created_at,
       updatedAt: request.updated_at,
+      ...(request.partners ? { partner: this.mapPrismaPartner(request.partners) } : {}),
     } as GstVerificationRequest;
   }
 
@@ -700,6 +701,14 @@ export class PartnersService {
     const [requests, total] = await Promise.all([
       this.prisma.partner_gst_verification_requests.findMany({
         where,
+        include: {
+          partners: {
+            include: {
+              partner_business_profiles: true,
+              partner_users: { include: { users: true } },
+            },
+          },
+        },
         orderBy: { created_at: 'desc' },
         skip: pagination.skip,
         take: pagination.limit,
@@ -712,6 +721,14 @@ export class PartnersService {
   async findOneGstVerification(id: string): Promise<GstVerificationRequest> {
     const request = await this.prisma.partner_gst_verification_requests.findUnique({
       where: { id },
+      include: {
+        partners: {
+          include: {
+            partner_business_profiles: true,
+            partner_users: { include: { users: true } },
+          },
+        },
+      },
     });
     if (!request) throw new NotFoundException('GST verification request not found');
     return this.mapPrismaGstVerification(request);

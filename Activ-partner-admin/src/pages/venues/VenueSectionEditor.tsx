@@ -73,6 +73,11 @@ function readChanges(form: FormData, fields: Field[], initial: object) {
   return Object.fromEntries(entries);
 }
 
+function answerSection(answer: VenueAnswer) {
+  const question = answer.question as (VenueAnswer['question'] & { category?: { name?: string } }) | undefined;
+  return question?.category?.name || 'General Questions';
+}
+
 function answerLabel(answer: VenueAnswer) {
   const question = answer.question as (VenueAnswer['question'] & { question?: string }) | undefined;
   return question?.questionText || question?.question || 'Answer';
@@ -97,6 +102,9 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     : categories.map(category => category.id))]);
   const [categoryIds, setCategoryIds] = useState(initialCategoryIds);
   const [activityDetails, setActivityDetails] = useState<Record<string, CategoryActivity>>({});
+  const [answerSectionFilter, setAnswerSectionFilter] = useState(() =>
+    venue.answers?.[0] ? answerSection(venue.answers[0]) : 'General Questions',
+  );
   const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
   const [booleanAnswer, setBooleanAnswer] = useState<string>();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -209,6 +217,14 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     if (selectedFiles.length > 12 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
       throw new Error('Upload up to 12 photos at a time, up to 5 MB each.');
     }
+    const seenNames = new Set<string>();
+    for (const file of selectedFiles) {
+      const normalized = file.name.trim().toLowerCase();
+      if (seenNames.has(normalized)) {
+        throw new Error(`Duplicate image "${file.name}" cannot be uploaded twice.`);
+      }
+      seenNames.add(normalized);
+    }
     await venuesApi.uploadPhotos(venue.id, service?.id, selectedFiles);
     setSelectedFiles([]);
   }
@@ -288,15 +304,42 @@ export function VenueSectionEditor({ venue, section, onClose }: {
           </label>}
         </>}
         {section === 'answers' && (answer ? <>
-          <div>
-            <span className="label">Question</span>
-            <SelectMenu ariaLabel="Question" value={answerId} placeholder="Select a question" disabled={mutation.isPending}
-              options={venue.answers.map(item => ({ value: item.id, label: answerLabel(item) }))}
-              onChange={id => {
-                if (id === answerId) return;
-                setAnswerId(id);
-                setBooleanAnswer(undefined);
-              }} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span className="label">Section</span>
+              <SelectMenu
+                ariaLabel="Section"
+                value={answerSectionFilter}
+                placeholder="Select a section"
+                disabled={mutation.isPending}
+                options={Array.from(new Set(venue.answers.map(answerSection))).map(sec => ({ value: sec, label: sec }))}
+                onChange={sec => {
+                  setAnswerSectionFilter(sec);
+                  const firstInSec = venue.answers.find(item => answerSection(item) === sec);
+                  if (firstInSec) {
+                    setAnswerId(firstInSec.id);
+                    setBooleanAnswer(undefined);
+                  }
+                }}
+              />
+            </div>
+            <div>
+              <span className="label">Question</span>
+              <SelectMenu
+                ariaLabel="Question"
+                value={answerId}
+                placeholder="Select a question"
+                disabled={mutation.isPending}
+                options={venue.answers
+                  .filter(item => answerSection(item) === answerSectionFilter)
+                  .map(item => ({ value: item.id, label: answerLabel(item) }))}
+                onChange={id => {
+                  if (id === answerId) return;
+                  setAnswerId(id);
+                  setBooleanAnswer(undefined);
+                }}
+              />
+            </div>
           </div>
           {typeof answer.answer === 'boolean'
             ? <div>
@@ -354,7 +397,18 @@ export function VenueSectionEditor({ venue, section, onClose }: {
           <label><span className="label">Add photos</span>
             <FilePicker aria-label="Add photos" multiple accept="image/*" onChange={event => {
               const added = Array.from(event.currentTarget.files ?? []);
-              setSelectedFiles(files => [...files, ...added]);
+              setSelectedFiles(files => {
+                const existingNames = new Set(files.map(f => f.name.trim().toLowerCase()));
+                const uniqueAdded: File[] = [];
+                for (const file of added) {
+                  const normalized = file.name.trim().toLowerCase();
+                  if (!existingNames.has(normalized)) {
+                    existingNames.add(normalized);
+                    uniqueAdded.push(file);
+                  }
+                }
+                return [...files, ...uniqueAdded];
+              });
               event.currentTarget.value = '';
             }} />
           </label>

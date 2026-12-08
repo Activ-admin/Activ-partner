@@ -26,22 +26,26 @@ export const GstVerificationList: React.FC = () => {
   const limit = 15;
 
   const { data, isLoading } = useQuery({
-    queryKey: ['gst-verification', tabStatus[activeTab], page],
+    queryKey: ['gst-verification', page],
     queryFn: () =>
-      gstVerificationApi.getAll({ status: tabStatus[activeTab], page, limit }),
+      gstVerificationApi.getAll({ page, limit }),
   });
 
   const requests: GstVerification[] = data?.data?.data?.items ?? [];
   const total: number = data?.data?.data?.total ?? 0;
 
+  const tabFiltered = tabStatus[activeTab]
+    ? requests.filter((r) => r.status?.toLowerCase() === tabStatus[activeTab])
+    : requests;
+
   const filtered = search
-    ? requests.filter(
+    ? tabFiltered.filter(
         (r) =>
           r.gstNumber.toLowerCase().includes(search.toLowerCase()) ||
           r.partner?.businessName?.toLowerCase().includes(search.toLowerCase()) ||
-          r.partner?.user?.email?.toLowerCase().includes(search.toLowerCase()),
+          (r.partner?.user?.email ?? (r.partner as any)?.email)?.toLowerCase().includes(search.toLowerCase()),
       )
-    : requests;
+    : tabFiltered;
 
   return (
     <div className="space-y-5">
@@ -126,11 +130,16 @@ export const GstVerificationList: React.FC = () => {
                       </p>
                     </td>
                     <td className="px-5 py-3.5 text-gray-600">
-                      {req.partner?.user
-                        ? `${req.partner.user.firstName} ${req.partner.user.lastName}`.trim()
-                        : '—'}
-                      {req.partner?.user?.email && (
-                        <p className="text-xs text-gray-400 mt-0.5">{req.partner.user.email}</p>
+                      {(() => {
+                        const first = req.partner?.user?.firstName ?? (req.partner as any)?.firstName ?? '';
+                        const last = req.partner?.user?.lastName ?? (req.partner as any)?.lastName ?? '';
+                        const fullName = `${first} ${last}`.trim();
+                        return fullName || (req.partner as any)?.ownerName || '—';
+                      })()}
+                      {(req.partner?.user?.email ?? (req.partner as any)?.email) && (
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          {req.partner?.user?.email ?? (req.partner as any)?.email}
+                        </p>
                       )}
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-gray-700">

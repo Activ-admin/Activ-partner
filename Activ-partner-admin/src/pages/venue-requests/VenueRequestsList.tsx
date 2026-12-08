@@ -20,7 +20,7 @@ const tabStatus: Record<Tab, string | undefined> = {
 
 export const VenueRequestsList: React.FC = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<Tab>('Pending');
+  const [activeTab, setActiveTab] = useState<Tab>('All');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const limit = 15;
