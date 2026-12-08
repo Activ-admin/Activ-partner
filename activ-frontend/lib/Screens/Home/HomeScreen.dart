@@ -488,7 +488,7 @@ class _State extends State<HomeScreen> {
     return NumberFormat.currency(
       locale: 'en_IN',
       symbol: '\u20b9',
-      decimalDigits: value % 1 == 0 ? 0 : 2,
+      decimalDigits: 2,
     ).format(value);
   }
 
@@ -1141,7 +1141,7 @@ class _State extends State<HomeScreen> {
             const Spacer(),
             Align(
               alignment: Alignment.bottomRight,
-              child: Image.asset(image, width: 60, height: 60),
+              child: Image.asset(image, width: 48, height: 48),
             ),
           ],
         ),

@@ -15,6 +15,37 @@ describe('CloudinaryService PDF delivery', () => {
 
   afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
 
+  it('uploads sensitive documents with authenticated delivery', async () => {
+    global.fetch = jest.fn().mockImplementation(async (target: string) => {
+      expect(target).toBe('https://api.cloudinary.com/v1_1/test-cloud/raw/authenticated');
+      return new Response(JSON.stringify({ secure_url: 'https://res.cloudinary.com/test-cloud/raw/authenticated/v1/activ/bank-docs/cheque.pdf' }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }) as any;
+    const result = await service.uploadAuthenticatedFile({
+      buffer: Buffer.from('%PDF-1.7'), mimetype: 'application/pdf', originalname: 'cheque.pdf',
+    } as Express.Multer.File, 'activ/bank-docs');
+    expect(result).toContain('/raw/authenticated/');
+  });
+
+  it('retrieves authenticated images only through a short-lived signed request', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    global.fetch = jest.fn().mockImplementation(async (target: string) => {
+      if (!target.startsWith('https://api.cloudinary.com/')) return new Response('', { status: 401 });
+      const signed = new URL(target);
+      expect(signed.pathname).toBe('/v1_1/test-cloud/image/download');
+      expect(signed.searchParams.get('public_id')).toBe('activ/bank-docs/cheque');
+      expect(signed.searchParams.get('format')).toBe('png');
+      expect(signed.searchParams.get('type')).toBe('authenticated');
+      expect(signed.searchParams.get('expires_at')).toBe('1800000120');
+      return new Response(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1]), { status: 200 });
+    }) as any;
+    const document = await service.downloadDocument(
+      'https://res.cloudinary.com/test-cloud/image/authenticated/v1/activ/bank-docs/cheque.png',
+    );
+    expect(document.contentType).toBe('image/png');
+  });
+
   it('streams only a valid PDF from the configured Cloudinary account', async () => {
     global.fetch = jest.fn().mockResolvedValue(new Response(Buffer.from('%PDF-1.7\nbody'), {
       status: 200,

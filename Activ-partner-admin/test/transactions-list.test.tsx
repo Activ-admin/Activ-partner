@@ -16,7 +16,8 @@ it('paginates payments and opens each transaction type at page one', async () =>
     items: [{
       id: view, reference: `${view}-${page}`, date: '2026-11-27T12:00:00Z',
       amount: 1000, currency: 'INR', status: 'CAPTURED', partner: 'Venue Partner',
-      commission: { commissionPercent: 5, activCommission: 50, gstOnCommission: 9, netReceived: 941 },
+      commission: { commissionPercent: 5, grossPlatformFee: 50, gstOnCommission: 9,
+        partnerEntitlement: 941, settlementStatus: 'NOT_TRACKED' },
     }],
   }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
@@ -33,7 +34,8 @@ it('paginates payments and opens each transaction type at page one', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Refunds' }));
   expect(await screen.findByText('refunds-1')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Commission estimates' }));
-  expect(await screen.findByText('ACTIV (5%) · 50.00 INR')).toBeTruthy();
+  expect(await screen.findByText('Gross platform fee (5%) · 50.00 INR')).toBeTruthy();
+  expect(screen.getByText('Partner entitlement (settlement not tracked) · 941.00 INR')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Partner payouts' }));
   expect(await screen.findByText('payouts-1')).toBeTruthy();
 });

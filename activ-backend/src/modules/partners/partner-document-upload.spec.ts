@@ -23,15 +23,18 @@ describe('admin partner document upload', () => {
 
   it('checks partner existence before uploading and returns a staged URL', async () => {
     const partners = { findOne: jest.fn().mockResolvedValue({ id: 'partner' }) };
-    const cloudinary = { uploadFile: jest.fn().mockResolvedValue('https://example.com/pan.pdf') };
+    const cloudinary = {
+      uploadFile: jest.fn(),
+      uploadAuthenticatedFile: jest.fn().mockResolvedValue('https://example.com/pan.pdf'),
+    };
     const controller = new PartnersController(partners as any, cloudinary as any);
     await expect(controller.uploadDocument('partner', PartnerDocumentKind.PAN, pdf)).resolves.toEqual({ message: expect.any(String), data: { url: 'https://example.com/pan.pdf' } });
     expect(partners.findOne).toHaveBeenCalledWith('partner');
-    expect(cloudinary.uploadFile).toHaveBeenCalledWith(pdf, 'activ/partners/partner/pan', 'auto');
-    cloudinary.uploadFile.mockClear();
+    expect(cloudinary.uploadAuthenticatedFile).toHaveBeenCalledWith(pdf, 'activ/partners/partner/pan', 'auto');
+    cloudinary.uploadAuthenticatedFile.mockClear();
     partners.findOne.mockRejectedValue(new NotFoundException());
     await expect(controller.uploadDocument('missing', PartnerDocumentKind.PAN, pdf)).rejects.toThrow(NotFoundException);
-    expect(cloudinary.uploadFile).not.toHaveBeenCalled();
+    expect(cloudinary.uploadAuthenticatedFile).not.toHaveBeenCalled();
   });
 
   it('restricts the endpoint to administrators', () => {

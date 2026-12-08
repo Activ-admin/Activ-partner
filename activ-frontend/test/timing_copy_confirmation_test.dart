@@ -9,7 +9,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final addingActivity in [false, true]) {
-    for (final action in ['Cancel', 'OK', 'dismiss']) {
+    for (final action in ['Cancel', 'Confirm', 'dismiss']) {
       testWidgets(
           '${addingActivity ? "activity" : "venue"} Copy to all requires confirmation: $action',
           (tester) async {
@@ -53,10 +53,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
         expect(
-            find.text(
-                'This change will replace the timings for all selected days with these timings.'),
+            find.textContaining(
+                'This will replace the time slots, capacity, and prices'),
             findsOneWidget);
-        expect(find.text('OK'), findsOneWidget);
+        expect(find.text('Confirm'), findsOneWidget);
         expect(find.text('Cancel'), findsOneWidget);
         expect(state.timings['Tue'].timeSlots, originalTuesday);
         if (action == 'dismiss') {
@@ -67,11 +67,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         expect(state.timings['Tue'].timeSlots,
-            action == 'OK' ? source : originalTuesday);
+            action == 'Confirm' ? source : originalTuesday);
         expect(state.timings['Mon'].timeSlots, source);
         expect(state.timings['Wed'].timeSlots, originalWednesday);
         expect(state.selectedDays, ['Mon', 'Tue']);
-        if (action == 'OK') {
+        if (action == 'Confirm') {
           state.timings['Tue'].timeSlots.first['open'] = '08:00 AM';
           expect(state.timings['Mon'].timeSlots.first['open'], '09:00 AM');
         }

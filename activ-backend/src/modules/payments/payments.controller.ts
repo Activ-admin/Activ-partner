@@ -93,9 +93,10 @@ export class PaymentsController {
   }
 
   @Get(':id')
+  @Roles(UserRole.ADMIN, UserRole.USER, UserRole.PARTNER)
   @ApiOperation({ summary: 'Get payment by ID' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    const data = await this.paymentsService.findOne(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    const data = await this.paymentsService.findOne(id, user);
     return { message: 'Payment fetched successfully', data };
   }
 }

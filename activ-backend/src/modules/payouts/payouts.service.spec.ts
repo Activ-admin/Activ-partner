@@ -5,30 +5,36 @@ describe('database payout history', () => {
   const record = { id: 'payout', reference: '=REFERENCE', amount_paise: 12550n,
     status: 'SUCCESS', payout_date: new Date('2026-10-09T20:00:00Z'), failure_reason: null,
     bank_account: { bank_name: 'Test Bank', account_number: '1234567890' } };
+  const canonical = { id: 'payout', source: 'manual', reference: '=REFERENCE', amount_paise: 12550n,
+    commission_paise: 0n, adjustments_paise: 0n, status: 'success', raw_status: 'SUCCESS',
+    expected_at: new Date('2026-10-09T20:00:00Z'), payout_at: new Date('2026-10-09T20:00:00Z'),
+    provider_reference: null, bank_utr: null, failure_reason: null, bank_name: 'Test Bank',
+    account_last4: '7890', total_count: 1n };
   let prisma: any, service: PayoutsService;
   beforeEach(() => {
     prisma = { partner_payouts: { findMany: jest.fn().mockResolvedValue([record]),
       count: jest.fn().mockResolvedValue(1), create: jest.fn().mockResolvedValue(record) },
       partners: { findUnique: jest.fn().mockResolvedValue({ id: 'partner' }) },
-      partner_bank_accounts: { findFirst: jest.fn().mockResolvedValue({ id: 'bank' }) } };
+      partner_bank_accounts: { findFirst: jest.fn().mockResolvedValue({ id: 'bank' }) },
+      $queryRaw: jest.fn().mockResolvedValue([canonical]) };
     service = new PayoutsService(prisma);
   });
   const query = { startDate: '2026-10-10', endDate: '2026-10-10', status: 'success', page: 2, limit: 20 } as PayoutQueryDto;
 
   it('scopes pagination and inclusive Indian dates to authenticated ownership', async () => {
     const result = await service.history('partner', query);
-    expect(prisma.partner_payouts.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { partner_id: 'partner', status: 'SUCCESS', payout_date: {
-        gte: new Date('2026-10-09T18:30:00Z'), lt: new Date('2026-10-10T18:30:00Z'),
-      } }, skip: 20, take: 20,
-    }));
+    const values = prisma.$queryRaw.mock.calls[0][0].values;
+    expect(values).toEqual(expect.arrayContaining([
+      'partner', new Date('2026-10-09T18:30:00Z'), new Date('2026-10-10T18:30:00Z'),
+      'success', 20,
+    ]));
     expect(result.items[0]).toMatchObject({ amount: 125.5, status: 'success', accountLast4: '7890' });
     expect(JSON.stringify(result)).not.toContain('1234567890');
   });
 
   it('rejects reversed date ranges before querying', async () => {
     await expect(service.history('partner', { ...query, startDate: '2026-10-11' })).rejects.toThrow('valid date range');
-    expect(prisma.partner_payouts.findMany).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('exports real filtered CSV data, escapes spreadsheet formulas and masks accounts', async () => {
@@ -39,12 +45,11 @@ describe('database payout history', () => {
     expect(csv).toContain('10/10/2026');
     expect(csv).not.toContain('1234567890');
     expect(file.mimeType).toBe('text/csv');
-    expect(prisma.partner_payouts.count).toHaveBeenCalledWith({ where: expect.objectContaining({ partner_id: 'partner', status: 'SUCCESS' }) });
+    expect(prisma.$queryRaw).toHaveBeenCalled();
   });
 
   it('generates a valid PDF and an empty report without sample payouts', async () => {
-    prisma.partner_payouts.findMany.mockResolvedValue([]);
-    prisma.partner_payouts.count.mockResolvedValue(0);
+    prisma.$queryRaw.mockResolvedValue([]);
     const pdf = await service.generateExport('partner', { ...query, format: 'pdf' });
     expect(Buffer.from(pdf.base64, 'base64').subarray(0, 5).toString()).toBe('%PDF-');
     const csv = await service.generateExport('partner', { ...query, format: 'csv' });
@@ -52,7 +57,7 @@ describe('database payout history', () => {
   });
 
   it('limits large exports', async () => {
-    prisma.partner_payouts.count.mockResolvedValue(10001);
+    prisma.$queryRaw.mockResolvedValue([{ ...canonical, total_count: 10001n }]);
     await expect(service.generateExport('partner', query)).rejects.toThrow('smaller date range');
   });
 

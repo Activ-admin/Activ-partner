@@ -1,13 +1,13 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { VenuesService } from './venues.service';
-import { ACTIVE_BOOKING_PREDICATE } from '../bookings/active-booking-predicate';
 
 describe('single-request admin venue deletion', () => {
-  const setup = (venue: any, activeBooking = false) => {
+  const setup = (venue: any, bookingHistory = false, policyHistory = false) => {
     const tx = {
       $queryRawUnsafe: jest.fn(async (sql: string) => {
         if (sql.startsWith('SELECT id, name, partner_id')) return venue ? [venue] : [];
-        if (sql.includes('FROM venue_delete_bookings') && activeBooking) return [{ id: 'booking' }];
+        if (sql.includes('FROM venue_delete_bookings') && bookingHistory) return [{ id: 'booking' }];
+        if (sql.includes('FROM financial_policy_revisions') && policyHistory) return [{ id: 'policy' }];
         return [];
       }),
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
@@ -26,9 +26,7 @@ describe('single-request admin venue deletion', () => {
     expect(tx.venues.update).not.toHaveBeenCalled();
     expect(tx.venues.delete).toHaveBeenCalledWith({ where: { id: 'venue' } });
     expect((service as any).partnerEmailService.send).toHaveBeenCalledWith('owner', 'venue_deleted', expect.objectContaining({ reference: 'venue' }));
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      `SELECT booking.id FROM venue_delete_bookings booking WHERE ${ACTIVE_BOOKING_PREDICATE} LIMIT 1`,
-    );
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith('SELECT id FROM venue_delete_bookings LIMIT 1');
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function),
       { maxWait: 10000, timeout: 60000, isolationLevel: 'Serializable' });
     const sql = tx.$executeRawUnsafe.mock.calls.map(([query]) => query).join('\n');
@@ -66,9 +64,16 @@ describe('single-request admin venue deletion', () => {
     await expect(service.remove('missing', admin)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('blocks permanent deletion before removing records when there are active bookings', async () => {
+  it('blocks permanent deletion before removing records when there is any booking history', async () => {
     const { service, tx } = setup({ ...venue }, true);
     await expect(service.remove('venue', admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.venues.delete).not.toHaveBeenCalled();
+    expect(tx.$executeRawUnsafe.mock.calls.some(([sql]) => sql.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('blocks permanent deletion when financial policy history references the venue', async () => {
+    const { service, tx } = setup({ ...venue }, false, true);
+    await expect(service.remove('venue', admin)).rejects.toThrow(/financial policy history/i);
     expect(tx.venues.delete).not.toHaveBeenCalled();
     expect(tx.$executeRawUnsafe.mock.calls.some(([sql]) => sql.startsWith('DELETE'))).toBe(false);
   });

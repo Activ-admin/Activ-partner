@@ -4,7 +4,6 @@ import 'package:activ_app/Screens/Home/Activities/AddActivities/AddVenueTimingSc
     as add;
 import 'package:activ_app/Screens/VenueTimingScreen.dart' as onboarding;
 import 'package:activ_app/Screens/Home/ManageSlotsScreen.dart';
-import 'package:activ_app/Screens/Home/ManagePricingScreen.dart';
 import 'package:activ_app/Utills/slot_timing_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,7 +112,7 @@ void main() {
     Future<void> copy(int day) async {
       await tester.tap(find.text('Copy to all').at(day));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
     }
 
@@ -184,7 +183,7 @@ void main() {
     expect(find.text('8'), findsOneWidget);
     await tester.tap(find.text('Copy to all').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(state.timings['Tue'].timeSlots, [slot('100')]);
     state.setState(
@@ -192,7 +191,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy to all').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(state.timings['Mon'].timeSlots.first['open'], '10:00 AM');
   });
@@ -265,22 +264,25 @@ void main() {
   });
 
   testWidgets(
-      'pricing copies capacity and current price and restores unsaved edits',
+      'slot management copies capacity and current price and restores unsaved edits',
       (tester) async {
     largeScreen(tester);
     final api = managementClient();
     await tester
-        .pumpWidget(MaterialApp(home: ManagePricingScreen(client: api)));
+        .pumpWidget(MaterialApp(home: ManageSlotsScreen(client: api)));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, '925');
-    await tester.tap(find.byKey(const Key('copy-pricing-Mon')));
+    await tester.enterText(
+        find.byKey(const Key('slot-price-Monday-0')), '925');
+    await tester.tap(find.text('Copy to all').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(find.text('925'), findsNWidgets(2));
-    final draft = await SlotTimingDraft.read('manage_pricing_timing_venue');
-    expect(draft!['Tue']['slots'][0]['capacity'], 4);
+    final draft = await SlotTimingDraft.read('manage_slot_timing_venue');
+    expect(draft!['category']['Tuesday'][0]['capacity'], '4');
     await tester.pumpWidget(const SizedBox());
     await tester
-        .pumpWidget(MaterialApp(home: ManagePricingScreen(client: api)));
+        .pumpWidget(MaterialApp(home: ManageSlotsScreen(client: api)));
     await tester.pumpAndSettle();
     expect(find.text('925'), findsNWidgets(2));
   });

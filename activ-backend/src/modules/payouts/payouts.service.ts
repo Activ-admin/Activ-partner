@@ -1,10 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import PDFDocument = require('pdfkit');
-import { PrismaService } from '../../prisma/prisma.service';
-import { PayoutQueryDto } from './dto/payout-query.dto';
-import { RecordPayoutDto } from './dto/record-payout.dto';
-import { indiaDateBounds } from '../../common/time/india-time';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { randomUUID } from "crypto";
+import PDFDocument = require("pdfkit");
+import { PrismaService } from "../../prisma/prisma.service";
+import { PayoutQueryDto } from "./dto/payout-query.dto";
+import { RecordPayoutDto } from "./dto/record-payout.dto";
+import { indiaDateBounds } from "../../common/time/india-time";
+import { Prisma } from "../../generated/prisma/client";
 
 export interface FileExport {
   base64: string;
@@ -17,142 +22,315 @@ export class PayoutsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private where(partnerId: string, query: PayoutQueryDto) {
-    const start = query.startDate ? indiaDateBounds(query.startDate).start : null;
+    const start = query.startDate
+      ? indiaDateBounds(query.startDate).start
+      : null;
     const end = query.endDate ? indiaDateBounds(query.endDate).end : null;
     if (start && end && start >= end) {
-      throw new BadRequestException('Select a valid date range.');
+      throw new BadRequestException("Select a valid date range.");
     }
     return {
       partner_id: partnerId,
-      ...(query.status && query.status !== 'all' ? { status: query.status.toUpperCase() as 'SUCCESS' | 'PENDING' | 'FAILED' } : {}),
-      ...(start || end ? { payout_date: {
-        ...(start ? { gte: start } : {}), ...(end ? { lt: end } : {}),
-      } } : {}),
+      ...(query.status && query.status !== "all"
+        ? {
+            status: query.status.toUpperCase() as
+              | "SUCCESS"
+              | "PENDING"
+              | "FAILED",
+          }
+        : {}),
+      ...(start || end
+        ? {
+            payout_date: {
+              ...(start ? { gte: start } : {}),
+              ...(end ? { lt: end } : {}),
+            },
+          }
+        : {}),
     };
   }
 
   private map(record: any) {
-    const number = record.bank_account?.account_number ?? '';
+    const number = record.bank_account?.account_number ?? "";
     return {
-      id: record.id, reference: record.reference, amount: Number(record.amount_paise) / 100,
-      status: record.status.toLowerCase(), payoutDate: record.payout_date,
-      failureReason: record.failure_reason, bankName: record.bank_account?.bank_name ?? null,
-      accountLast4: number ? number.slice(-4) : null,
+      id: record.id,
+      reference: record.reference,
+      amount: Number(record.amount_paise) / 100,
+      status: record.status.toLowerCase(),
+      payoutDate: record.payout_date,
+      failureReason: record.failure_reason,
+      bankName: record.bank_account?.bank_name ?? null,
+      accountLast4:
+        record.bank_account?.account_number_last4 ??
+        (number ? number.slice(-4) : null),
     };
   }
 
   async history(partnerId: string, query: PayoutQueryDto) {
-    const where = this.where(partnerId, query);
-    const page = query.page ?? 1, limit = query.limit ?? 20;
-    const [records, total] = await Promise.all([
-      this.prisma.partner_payouts.findMany({ where, include: { bank_account: true },
-        orderBy: [{ payout_date: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
-      this.prisma.partner_payouts.count({ where }),
-    ]);
-    return { items: records.map((record) => this.map(record)), total, page, limit, totalPages: Math.ceil(total / limit) };
+    const page = query.page ?? 1,
+      limit = query.limit ?? 20;
+    const start = query.startDate
+      ? indiaDateBounds(query.startDate).start
+      : null;
+    const end = query.endDate ? indiaDateBounds(query.endDate).end : null;
+    if (start && end && start >= end)
+      throw new BadRequestException("Select a valid date range.");
+    const rows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      WITH payout_records AS (
+        SELECT batch.id, batch.partner_id, 'automated' source,
+          COALESCE(attempt.provider_reference, batch.idempotency_key) reference,
+          batch.amount_paise, CASE
+            WHEN batch.status = 'COMPLETED' THEN 'success'
+            WHEN batch.status IN ('FAILED','REVERSED') THEN 'failed'
+            ELSE 'pending' END status,
+          batch.status raw_status, batch.eligibility_at expected_at,
+          (SELECT entry.occurred_at FROM financial_journal_entries entry
+            WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) payout_at,
+          (SELECT entry.occurred_at FROM financial_journal_entries entry
+            WHERE entry.source_event_key = 'payout-reversed:' || attempt.id::text) reversal_at,
+          attempt.provider_reference, attempt.bank_utr, attempt.error failure_reason,
+          bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
+          COALESCE((SELECT sum((entry.policy_snapshot #>> '{financial,partnerCommission,amountPaise}')::bigint)
+            FROM settlement_allocations allocation
+            JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
+            WHERE allocation.batch_id = batch.id), 0)::bigint commission_paise,
+          COALESCE((SELECT sum(allocation.amount_paise)
+            FROM settlement_allocations allocation
+            JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
+            WHERE allocation.batch_id = batch.id
+              AND entry.event_type IN ('ENTITLEMENT_ADJUSTED', 'ADJUSTMENT_APPROVED')), 0)::bigint adjustments_paise
+        FROM settlement_batches batch
+        JOIN partner_bank_accounts bank ON bank.id = batch.bank_account_id
+        LEFT JOIN LATERAL (SELECT * FROM payout_attempts
+          WHERE batch_id = batch.id ORDER BY attempt_number DESC LIMIT 1) attempt ON true
+        UNION ALL
+        SELECT payout.id, payout.partner_id, 'manual', payout.reference,
+          payout.amount_paise, CASE payout.status
+            WHEN 'SUCCESS' THEN 'success' WHEN 'FAILED' THEN 'failed' ELSE 'pending' END,
+          payout.status::text, payout.payout_date, payout.payout_date, NULL::timestamptz,
+          NULL, NULL, payout.failure_reason, bank.bank_name,
+          COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint
+        FROM partner_payouts payout
+        LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
+      )
+      SELECT *, count(*) OVER() total_count FROM payout_records
+      WHERE partner_id = ${partnerId}::uuid
+        ${start ? Prisma.sql`AND COALESCE(payout_at, expected_at) >= ${start}` : Prisma.empty}
+        ${end ? Prisma.sql`AND COALESCE(payout_at, expected_at) < ${end}` : Prisma.empty}
+        ${query.status && query.status !== "all" ? Prisma.sql`AND status = ${query.status}` : Prisma.empty}
+      ORDER BY COALESCE(payout_at, expected_at) DESC, id DESC
+      LIMIT ${limit} OFFSET ${(page - 1) * limit}`);
+    const total = Number(rows[0]?.total_count ?? 0);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        source: row.source,
+        reference: row.reference,
+        amount: Number(row.amount_paise) / 100,
+        commission: Number(row.commission_paise) / 100,
+        adjustments: Number(row.adjustments_paise) / 100,
+        status: row.status,
+        rawStatus: row.raw_status,
+        expectedSettlementDate: row.expected_at,
+        payoutDate: row.payout_at,
+        payoutCompletionDate: row.payout_at,
+        reversalDate: row.reversal_at,
+        providerReference: row.provider_reference,
+        utr: row.bank_utr,
+        failureReason: row.failure_reason,
+        bankName: row.bank_name,
+        accountLast4: row.account_last4,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async record(dto: RecordPayoutDto) {
-    if (!await this.prisma.partners.findUnique({ where: { id: dto.partnerId }, select: { id: true } })) {
-      throw new NotFoundException('Partner not found');
+    if (
+      !(await this.prisma.partners.findUnique({
+        where: { id: dto.partnerId },
+        select: { id: true },
+      }))
+    ) {
+      throw new NotFoundException("Partner not found");
     }
-    if (dto.bankAccountId && !await this.prisma.partner_bank_accounts.findFirst({
-      where: { id: dto.bankAccountId, partner_id: dto.partnerId, status: 'APPROVED' },
-    })) throw new BadRequestException('Select an approved bank account belonging to this partner.');
+    if (
+      dto.bankAccountId &&
+      !(await this.prisma.partner_bank_accounts.findFirst({
+        where: {
+          id: dto.bankAccountId,
+          partner_id: dto.partnerId,
+          status: "APPROVED",
+        },
+      }))
+    )
+      throw new BadRequestException(
+        "Select an approved bank account belonging to this partner.",
+      );
     const reference = dto.reference.trim();
-    if (!reference) throw new BadRequestException('A payout reference is required.');
+    if (!reference)
+      throw new BadRequestException("A payout reference is required.");
     const paise = Math.round(dto.amount * 100);
-    if (!Number.isSafeInteger(paise) || paise <= 0) throw new BadRequestException('Invalid payout amount.');
+    if (!Number.isSafeInteger(paise) || paise <= 0)
+      throw new BadRequestException("Invalid payout amount.");
     try {
-      const record = await this.prisma.partner_payouts.create({ data: {
-        id: randomUUID(), partner_id: dto.partnerId, bank_account_id: dto.bankAccountId,
-        reference, amount_paise: BigInt(paise), status: dto.status.toUpperCase() as 'SUCCESS' | 'PENDING' | 'FAILED',
-        payout_date: new Date(dto.payoutDate), updated_at: new Date(),
-        failure_reason: dto.status === 'failed' ? dto.failureReason : null,
-      }, include: { bank_account: true } });
+      const record = await this.prisma.partner_payouts.create({
+        data: {
+          id: randomUUID(),
+          partner_id: dto.partnerId,
+          bank_account_id: dto.bankAccountId,
+          reference,
+          amount_paise: BigInt(paise),
+          status: dto.status.toUpperCase() as "SUCCESS" | "PENDING" | "FAILED",
+          payout_date: new Date(dto.payoutDate),
+          updated_at: new Date(),
+          failure_reason: dto.status === "failed" ? dto.failureReason : null,
+        },
+        include: { bank_account: true },
+      });
       return this.map(record);
     } catch (error) {
-      if (error.code === 'P2002') throw new BadRequestException('This payout reference has already been recorded.');
+      if (error.code === "P2002")
+        throw new BadRequestException(
+          "This payout reference has already been recorded.",
+        );
       throw error;
     }
   }
 
-  async generateExport(partnerId: string, query: PayoutQueryDto): Promise<FileExport> {
-    const where = this.where(partnerId, query);
-    const count = await this.prisma.partner_payouts.count({ where });
-    if (count > 10000) throw new BadRequestException('Select a smaller date range to export up to 10,000 payouts.');
-    const records = await this.prisma.partner_payouts.findMany({ where,
-      include: { bank_account: true }, orderBy: [{ payout_date: 'desc' }, { id: 'desc' }], take: 10000 });
-    const rows = records.map((record) => this.map(record));
-    const format = query.format ?? 'pdf';
-    const headings = ['Date', 'Transaction Reference', 'Bank', 'Account Last 4', 'Amount (INR)', 'Status', 'Failure Reason'];
-    const values = rows.map((row) => [new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata' }).format(row.payoutDate),
-      row.reference, row.bankName ?? '', row.accountLast4 ?? '', row.amount.toFixed(2), row.status, row.failureReason ?? '']);
+  async generateExport(
+    partnerId: string,
+    query: PayoutQueryDto,
+  ): Promise<FileExport> {
+    const result = await this.history(partnerId, {
+      ...query,
+      page: 1,
+      limit: 10000,
+    });
+    if (result.total > 10000)
+      throw new BadRequestException(
+        "Select a smaller date range to export up to 10,000 payouts.",
+      );
+    const rows = result.items;
+    const format = query.format ?? "pdf";
+    const headings = [
+      "Date",
+      "Transaction Reference",
+      "Bank",
+      "Account Last 4",
+      "Amount (INR)",
+      "Status",
+      "Failure Reason",
+    ];
+    const values = rows.map((row) => [
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata" }).format(
+        row.payoutDate ?? row.expectedSettlementDate,
+      ),
+      row.reference,
+      row.bankName ?? "",
+      row.accountLast4 ?? "",
+      row.amount.toFixed(2),
+      row.status,
+      row.failureReason ?? "",
+    ]);
     let buffer: Buffer;
-    if (format === 'csv') {
+    if (format === "csv") {
       const cell = (value: string) => {
         const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
         return `"${safe.replace(/"/g, '""')}"`;
       };
       if (!rows.length) {
-        buffer = Buffer.from('\uFEFF' + headings.map(cell).join(','), 'utf8');
+        buffer = Buffer.from("\uFEFF" + headings.map(cell).join(","), "utf8");
       } else {
         const total = rows.reduce((sum, row) => sum + row.amount, 0);
         const successful = rows
-          .filter((row) => row.status === 'success')
+          .filter((row) => row.status === "success")
           .reduce((sum, row) => sum + row.amount, 0);
         const pending = rows
-          .filter((row) => row.status === 'pending')
+          .filter((row) => row.status === "pending")
           .reduce((sum, row) => sum + row.amount, 0);
         const failed = rows
-          .filter((row) => row.status === 'failed')
+          .filter((row) => row.status === "failed")
           .reduce((sum, row) => sum + row.amount, 0);
-        const line = (row: string[]) => row.map(cell).join(',');
+        const line = (row: string[]) => row.map(cell).join(",");
         const report = [
-          ['ACTIVPULSE BOOKING PRIVATE LIMITED'],
-          ['Payout Statement'],
-          ['Reporting Period', `${query.startDate ?? 'All dates'} - ${query.endDate ?? 'All dates'}`],
+          ["ACTIVPULSE BOOKING PRIVATE LIMITED"],
+          ["Payout Statement"],
+          [
+            "Reporting Period",
+            `${query.startDate ?? "All dates"} - ${query.endDate ?? "All dates"}`,
+          ],
           [],
           headings,
           ...values,
           [],
-          ['Summary'],
-          ['Total Payouts', String(rows.length)],
-          ['Total Amount (INR)', total.toFixed(2)],
-          ['Successful Amount (INR)', successful.toFixed(2)],
-          ['Pending Amount (INR)', pending.toFixed(2)],
-          ['Failed Amount (INR)', failed.toFixed(2)],
+          ["Summary"],
+          ["Total Payouts", String(rows.length)],
+          ["Total Amount (INR)", total.toFixed(2)],
+          ["Successful Amount (INR)", successful.toFixed(2)],
+          ["Pending Amount (INR)", pending.toFixed(2)],
+          ["Failed Amount (INR)", failed.toFixed(2)],
           [],
-          ['Note', 'Bank account numbers are masked for security.'],
+          ["Note", "Bank account numbers are masked for security."],
         ];
-        buffer = Buffer.from('\uFEFF' + report.map(line).join('\r\n'), 'utf8');
+        buffer = Buffer.from("\uFEFF" + report.map(line).join("\r\n"), "utf8");
       }
     } else {
       buffer = await this.pdf(query, rows, values);
     }
-    return { base64: buffer.toString('base64'), filename: `activ-payouts-${query.startDate ?? 'all'}-${query.endDate ?? 'all'}.${format}`,
-      mimeType: format === 'csv' ? 'text/csv' : 'application/pdf' };
+    return {
+      base64: buffer.toString("base64"),
+      filename: `activ-payouts-${query.startDate ?? "all"}-${query.endDate ?? "all"}.${format}`,
+      mimeType: format === "csv" ? "text/csv" : "application/pdf",
+    };
   }
 
-  private pdf(query: PayoutQueryDto, rows: ReturnType<PayoutsService['map']>[], values: string[][]): Promise<Buffer> {
+  private pdf(
+    query: PayoutQueryDto,
+    rows: ReturnType<PayoutsService["map"]>[],
+    values: string[][],
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ size: 'A4', margin: 40 });
+      const doc = new PDFDocument({ size: "A4", margin: 40 });
       const chunks: Buffer[] = [];
-      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-      doc.on('error', reject);
-      doc.font('Helvetica-Bold').fontSize(22).text('ACTIV Payout History');
-      doc.moveDown().font('Helvetica').fontSize(11).text(`Period: ${query.startDate ?? 'All dates'} - ${query.endDate ?? 'All dates'}`);
-      doc.text(`Status: ${query.status ?? 'all'} | Records: ${rows.length}`);
-      const successful = rows.filter((row) => row.status === 'success').reduce((sum, row) => sum + row.amount, 0);
+      doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+      doc.on("end", () => resolve(Buffer.concat(chunks)));
+      doc.on("error", reject);
+      doc.font("Helvetica-Bold").fontSize(22).text("ACTIV Payout History");
+      doc
+        .moveDown()
+        .font("Helvetica")
+        .fontSize(11)
+        .text(
+          `Period: ${query.startDate ?? "All dates"} - ${query.endDate ?? "All dates"}`,
+        );
+      doc.text(`Status: ${query.status ?? "all"} | Records: ${rows.length}`);
+      const successful = rows
+        .filter((row) => row.status === "success")
+        .reduce((sum, row) => sum + row.amount, 0);
       doc.text(`Successful payouts: INR ${successful.toFixed(2)}`).moveDown();
-      if (!rows.length) doc.text('No payout records found');
+      if (!rows.length) doc.text("No payout records found");
       for (const [i, row] of rows.entries()) {
-        const lines = [values[i][0], row.reference, `INR ${row.amount.toFixed(2)} | ${row.status}`, row.bankName ?? '',
-          row.accountLast4 ? `Account ending ${row.accountLast4}` : '', row.failureReason ?? ''].filter(Boolean).join('\n');
+        const lines = [
+          values[i][0],
+          row.reference,
+          `INR ${row.amount.toFixed(2)} | ${row.status}`,
+          row.bankName ?? "",
+          row.accountLast4 ? `Account ending ${row.accountLast4}` : "",
+          row.failureReason ?? "",
+        ]
+          .filter(Boolean)
+          .join("\n");
         const height = doc.heightOfString(lines, { width: 515 }) + 20;
         if (doc.y + height > doc.page.height - 40) doc.addPage();
-        doc.font('Helvetica').fontSize(11).text(lines, { width: 515 }).moveDown();
+        doc
+          .font("Helvetica")
+          .fontSize(11)
+          .text(lines, { width: 515 })
+          .moveDown();
       }
       doc.end();
     });

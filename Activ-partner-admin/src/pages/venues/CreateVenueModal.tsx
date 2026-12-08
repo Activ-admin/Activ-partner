@@ -1,5 +1,4 @@
 import { Modal } from '../../components/ui/Modal';
-import { Label, QuestionField } from './QuestionField';
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -178,6 +177,113 @@ const FileUploadZone: React.FC<{
     )}
   </div>
 );
+
+const Label: React.FC<{ children: React.ReactNode; required?: boolean }> = ({ children, required }) => (
+  <label className="label">
+    {children}{required && <span className="text-red-500 ml-0.5">*</span>}
+  </label>
+);
+
+const QuestionField: React.FC<{
+  q: Question;
+  value: any;
+  onChange: (v: any) => void;
+}> = ({ q, value, onChange }) => {
+  const hint = q.helperText ? (
+    <p className="text-xs text-gray-400 mt-1">{q.helperText}</p>
+  ) : null;
+
+  if (q.questionType === 'TEXTAREA') {
+    return (
+      <div>
+        <Label required={q.isRequired}>{q.questionText}</Label>
+        <textarea className="input resize-none" rows={3} placeholder={q.placeholder ?? ''}
+          value={value ?? ''} onChange={e => onChange(e.target.value)} />
+        {hint}
+      </div>
+    );
+  }
+
+  if (q.questionType === 'NUMBER') {
+    return (
+      <div>
+        <Label required={q.isRequired}>{q.questionText}</Label>
+        <input className="input" type="number" placeholder={q.placeholder ?? ''}
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
+        {hint}
+      </div>
+    );
+  }
+
+  if (q.questionType === 'DATE') {
+    return (
+      <div>
+        <Label required={q.isRequired}>{q.questionText}</Label>
+        <input className="input" type="date" value={value ?? ''} onChange={e => onChange(e.target.value)} />
+        {hint}
+      </div>
+    );
+  }
+
+  if (q.questionType === 'SELECT' || q.questionType === 'RADIO') {
+    return (
+      <div>
+        <Label required={q.isRequired}>{q.questionText}</Label>
+        <div className="flex flex-wrap gap-2 mt-1.5">
+          {(q.options ?? []).map(opt => (
+            <button key={opt} type="button" onClick={() => onChange(opt)}
+              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                value === opt
+                  ? 'border-primary-500 bg-primary-50 text-primary-700 font-medium'
+                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+              }`}>
+              {opt}
+            </button>
+          ))}
+        </div>
+        {hint}
+      </div>
+    );
+  }
+
+  if (q.questionType === 'MULTISELECT' || q.questionType === 'CHECKBOX') {
+    const selected: string[] = Array.isArray(value) ? value : [];
+    return (
+      <div>
+        <Label required={q.isRequired}>{q.questionText}</Label>
+        <div className="flex flex-wrap gap-2 mt-1.5">
+          {(q.options ?? []).map(opt => {
+            const active = selected.includes(opt);
+            return (
+              <button key={opt} type="button"
+                onClick={() => onChange(active ? selected.filter(x => x !== opt) : [...selected, opt])}
+                className={`px-3 py-1.5 rounded-lg border text-sm transition-colors flex items-center gap-1.5 ${
+                  active
+                    ? 'border-primary-500 bg-primary-50 text-primary-700 font-medium'
+                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}>
+                {active && <Check size={11} />}
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+        {hint}
+      </div>
+    );
+  }
+
+  // Default: TEXT
+  return (
+    <div>
+      <Label required={q.isRequired}>{q.questionText}</Label>
+      <input className="input" placeholder={q.placeholder ?? ''}
+        value={value ?? ''} onChange={e => onChange(e.target.value)} />
+      {hint}
+    </div>
+  );
+};
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 

@@ -165,6 +165,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('inviting a restricted member sends booking management false',
+      (tester) async {
+    Map<String, dynamic>? payload;
+    await show(tester, MockClient((request) async {
+      if (request.method == 'POST') {
+        payload = Map<String, dynamic>.from(jsonDecode(request.body));
+        return http.Response(jsonEncode({'data': member}), 201);
+      }
+      return http.Response('{"data":[]}', 200);
+    }));
+    await tester.tap(find.text('+ New Member'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Restricted Staff');
+    await tester.enterText(find.byType(TextField).at(1), '9876543210');
+    await tester.tap(find.byType(Switch));
+    await tester.ensureVisible(find.text('Send Invite'));
+    await tester.tap(find.text('Send Invite'));
+    await tester.pumpAndSettle();
+    expect(payload?['permissions'], {'bookingManagement': false});
+  });
+
   testWidgets('mobile input limits digits, normalizes country code and rejects invalid numbers', (tester) async {
     var writes = 0;
     await show(tester, MockClient((request) async {
@@ -211,10 +232,8 @@ void main() {
       final name = find.byType(TextField).first;
       final submit = find.text(editing ? 'Save Changes' : 'Send Invite');
       expect(tester.widget<TextField>(name).decoration?.hintText, 'Enter full name');
-      expect(find.byType(Switch), findsNothing);
-      expect(find.text(editing
-          ? 'Booking access is disabled for this team member'
-          : 'This team member can review the booking'), findsOneWidget);
+      expect(find.byType(Switch), findsOneWidget);
+      expect(find.text('Permissions'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(1), '9876543210');
       for (final entry in {
         '🤗🎂': '',
@@ -243,7 +262,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(writes.single['fullName'], 'अभिषेक ओ’नील-सिंह');
       expect(writes.single['permissions'],
-          editing ? isNull : {'bookingManagement': true});
+          {'bookingManagement': editing ? false : true});
     });
   }
 
@@ -261,8 +280,8 @@ void main() {
       }
       expect(find.byType(TextField), findsNWidgets(2));
       expect(find.text('Role*'), findsOneWidget);
-      expect(find.text('This team member can review the booking'), findsOneWidget);
-      expect(find.text('Permissions'), findsNothing);
+      expect(find.text('Booking management'), findsOneWidget);
+      expect(find.text('Permissions'), findsOneWidget);
       expect(find.textContaining('Sending or resending'), findsNothing);
       await tester.ensureVisible(find.text('Send Invite'));
       await tester.pumpAndSettle();
@@ -298,7 +317,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNWidgets(2));
-    expect(find.text('This team member can review the booking'), findsOneWidget);
+    expect(find.text('Booking management'), findsOneWidget);
     expect(find.text('Resend Invite'), findsNothing);
     final deleteButton = find.widgetWithText(OutlinedButton, 'Delete Member');
     final saveButton = find.widgetWithText(InkWell, 'Save Changes');

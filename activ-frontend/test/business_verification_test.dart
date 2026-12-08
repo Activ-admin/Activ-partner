@@ -237,7 +237,7 @@ void main() {
         GlobalKey());
     expect(find.text('Verification Pending'), findsOneWidget);
     expect(find.text('Not uploaded'), findsNothing);
-    expect(find.text('Updated On'), findsNWidgets(2));
+    expect(find.text('Updated On'), findsNWidgets(3));
     await reveal(tester, 'GST Certificate');
     expect(find.text('GST Certificate'), findsOneWidget);
     expect(tester.takeException(), isNull);

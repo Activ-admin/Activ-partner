@@ -82,11 +82,11 @@ void main() {
 
         // Counter values
         expect(find.text('0'), findsOneWidget);
-        expect(find.text('₹0'), findsOneWidget);
+        expect(find.text('₹0.00'), findsOneWidget);
         expect(find.text('0%'), findsOneWidget);
 
         final bookingCounterRect = tester.getRect(find.text('0'));
-        final earningCounterRect = tester.getRect(find.text('₹0'));
+        final earningCounterRect = tester.getRect(find.text('₹0.00'));
         final occupancyCounterRect = tester.getRect(find.text('0%'));
 
         // The height of all three counters should be virtually identical (not shrunken)
@@ -98,4 +98,38 @@ void main() {
       });
     }
   }
+
+  testWidgets('activity earnings keep fractional rupees', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final client = MockClient((request) async => http.Response(
+          jsonEncode({
+            'data': {
+              'id': 'activity-1',
+              'name': 'Cricket Nets',
+              'bookingCount': 0,
+              'earnings': 12.34,
+              'occupancy': 0,
+              'status': 'approved',
+              'isActive': true,
+              'bookingAccept': true,
+            }
+          }),
+          200,
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: ActivityManagementScreen(
+        activity: ActivityModel.fromJson({
+          'activity_id': 'activity-1',
+          'operate_value': {'title': 'Cricket Nets'}
+        }),
+        venueId: 'venue-1',
+        client: client,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('₹12.34'), findsOneWidget);
+  });
 }

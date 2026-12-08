@@ -2642,7 +2642,7 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
                               true) ...[
                             const SizedBox(height: 8),
                             _line('Amount',
-                                '₹ ${(int.parse(widget.payment['amountPaise']!) / 100).toStringAsFixed(0)}'),
+                                '₹ ${(int.parse(widget.payment['amountPaise']!) / 100).toStringAsFixed(2)}'),
                           ],
                           if (widget.payment['notes']?.isNotEmpty == true) ...[
                             const SizedBox(height: 14),

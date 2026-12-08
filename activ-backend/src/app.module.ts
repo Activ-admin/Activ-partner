@@ -5,6 +5,7 @@ import * as path from 'path';
 
 import { isProductionEnvironment } from './config/environment';
 import { PrismaModule } from './prisma/prisma.module';
+import { RedisModule } from './common/redis/redis.module';
 import { CloudinaryModule } from './modules/cloudinary/cloudinary.module';
 import { MailModule } from './modules/mail/mail.module';
 import { OtpModule } from './modules/otp/otp.module';
@@ -18,6 +19,7 @@ import { VenuesModule } from './modules/venues/venues.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { CommissionModule } from './modules/commission/commission.module';
+import { FinancialPoliciesModule } from './modules/financial-policies/financial-policies.module';
 import { LegalModule } from './modules/legal/legal.module';
 import { LocationModule } from './modules/location/location.module';
 import { TeamModule } from './modules/team/team.module';
@@ -52,8 +54,15 @@ import { PerformanceTimingMiddleware } from './common/middleware/performance-tim
         '.env.local',
         '.env',
       ],
+      validate: config => {
+        if (isProductionEnvironment(config) && config.NODE_ENV !== 'test' && !config.BANK_DATA_ENCRYPTION_KEY) {
+          throw new Error('BANK_DATA_ENCRYPTION_KEY is required in production');
+        }
+        return config;
+      },
     }),
     PrismaModule,
+    RedisModule,
     CloudinaryModule,
     MailModule,
     OtpModule,
@@ -67,6 +76,7 @@ import { PerformanceTimingMiddleware } from './common/middleware/performance-tim
     BookingsModule,
     PaymentsModule,
     CommissionModule,
+    FinancialPoliciesModule,
     LegalModule,
     LocationModule,
     TeamModule,

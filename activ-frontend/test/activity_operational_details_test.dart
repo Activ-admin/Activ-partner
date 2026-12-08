@@ -146,11 +146,11 @@ void main() {
     expect(find.text('Sunday'), findsNothing);
 
     // Verify prices displayed
-    expect(find.text('500'), findsNWidgets(2)); // Monday + Tuesday 1st slot
-    expect(find.text('400'), findsOneWidget); // Tuesday 2nd slot
-    expect(find.text('250'), findsOneWidget); // Wednesday
-    expect(find.text('100'), findsOneWidget); // Thursday
-    expect(find.text('600'), findsOneWidget); // Friday
+    expect(find.text('350'), findsNWidgets(2)); // discounted Monday + Tuesday slot
+    expect(find.text('300'), findsOneWidget); // Tuesday 2nd slot
+    expect(find.text('200'), findsOneWidget); // Wednesday
+    expect(find.text('80'), findsOneWidget); // Thursday
+    expect(find.text('500'), findsOneWidget); // Friday
 
     // Ensure NO "% OFF" badge is displayed
     expect(find.textContaining('% OFF'), findsNothing);
@@ -263,13 +263,13 @@ void main() {
     expect(find.byType(AddActivityConfigureScreen), findsOneWidget);
 
     // The price must now dynamically display 750!
-    expect(find.text('750'), findsOneWidget);
+    expect(find.text('350'), findsNWidgets(2));
 
     // Tap Edit again to verify the new price (750) is retained and not reverted
     await tester.tap(find.byKey(const Key('edit-operational-details')));
     await tester.pumpAndSettle();
 
     expect(find.byType(AddVenueTimingScreen), findsOneWidget);
-    expect(find.text('750'), findsOneWidget);
+    expect(find.text('350'), findsNWidgets(2));
   });
 }

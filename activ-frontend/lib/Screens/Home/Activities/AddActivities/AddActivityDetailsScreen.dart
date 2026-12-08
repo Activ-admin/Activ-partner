@@ -5,6 +5,7 @@ import '../../../activity_details_form.dart';
 
 import '../../../../api_calling/activity_setup_api.dart';
 import '../../../../Utills/activity_flow_checkpoint.dart';
+import '../../../../Utills/activity_question_visibility.dart';
 import 'AddActivityAmenitiesScreen.dart';
 
 class AddActivityDetailsScreen extends StatefulWidget {
@@ -86,7 +87,10 @@ class _AddActivityDetailsScreenState extends State<AddActivityDetailsScreen> {
       final category = activity['category'];
       _bookingType = activity['bookingType']?.toString() ?? (category is Map ? category['type']?.toString() : null) ?? '';
 
-      _questions = questions;
+      _questions = questions
+          .where((question) =>
+              !isRemovedActivityQuestion(question['questionText']))
+          .toList();
 
       for (final q in _questions) {
         final id = q['id'].toString();

@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
-import { ACTIVE_BOOKING_PREDICATE } from '../bookings/active-booking-predicate';
 
 // The caller locks the venue and authorizes permanent deletion first.
 export async function deleteVenue(tx: Prisma.TransactionClient, venueId: string): Promise<void> {
@@ -8,8 +7,15 @@ export async function deleteVenue(tx: Prisma.TransactionClient, venueId: string)
   await tx.$executeRawUnsafe('CREATE TEMP TABLE venue_delete_slots ON COMMIT DROP AS SELECT id FROM slots WHERE facility_id IN (SELECT id FROM venue_delete_facilities)');
   await tx.$queryRawUnsafe('SELECT id FROM slots WHERE id IN (SELECT id FROM venue_delete_slots) FOR UPDATE');
   await tx.$executeRawUnsafe('CREATE TEMP TABLE venue_delete_bookings ON COMMIT DROP AS SELECT id, status FROM bookings WHERE slot_id IN (SELECT id FROM venue_delete_slots)');
-  const active = await tx.$queryRawUnsafe<Array<{ id: string }>>(`SELECT booking.id FROM venue_delete_bookings booking WHERE ${ACTIVE_BOOKING_PREDICATE} LIMIT 1`);
-  if (active.length) throw new BadRequestException('Cannot permanently delete venue: please cancel or complete all pending and confirmed bookings first.');
+  const bookingsExist = await tx.$queryRawUnsafe<Array<{ id: string }>>('SELECT id FROM venue_delete_bookings LIMIT 1');
+  if (bookingsExist.length)
+    throw new BadRequestException('Cannot permanently delete a venue with booking history. Archive it instead.');
+  const policies = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+    'SELECT id FROM financial_policy_revisions WHERE venue_id = $1::uuid LIMIT 1',
+    venueId,
+  );
+  if (policies.length)
+    throw new BadRequestException('Cannot permanently delete a venue with financial policy history. Archive it instead.');
 
   const bookings = 'IN (SELECT id FROM venue_delete_bookings)';
   const slots = 'IN (SELECT id FROM venue_delete_slots)';

@@ -19,7 +19,7 @@ import { Modal } from '../../components/ui/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { useToast } from '../../hooks/useToast';
 import type { BankAccount } from '../../types';
-import { isPdfUrl, openPdfDocument, resolveAssetUrl } from '../../utils/documents';
+import { openAdminDocument, resolveAssetUrl } from '../../utils/documents';
 
 const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, value }) =>
   value ? (
@@ -32,11 +32,10 @@ const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, va
 const CancelledChequeDocument: React.FC<{ src?: string | null }> = ({ src }) => {
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
-  const [imageError, setImageError] = useState('');
   const resolvedSrc = resolveAssetUrl(src);
   if (!resolvedSrc) return null;
 
-  return isPdfUrl(resolvedSrc) ? (
+  return (
     <div className="space-y-2">
       <button
         type="button"
@@ -44,45 +43,27 @@ const CancelledChequeDocument: React.FC<{ src?: string | null }> = ({ src }) => 
         onClick={async () => {
           setOpening(true);
           setOpenError('');
-          try { await openPdfDocument(resolvedSrc); }
-          catch (err: any) { setOpenError(err?.message || 'PDF could not be opened.'); }
+          try { await openAdminDocument(resolvedSrc); }
+          catch (err: any) { setOpenError(err?.message || 'Document could not be opened.'); }
           finally { setOpening(false); }
         }}
         className="flex w-full items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <FileText size={22} />
-        {opening ? 'Opening cancelled cheque...' : 'Open cancelled cheque PDF'}
+        {opening ? 'Opening cancelled cheque...' : 'Open cancelled cheque'}
       </button>
       {openError && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           <div>
-            <p className="font-medium">PDF preview is unavailable</p>
+            <p className="font-medium">Document preview is unavailable</p>
             <p className="mt-0.5 text-xs leading-5 text-amber-700">
-              {openError.toLowerCase().includes('cloudinary')
-                ? 'Enable PDF delivery in Cloudinary, or ask the partner to upload the cheque as JPG or PNG.'
-                : openError}
+              {openError}
             </p>
           </div>
         </div>
       )}
     </div>
-  ) : imageError ? (
-    <div className="max-w-md rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-      Cancelled cheque image is unavailable from the stored upload URL. Restore the upload file on
-      the backend or ask the partner to re-upload the cheque.
-    </div>
-  ) : (
-    <a href={resolvedSrc} target="_blank" rel="noreferrer">
-      <img
-        src={resolvedSrc}
-        alt="Cancelled cheque"
-        onError={() => {
-          setImageError('unavailable');
-        }}
-        className="w-full max-w-md rounded-lg border border-gray-200 object-cover hover:opacity-90 transition-opacity cursor-zoom-in"
-      />
-    </a>
   );
 };
 

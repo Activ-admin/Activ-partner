@@ -13,7 +13,7 @@ export const resolveAssetUrl = (src?: string | null) => {
 
 export const isPdfUrl = (url: string) => /\.pdf(?:[?#].*)?$/i.test(url);
 
-export const openPdfDocument = async (src?: string | null): Promise<void> => {
+export const openAdminDocument = async (src?: string | null): Promise<void> => {
   const url = resolveAssetUrl(src);
   if (!url) throw new Error('Document URL is missing.');
   const popup = window.open('', '_blank');
@@ -22,7 +22,7 @@ export const openPdfDocument = async (src?: string | null): Promise<void> => {
   try {
     const cloudinary = /^https:\/\/res\.cloudinary\.com\//i.test(url);
     const response = cloudinary
-      ? await api.get('/admin/documents/pdf', { params: { url }, responseType: 'blob' })
+      ? await api.get('/admin/documents/file', { params: { url }, responseType: 'blob' })
       : await fetch(url).then(async (result) => {
           if (!result.ok) throw new Error('Document could not be downloaded.');
           return { data: await result.blob() };
@@ -31,7 +31,7 @@ export const openPdfDocument = async (src?: string | null): Promise<void> => {
       ? response.data
       : new Blob([response.data], { type: 'application/pdf' });
     if (!blob.size) throw new Error('The PDF file is empty.');
-    const objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    const objectUrl = URL.createObjectURL(blob);
     if (popup) popup.location.href = objectUrl;
     else window.open(objectUrl, '_blank', 'noopener,noreferrer');
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 120_000);
@@ -50,3 +50,5 @@ export const openPdfDocument = async (src?: string | null): Promise<void> => {
     throw error instanceof Error ? error : new Error('PDF could not be opened.');
   }
 };
+
+export const openPdfDocument = openAdminDocument;

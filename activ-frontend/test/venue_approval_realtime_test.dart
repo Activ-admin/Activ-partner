@@ -11,6 +11,12 @@ import 'package:activ_app/Screens/ContactSupportScreen.dart';
 import 'package:activ_app/Screens/VenueApprovedCongratsScreen.dart';
 import 'package:activ_app/api_calling/api_request.dart';
 
+Future<void> pumpFrames(WidgetTester tester, {int count = 8}) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   setUpAll(() async {
     for (final entry in {
@@ -157,11 +163,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(find.text('Let\'s Begin'), findsOneWidget);
       await tester.tap(find.text('Let\'s Begin'));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       // Verified PATCH was called and local flags set
       expect(patchCalled, isTrue);
@@ -269,8 +275,8 @@ void main() {
       // Admin approves venue while partner is on Some Other App Screen
       isApproved = true;
 
-      // Advance by 3 seconds for polling timer
-      await tester.pump(const Duration(seconds: 3));
+      // VenueApprovalWatcher polls every 15 seconds.
+      await tester.pump(const Duration(seconds: 15));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 

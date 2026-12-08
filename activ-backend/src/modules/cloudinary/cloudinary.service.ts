@@ -26,6 +26,23 @@ export class CloudinaryService {
     folder: string,
     resourceType: CloudinaryResourceType = 'auto',
   ): Promise<string | undefined> {
+    return this.upload(file, folder, resourceType, 'upload');
+  }
+
+  async uploadAuthenticatedFile(
+    file: Express.Multer.File | undefined,
+    folder: string,
+    resourceType: CloudinaryResourceType = 'auto',
+  ): Promise<string | undefined> {
+    return this.upload(file, folder, resourceType, 'authenticated');
+  }
+
+  private async upload(
+    file: Express.Multer.File | undefined,
+    folder: string,
+    resourceType: CloudinaryResourceType,
+    deliveryType: 'upload' | 'authenticated',
+  ): Promise<string | undefined> {
     if (!file) return undefined;
     if (!file.buffer) {
       throw new BadRequestException('Upload file is missing in-memory data.');
@@ -47,7 +64,7 @@ export class CloudinaryService {
     form.append('signature', signature);
 
     const response = await (globalThis as any).fetch(
-      `https://api.cloudinary.com/v1_1/${this.cloudName}/${uploadResourceType}/upload`,
+      `https://api.cloudinary.com/v1_1/${this.cloudName}/${uploadResourceType}/${deliveryType}`,
       { method: 'POST', body: form },
     );
 
@@ -61,6 +78,30 @@ export class CloudinaryService {
     return body.secure_url;
   }
 
+  async downloadDocument(sourceUrl: string): Promise<{ bytes: Buffer; contentType: string }> {
+    const parsed = this.parseOwnedDocumentUrl(sourceUrl);
+    const candidates = [sourceUrl];
+    if (/\.pdf$/i.test(parsed.pathname)) {
+      if (sourceUrl.includes('/image/')) candidates.push(sourceUrl.replace('/image/', '/raw/'));
+      else if (sourceUrl.includes('/raw/')) candidates.push(sourceUrl.replace('/raw/', '/image/'));
+    }
+    const failures: number[] = [];
+    for (const candidate of [...new Set(candidates)]) {
+      const direct = await this.readDocument(candidate, failures);
+      if (direct) return direct;
+    }
+    for (const candidate of [...new Set(candidates)]) {
+      const signedUrl = this.authenticatedDownloadUrl(new URL(candidate));
+      if (!signedUrl) continue;
+      const signed = await this.readDocument(signedUrl, failures);
+      if (signed) return signed;
+    }
+    if (failures.length && failures.every(status => status === 404)) {
+      throw new NotFoundException('This document was not found in Cloudinary. Upload it again.');
+    }
+    throw new ServiceUnavailableException('The document could not be retrieved from Cloudinary.');
+  }
+
   async uploadFiles(
     files: Express.Multer.File[] | undefined,
     folder: string,
@@ -71,21 +112,7 @@ export class CloudinaryService {
   }
 
   async downloadPdf(sourceUrl: string): Promise<Buffer> {
-    let parsed: URL;
-    try {
-      parsed = new URL(sourceUrl);
-    } catch {
-      throw new BadRequestException('Invalid document URL.');
-    }
-    if (
-      parsed.protocol !== 'https:' ||
-      parsed.hostname !== 'res.cloudinary.com' ||
-      (parsed.port !== '' && parsed.port !== '443') || parsed.username || parsed.password ||
-      !parsed.pathname.startsWith(`/${this.cloudName}/`) ||
-      !/\/(?:raw|image)\/(?:upload|private|authenticated)\//.test(parsed.pathname)
-    ) {
-      throw new BadRequestException('Only documents from the configured Cloudinary account can be opened.');
-    }
+    const parsed = this.parseOwnedDocumentUrl(sourceUrl);
 
     const candidates = [sourceUrl];
     if (sourceUrl.includes('/image/upload/')) {
@@ -160,17 +187,50 @@ export class CloudinaryService {
     if (/^v\d+$/.test(segments[0] ?? '')) segments.shift();
     let publicId: string;
     try { publicId = decodeURIComponent(segments.join('/')); } catch { return null; }
-    if (!publicId || !/\.pdf$/i.test(publicId)) return null;
+    if (!publicId) return null;
+    const format = publicId.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
     // Raw public IDs include their extension; image IDs exclude the format.
-    if (resourceType === 'image') publicId = publicId.replace(/\.pdf$/i, '');
+    if (resourceType === 'image' && format) publicId = publicId.slice(0, -(format.length + 1));
     const timestamp = Math.floor(Date.now() / 1000);
     const params: Record<string, string> = {
       public_id: publicId, type: deliveryType!,
       timestamp: String(timestamp), expires_at: String(timestamp + 120),
-      ...(resourceType === 'image' ? { format: 'pdf' } : {}),
+      ...(resourceType === 'image' && format ? { format } : {}),
     };
     const query = new URLSearchParams({ ...params, api_key: this.apiKey, signature: this.sign(params) });
     return `https://api.cloudinary.com/v1_1/${encodeURIComponent(this.cloudName)}/${resourceType}/download?${query}`;
+  }
+
+  private parseOwnedDocumentUrl(sourceUrl: string): URL {
+    let parsed: URL;
+    try { parsed = new URL(sourceUrl); }
+    catch { throw new BadRequestException('Invalid document URL.'); }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' ||
+        (parsed.port !== '' && parsed.port !== '443') || parsed.username || parsed.password ||
+        !parsed.pathname.startsWith(`/${this.cloudName}/`) ||
+        !/\/(?:raw|image)\/(?:upload|private|authenticated)\//.test(parsed.pathname)) {
+      throw new BadRequestException('Only documents from the configured Cloudinary account can be opened.');
+    }
+    return parsed;
+  }
+
+  private async readDocument(
+    url: string,
+    failures: number[],
+  ): Promise<{ bytes: Buffer; contentType: string } | null> {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error' }).catch(() => null);
+    if (!response) return null;
+    if (!response.ok) { failures.push(response.status); return null; }
+    const length = Number(response.headers.get('content-length') || 0);
+    if (length > 10 * 1024 * 1024) throw new BadRequestException('Document exceeds the 10 MB viewing limit.');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 10 * 1024 * 1024) throw new BadRequestException('Document exceeds the 10 MB viewing limit.');
+    const contentType = bytes.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf'
+      : bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png'
+      : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg'
+      : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP' ? 'image/webp'
+      : null;
+    return contentType ? { bytes, contentType } : null;
   }
 
   private resourceTypeForFile(

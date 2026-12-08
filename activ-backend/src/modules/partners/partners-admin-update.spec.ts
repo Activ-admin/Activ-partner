@@ -23,16 +23,15 @@ describe('admin partner editing', () => {
     jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'partner', status: 'active' } as any);
   });
 
-  it('saves profile, documents, verification, status and bank details together', async () => {
-    await service.update('partner', { firstName: 'New', lastName: 'Owner', isActive: true, businessName: 'New Business', gstNumber: 'GST', panNumber: 'PAN', gstinDocUrl: 'https://example.com/gst.pdf', panCardUrl: '', kycStatus: 'APPROVED' as any, bankAccounts: [bank] }, 'admin');
+  it('saves profile, documents, verification and status without bypassing bank review', async () => {
+    await service.update('partner', { firstName: 'New', lastName: 'Owner', isActive: true, businessName: 'New Business', gstNumber: 'GST', panNumber: 'PAN', gstinDocUrl: 'https://example.com/gst.pdf', panCardUrl: '', kycStatus: 'APPROVED' as any }, 'admin');
     expect(tx.users.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ name: 'New Owner' }) }));
     expect(tx.partner_business_profiles.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: expect.objectContaining({ business_name: 'New Business', gst_number: 'GST', pan_number: 'PAN', gst_document_url: 'https://example.com/gst.pdf', pan_document_url: null, kyc_status: 'APPROVED', reviewed_by: 'admin' }) }));
     expect(tx.partners.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE' }) }));
-    expect(tx.partner_bank_accounts.update).toHaveBeenCalledWith({ where: { id: 'bank' }, data: expect.objectContaining({ account_number: '12345678', status: 'APPROVED', reviewed_by: 'admin' }) });
+    expect(tx.partner_bank_accounts.update).not.toHaveBeenCalled();
   });
 
-  it('rejects bank accounts owned by another partner', async () => {
-    tx.partner_bank_accounts.findFirst.mockResolvedValue(null);
+  it('requires admins to use the audited bank-account review workflow', async () => {
     await expect(service.update('partner', { bankAccounts: [bank] }, 'admin')).rejects.toThrow(BadRequestException);
     expect(tx.partner_bank_accounts.update).not.toHaveBeenCalled();
   });
