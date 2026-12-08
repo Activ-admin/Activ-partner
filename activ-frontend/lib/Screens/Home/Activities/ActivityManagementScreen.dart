@@ -1089,11 +1089,14 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
         _text(label, color: Colors.grey, size: 13),
         const SizedBox(height: 5),
         label == 'Booking ID'
-            ? FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: _text(value, bold: true, size: 15),
-              )
+            ? Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontFamily: 'Satoshi',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF303030)))
             : _text(value, bold: true, size: 15),
       ]);
 
@@ -1838,11 +1841,14 @@ class _BookingsPageState extends State<_BookingsPage> {
         _text(label, size: 13, color: Colors.grey),
         const SizedBox(height: 5),
         label == 'Booking ID'
-            ? FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: _text(value, bold: true, size: 15),
-              )
+            ? Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontFamily: 'Satoshi',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF303030)))
             : _text(value, bold: true, size: 15),
       ]);
 }

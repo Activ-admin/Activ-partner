@@ -118,7 +118,7 @@ void main() {
   });
 
   testWidgets(
-      'submission uploads cheque, reloads saved account and persists when reopened',
+      'submission uploads cheque and refreshes the account list on return',
       (tester) async {
     final accounts = <Map<String, dynamic>>[];
     var posts = 0;
@@ -208,9 +208,8 @@ void main() {
     expect(find.text('Under Review'), findsOneWidget);
     expect(find.byType(BankVerificationProgressScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Back'));
     await tester.pumpAndSettle();
-    await show(tester, screen());
     expect(find.text('Test Partner'), findsOneWidget);
     expect(find.text('Under Review'), findsOneWidget);
     expect(find.text('A/C No. XXXX XXXX 7890'), findsOneWidget);

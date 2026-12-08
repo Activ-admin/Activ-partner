@@ -195,6 +195,7 @@ export class VenuesService {
           latitude: venueData.latitude,
           longitude: venueData.longitude,
           status: "DRAFT",
+          booking_accept: false,
           policy_version: "v1",
           commission_percent: commissionPercentage,
         },
@@ -936,6 +937,18 @@ export class VenuesService {
         "You can only manage bookings for your own venues",
       );
     }
+    if (bookingAccept && !venue.bookingAccept) {
+      const record = await this.prisma.venues.findUnique({
+        where: { id },
+        select: { metadata: true },
+      });
+      const meta = this.asRecord(record?.metadata);
+      if (!venue.liveReady || meta.liveByAdmin === false) {
+        throw new BadRequestException(
+          "Only an admin can make this venue live",
+        );
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM venues WHERE id = ${id}::uuid FOR UPDATE`;
       await tx.venues.update({
@@ -1002,18 +1015,39 @@ export class VenuesService {
     const legal = venue.partner_venue_legal_documents;
     const bank = venue.partners.partner_bank_accounts[0];
     const missing = missingLiveDetails(profile, legal, bank);
+    const currentMeta = this.asRecord(venue.metadata);
     if (missing.length) {
+      if (venue.booking_accept && currentMeta.liveByAdmin !== true) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.venues.update({
+            where: { id },
+            data: {
+              booking_accept: false,
+              metadata: { ...currentMeta, liveByAdmin: false },
+            },
+          });
+          await syncLegacyActivityVisibility(tx, id);
+        });
+      }
       throw new BadRequestException(
         `Complete the partner details before making this venue live: ${[
           ...new Set(missing),
         ].join(", ")}.`,
       );
     }
-    if (venue.booking_accept) return this.findOne(id);
+    if (venue.booking_accept && currentMeta.liveByAdmin === true) {
+      return this.findOne(id);
+    }
 
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM venues WHERE id = ${id}::uuid FOR UPDATE`;
-      await tx.venues.update({ where: { id }, data: { booking_accept: true } });
+      await tx.venues.update({
+        where: { id },
+        data: {
+          booking_accept: true,
+          metadata: { ...currentMeta, liveByAdmin: true },
+        },
+      });
       await syncLegacyActivityVisibility(tx, id);
       await tx.audit_events.create({
         data: {
@@ -1249,11 +1283,18 @@ export class VenuesService {
       legal,
       approvedBankAccount,
     );
+    const meta = this.asRecord(venue.metadata);
+    const liveReady = liveMissing.length === 0;
+    const bookingAccept =
+      meta.liveByAdmin === false || (!liveReady && meta.liveByAdmin !== true)
+        ? false
+        : venue.bookingAccept;
     return {
       ...venue,
+      bookingAccept,
       services: (venue.services ?? []).filter((service) => service.status !== "archived"),
       archivedServices: (venue.services ?? []).filter((service) => service.status === "archived"),
-      liveReady: liveMissing.length === 0,
+      liveReady,
       liveMissing,
       status:
         review.status === "DRAFT" && review.submitted_at
@@ -2168,14 +2209,11 @@ export class VenuesService {
       if (activity.amenities.some((title) => !amenityTitles.has(title))) {
         throw new BadRequestException("Select amenities from the active catalog");
       }
-      const days: Record<string, typeof activity.slots> = {};
-      for (const slot of activity.slots) (days[slot.day] ??= []).push(slot);
-      const rows = availabilityRows(venueId, activity.categoryId, days);
       const descriptionQuestion = questions.find((q) =>
         ["activity description", "description"].includes(this.normalizeQuestionLabel(q.questionText)),
       );
       const description = descriptionQuestion && answers.get(descriptionQuestion.id);
-      return { ...activity, answers, documents, rows, description };
+      return { ...activity, answers, documents, description };
     }));
     const uploads = await Promise.all(activities.map(async (activity) => {
       const [photos, documents] = await Promise.all([
@@ -2212,10 +2250,6 @@ export class VenuesService {
             })) } } : undefined,
           },
         });
-        await tx.partner_venue_availability.deleteMany({
-          where: { venue_id: venueId, service_category_id: activity.categoryId },
-        });
-        await tx.partner_venue_availability.createMany({ data: activity.rows });
       }
       await syncLegacyActivityVisibility(tx, venueId);
     });
@@ -3951,9 +3985,10 @@ export class VenuesService {
       if (dto.isActive !== undefined) {
         const venue = await tx.venues.findUniqueOrThrow({
           where: { id: managed.venue_id },
-          select: { booking_accept: true },
+          select: { booking_accept: true, status: true, metadata: true },
         });
-        if (!venue.booking_accept) {
+        const meta = this.asRecord(venue.metadata);
+        if (!venue.booking_accept && venue.status === "PUBLISHED" && meta.liveByAdmin !== false) {
           // Convert the old venue-wide pause to activity pauses under the
           // venue lock. Resuming one service must never reopen its siblings.
           const siblings = await tx.partner_venue_services.findMany({

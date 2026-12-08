@@ -93,9 +93,7 @@ class _Booking {
           service['name']?.toString() ?? service['title']?.toString() ?? '0',
       date: _formatDate(json['bookingDate']?.toString()),
       time: _formatTime(json['startTime']?.toString()),
-      bookedOn: createdAt == null
-          ? '0'
-          : formatIndiaDate(createdAt),
+      bookedOn: createdAt == null ? '0' : formatIndiaDate(createdAt),
       participants: int.tryParse(json['participants']?.toString() ?? '') ?? 0,
       totalAmount: total,
       commission: total * .15,
@@ -804,61 +802,68 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
   Widget _buildTabs() {
     if (widget.managerLayout) {
       return Row(
-        children: List.generate(_tabs.length, (index) => Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: index == _tabs.length - 1 ? 0 : 8),
-            child: SizedBox(
-              height: 34,
-              child: ElevatedButton(
-                onPressed: () => setState(() => _selectedTab = index),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: index == _selectedTab
-                      ? const Color(0xFF9D38EB) : Colors.white,
-                  foregroundColor: index == _selectedTab
-                      ? Colors.white : const Color(0xFF3F3F3F),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  elevation: 2,
-                  shadowColor: Colors.black12,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  textStyle: const TextStyle(fontFamily: 'Satoshi', fontSize: 12),
-                ),
-                child: Text(_tabs[index], maxLines: 1),
-              ),
-            ),
-          ),
-        )),
+        children: List.generate(
+            _tabs.length,
+            (index) => Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                        right: index == _tabs.length - 1 ? 0 : 8),
+                    child: SizedBox(
+                      height: 34,
+                      child: ElevatedButton(
+                        onPressed: () => setState(() => _selectedTab = index),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: index == _selectedTab
+                              ? const Color(0xFF9D38EB)
+                              : Colors.white,
+                          foregroundColor: index == _selectedTab
+                              ? Colors.white
+                              : const Color(0xFF3F3F3F),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          elevation: 2,
+                          shadowColor: Colors.black12,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6)),
+                          textStyle: const TextStyle(
+                              fontFamily: 'Satoshi', fontSize: 12),
+                        ),
+                        child: Text(_tabs[index], maxLines: 1),
+                      ),
+                    ),
+                  ),
+                )),
       );
     }
     return Container(
-      height: widget.managerLayout ? 38 : 58,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB))),
-      child: Row(
-          children: List.generate(_tabs.length, (index) {
-        final selected = index == _selectedTab;
-        return Expanded(
-            child: InkWell(
-                borderRadius: BorderRadius.circular(9),
-                onTap: () => setState(() => _selectedTab = index),
-                child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: selected
-                            ? const Color(0xFF9D38EB)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(9)),
-                    child: Text(_tabs[index],
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontFamily: 'Satoshi',
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? Colors.white
-                                : const Color(0xFF3F3F3F))))));
-      })));
+        height: widget.managerLayout ? 38 : 58,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE5E7EB))),
+        child: Row(
+            children: List.generate(_tabs.length, (index) {
+          final selected = index == _selectedTab;
+          return Expanded(
+              child: InkWell(
+                  borderRadius: BorderRadius.circular(9),
+                  onTap: () => setState(() => _selectedTab = index),
+                  child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFF9D38EB)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9)),
+                      child: Text(_tabs[index],
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontFamily: 'Satoshi',
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? Colors.white
+                                  : const Color(0xFF3F3F3F))))));
+        })));
   }
 
   Widget _buildSearch() => Container(
@@ -1092,26 +1097,14 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
       Row(
         children: [
           Expanded(
-            child: label == 'Booking ID'
-                ? FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(value,
-                        maxLines: 1,
-                        style: const TextStyle(
-                            fontSize: 14,
-                            fontFamily: 'Satoshi',
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1F1F1F))),
-                  )
-                : Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontFamily: 'Satoshi',
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1F1F1F))),
+            child: Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontFamily: 'Satoshi',
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1F1F1F))),
           ),
           if (label == 'Booking ID')
             IconButton(
@@ -1141,30 +1134,32 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
     final isUpcoming = booking.status == _BookingStatus.upcoming ||
         booking.status == _BookingStatus.pending;
     return Row(children: [
-      Expanded(
-          child: OutlinedButton(
-              onPressed:
-                  _saving ? null : () => _patchBooking(booking, 'no-show'),
-              style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFFFE6B6B)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 13)),
-              child: _bookingAction.value == 'no-show'
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Color(0xFFFE6B6B),
-                          semanticsLabel: 'Marking no-show'))
-                  : const Text('Mark No-show',
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontFamily: 'Satoshi',
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFFE6B6B))))),
-      const SizedBox(width: 12),
+      if (isUpcoming) ...[
+        Expanded(
+            child: OutlinedButton(
+                onPressed:
+                    _saving ? null : () => _patchBooking(booking, 'no-show'),
+                style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFFE6B6B)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 13)),
+                child: _bookingAction.value == 'no-show'
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFFFE6B6B),
+                            semanticsLabel: 'Marking no-show'))
+                    : const Text('Mark No-show',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontFamily: 'Satoshi',
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFFE6B6B))))),
+        const SizedBox(width: 12),
+      ],
       Expanded(
           child: ElevatedButton(
               onPressed: _saving

@@ -8,7 +8,7 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useToast } from '../../hooks/useToast';
 import type { Category, Question, Venue, VenueAnswer } from '../../types';
 import { resolveAssetUrl } from '../../utils/documents';
-import { CategoryActivityFields, categoryQuestionsKey, categorySetup, emptyActivity, type CategoryActivity } from './CategoryActivityFields';
+import { AmenityCheckboxes, CategoryActivityFields, categoryQuestionsKey, categorySetup, emptyActivity, type CategoryActivity } from './CategoryActivityFields';
 
 export const sectionTitles = {
   information: 'Venue information',
@@ -33,8 +33,6 @@ const informationFields: Field[] = [
 ];
 const serviceFields: Field[] = [
   ['name', 'Service name'], ['description', 'Description', 'textarea'],
-  ['pricePerHour', 'Price per hour (₹)', 'number'], ['capacity', 'Capacity', 'number'],
-  ['minDuration', 'Minimum booking duration (min)', 'number'], ['maxDuration', 'Maximum booking duration (min)', 'number'],
 ];
 const legalFields: Field[] = [
   ['aadhaarName', 'Aadhaar name'], ['aadhaarNumber', 'Aadhaar number'], ['panNumber', 'PAN number'],
@@ -85,9 +83,15 @@ export function VenueSectionEditor({ venue, section, onClose }: {
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const services = venue.services ?? [];
+  const services = (venue.services ?? []).filter(item => item.status !== 'archived');
   const categories = venue.categories?.length ? venue.categories : venue.category ? [venue.category] : [];
-  const [selectedService, setSelectedService] = useState((section === 'services' ? services[0]?.id : '') || '');
+  const [selectedService, setSelectedService] = useState(
+    ((section === 'services' || section === 'photos' || section === 'amenities') ? services[0]?.id : '') || '',
+  );
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>(() => {
+    const initialId = (section === 'services' || section === 'amenities') ? services[0]?.id : '';
+    return services.find(item => item.id === initialId)?.amenities ?? [];
+  });
   const [initialCategoryIds] = useState(() => [...new Set(services.length
     ? services.map(service => service.categoryId).filter((id): id is string => !!id)
     : categories.map(category => category.id))]);
@@ -130,6 +134,7 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   const photoCover = service?.coverImageUrl ?? service?.imageUrl;
   const selectService = (id: string) => {
     setSelectedService(id);
+    setSelectedAmenities(services.find(item => item.id === id)?.amenities ?? []);
     setSelectedFiles([]);
     setRemovePhotoId('');
     mutation.reset();
@@ -147,16 +152,21 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       case 'services': {
         if (!service) return;
         const changes = readChanges(form, serviceFields, service);
-        const amenities = lines(String(form.get('serviceAmenities')));
-        const amenitiesChanged = JSON.stringify(amenities) !== JSON.stringify(service.amenities ?? []);
+        const amenitiesChanged = JSON.stringify(selectedAmenities) !== JSON.stringify(service.amenities ?? []);
+        if (amenitiesChanged && !selectedAmenities.length) throw new Error('Select at least one amenity.');
         if (Object.keys(changes).length || amenitiesChanged) {
-          await venuesApi.updateService(service.id, { ...changes, ...(amenitiesChanged ? { amenities } : {}) });
+          await venuesApi.updateService(service.id, { ...changes, ...(amenitiesChanged ? { amenities: selectedAmenities } : {}) });
         }
         return;
       }
-      case 'amenities':
-        await venuesApi.update(venue.id, { amenities: lines(String(form.get('amenities'))) });
+      case 'amenities': {
+        if (!service) return;
+        if (!selectedAmenities.length) throw new Error('Select at least one amenity.');
+        if (JSON.stringify(selectedAmenities) !== JSON.stringify(service.amenities ?? [])) {
+          await venuesApi.updateService(service.id, { amenities: selectedAmenities });
+        }
         return;
+      }
       case 'categories': {
         const setup = categorySetup(initialCategoryIds, categoryIds, newCategories.map(category => ({
           category, activity: activityDetails[category.id] ?? emptyActivity,
@@ -209,37 +219,45 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     const form = new FormData(event.currentTarget);
     mutation.mutate({ save: () => save(form), closeAfterSave: !selectedFiles.length });
   }
-  const unavailable = (section === 'services' && !service) || (section === 'answers' && !answer)
+  const unavailable = ((section === 'services' || section === 'amenities') && !service) || (section === 'answers' && !answer)
     || (section === 'categories' && (!categoryIds.length || !activeCategories.isSuccess));
   const removedCategory = initialCategoryIds.some(id => !categoryIds.includes(id));
-  const serviceLabel = section === 'photos' ? 'Photo gallery' : 'Service';
+  const serviceLabel = section === 'photos' ? 'Photo gallery' : section === 'amenities' ? 'Amenities for' : 'Service';
 
   return <Modal open onClose={close} title={`Edit ${sectionTitles[section]}`} size="xl">
     <form onSubmit={onSubmit} className="space-y-4">
       <fieldset disabled={mutation.isPending} className="space-y-4">
         {section === 'information' && <EditFields fields={informationFields} values={venue} />}
-        {(section === 'services' || section === 'photos') && (
+        {(section === 'services' || section === 'photos' || section === 'amenities') && (
           <div>
             <span className="label">{serviceLabel}</span>
             <SelectMenu ariaLabel={serviceLabel} value={selectedService} onChange={selectService}
-              placeholder="Select a service" disabled={mutation.isPending || (section === 'services' && !services.length)}
-              options={[
-                ...(section === 'photos' ? [{ value: '', label: 'Venue photos' }] : []),
-                ...services.map(item => ({ value: item.id, label: item.name })),
-              ]} />
+              placeholder="Select a service" disabled={mutation.isPending || !services.length}
+              options={services.map(item => ({ value: item.id, label: item.name }))} />
           </div>
         )}
         {section === 'services' && (service
           ? <div key={service.id} className="space-y-3">
               <EditFields fields={serviceFields} values={service} />
-              <label><span className="label">Service amenities, one per line</span>
-                <textarea name="serviceAmenities" className="input w-full" rows={4} defaultValue={(service.amenities ?? []).join('\n')} />
-              </label>
+              <AmenityCheckboxes
+                legend={`${service.name} amenities`}
+                hint="Select at least one amenity."
+                selected={selectedAmenities}
+                preserved={service.amenities ?? []}
+                onChange={setSelectedAmenities}
+              />
             </div>
           : <p className="text-sm text-gray-600">Select a category first to create a service.</p>)}
-        {section === 'amenities' && <label><span className="label">Amenities, one per line</span>
-          <textarea name="amenities" className="input w-full" rows={7} defaultValue={(venue.amenities ?? []).join('\n')} />
-        </label>}
+        {section === 'amenities' && (service
+          ? <AmenityCheckboxes
+              key={service.id}
+              legend={`${service.name} amenities`}
+              hint="Select at least one amenity."
+              selected={selectedAmenities}
+              preserved={service.amenities ?? []}
+              onChange={setSelectedAmenities}
+            />
+          : <p className="text-sm text-gray-600">Select a category first to edit amenities.</p>)}
         {section === 'categories' && <>
           {activeCategories.isPending && <p role="status">Loading categories…</p>}
           {activeCategories.isError && <button type="button" className="btn-secondary" onClick={() => void activeCategories.refetch()}>Try loading categories again</button>}
@@ -265,8 +283,8 @@ export function VenueSectionEditor({ venue, section, onClose }: {
             update={patch => setActivityDetails(details => ({
               ...details, [category.id]: { ...(details[category.id] ?? emptyActivity), ...patch },
             }))} />)}
-          {removedCategory && <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" required /> I confirm that services in removed categories will be archived.
+          {removedCategory && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="shrink-0" required /> I confirm that services in removed categories will be archived.
           </label>}
         </>}
         {section === 'answers' && (answer ? <>
@@ -312,7 +330,10 @@ export function VenueSectionEditor({ venue, section, onClose }: {
             </div>
           ))}
         </>}
-        {(section === 'photos' || (section === 'services' && service)) && <section className="space-y-3">
+        {section === 'photos' && !service && (
+          <p className="text-sm text-gray-600">Select a category first to manage photos.</p>
+        )}
+        {(section === 'photos' || section === 'services') && service && <section className="space-y-3">
           {section === 'services' && <h4 className="text-sm font-semibold">Service photos</h4>}
           <div className="grid gap-3 sm:grid-cols-2">
             {photos.map((photo, index) => {

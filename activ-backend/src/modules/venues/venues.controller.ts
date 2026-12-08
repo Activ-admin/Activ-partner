@@ -92,7 +92,7 @@ export class VenuesController {
     }
     const dto = plainToInstance(AdminEditCategoriesDto, payload);
     if (validateSync(dto, { whitelist: true, forbidNonWhitelisted: true }).length) {
-      throw new BadRequestException("Check the category details, photo count, amenities and schedule");
+      throw new BadRequestException("Check the category details, photo count and amenities");
     }
     const usedFiles = new Set<number>();
     for (const activity of dto.activities) {

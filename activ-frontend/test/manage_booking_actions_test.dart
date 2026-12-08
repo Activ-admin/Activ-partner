@@ -67,6 +67,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('UPI'), findsOneWidget);
     expect(find.text('26 Oct 2026'), findsOneWidget);
+    final refFinder = find.text('upi-booking');
+    expect(refFinder, findsOneWidget);
+    final refText = tester.widget<Text>(refFinder);
+    expect(refText.style?.fontSize, 14);
+    expect(refText.maxLines, 1);
+    expect(refText.overflow, TextOverflow.ellipsis);
+    expect(find.ancestor(of: refFinder, matching: find.byType(FittedBox)),
+        findsNothing);
     expect(tester.takeException(), isNull);
   });
   for (final action in ['no-show', 'check-in', 'complete', 'failed-no-show']) {
@@ -170,8 +178,7 @@ void main() {
       await tester.pumpAndSettle();
       if (route == 'check-in')
         expect(find.text('Mark Completed'), findsOneWidget);
-      else
-        expect(find.text('Mark No-show'), findsNothing);
+      expect(find.text('Mark No-show'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

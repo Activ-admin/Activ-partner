@@ -20,7 +20,7 @@ import 'package:activ_app/Screens/Home/VenueInfoScreen.dart';
 import 'package:activ_app/Screens/Home/HomeScreen.dart';
 import 'package:activ_app/Screens/Home/ManagerHomeScreen.dart';
 import 'package:activ_app/Screens/Home/dashboard_setup_cards.dart';
-import 'package:activ_app/Screens/Home/ManagePricingScreen.dart';
+import 'package:activ_app/Screens/default_partner_avatar.dart';
 import 'package:activ_app/Screens/Home/ManageSlotsScreen.dart';
 import 'package:activ_app/Screens/Home/Activities/VenueActivityListScreen.dart';
 import 'package:activ_app/Screens/Home/Activities/ActivityManagementScreen.dart';
@@ -377,6 +377,70 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('dashboard pull-to-refresh clears the bank reminder during team errors',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'jwt_token': 'token', 'user_type': 'partner'});
+    var submitted = false;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/team')) {
+        if (submitted) return http.Response('{}', 503);
+        return http.Response('{"data":[{"id":"member-1"}]}', 200);
+      }
+      final Object data = switch (path.split('/').last) {
+        'my' => [
+            if (submitted) {'id': 'bank-1', 'status': 'under_review'},
+          ],
+        'management' => {'bookingCount': submitted ? 7 : 0},
+        'unread-count' => {'count': 0},
+        _ => [setupVenue(priced: true)],
+      };
+      return http.Response(jsonEncode({'data': data}), 200);
+    });
+    await showScreen(tester, HomeScreen(client: client));
+    expect(find.byKey(const Key('setup-bank')), findsOneWidget);
+
+    submitted = true;
+    await tester.drag(
+        find.textContaining("Here's what's happening", findRichText: true),
+        const Offset(0, 300));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('setup-bank')), findsNothing);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('Unable to check setup. Retry'), findsOneWidget);
+  });
+
+  testWidgets('dashboard rechecks saved bank accounts on return from the menu',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'jwt_token': 'token', 'user_type': 'partner'});
+    var submitted = false;
+    final client = MockClient((request) async {
+      final Object data = switch (request.url.path.split('/').last) {
+        'my-approved-venues' => [setupVenue(priced: true)],
+        'my' => [
+            if (submitted) {'id': 'bank-1', 'status': 'under_review'},
+          ],
+        'team' => [{'id': 'member-1'}],
+        _ => <String, dynamic>{},
+      };
+      return http.Response(jsonEncode({'data': data}), 200);
+    });
+    await showScreen(tester, HomeScreen(client: client));
+    expect(find.byKey(const Key('setup-bank')), findsOneWidget);
+
+    await tester.tap(find.byType(DefaultPartnerAvatar));
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuScreen), findsOneWidget);
+    submitted = true;
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('setup-bank')), findsNothing);
+  });
+
   testWidgets('dashboard setup buttons and dismiss controls work without overflow', (tester) async {
     var pricingTapped = 0, teamTapped = 0;
     for (final size in [const Size(320, 640), const Size(430, 956), const Size(1200, 900)]) {
@@ -425,14 +489,14 @@ void main() {
     await showScreen(tester, HomeScreen(client: client));
     await tester.tap(find.text('Set Pricing'));
     await tester.pumpAndSettle();
-    expect(find.byType(ManagePricingScreen), findsOneWidget);
-    Navigator.pop(tester.element(find.byType(ManagePricingScreen)));
+    expect(find.byType(ManageSlotsScreen), findsOneWidget);
+    Navigator.pop(tester.element(find.byType(ManageSlotsScreen)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('setup-pricing')), findsOneWidget);
     await tester.tap(find.text('Set Pricing'));
     await tester.pumpAndSettle();
     priced = true;
-    Navigator.pop(tester.element(find.byType(ManagePricingScreen)));
+    Navigator.pop(tester.element(find.byType(ManageSlotsScreen)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('setup-pricing')), findsNothing);
     expect(find.byKey(const Key('setup-team')), findsOneWidget);

@@ -79,6 +79,31 @@ const questionLabel = (answer: VenueAnswer) => {
   return typeof label === 'string' && label.trim().length > 0 ? label.trim() : null;
 };
 
+function parseTimeMinutes(value: string): number {
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) return Number.NaN;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (match[3]) hour = (hour % 12) + (match[3].toUpperCase() === 'PM' ? 12 : 0);
+  return hour * 60 + minute;
+}
+
+function dayOperatingHours(slots?: Array<{ openTime: string; closeTime: string }>): string | null {
+  const valid = (slots ?? []).filter(s => s.openTime?.trim() && s.closeTime?.trim() && s.openTime !== '-' && s.closeTime !== '-');
+  if (!valid.length) return null;
+  let start = valid[0].openTime;
+  let end = valid[0].closeTime;
+  let minOpen = parseTimeMinutes(start);
+  let maxClose = parseTimeMinutes(end);
+  for (const slot of valid.slice(1)) {
+    const open = parseTimeMinutes(slot.openTime);
+    const close = parseTimeMinutes(slot.closeTime);
+    if (Number.isFinite(open) && (!Number.isFinite(minOpen) || open < minOpen)) { minOpen = open; start = slot.openTime; }
+    if (Number.isFinite(close) && (!Number.isFinite(maxClose) || close > maxClose)) { maxClose = close; end = slot.closeTime; }
+  }
+  return `${start} – ${end}`;
+}
+
 const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, value }) =>
   value ? (
     <div className="detail-row">
@@ -570,27 +595,25 @@ export const VenueDetail: React.FC = () => {
                       {group.catName}
                     </h4>
                     <div className="space-y-2">
-                      {group.entries.map((avail, idx) => (
-                        <div key={idx} className="grid grid-cols-[4.5rem_minmax(0,1fr)] sm:grid-cols-[6rem_minmax(0,1fr)] items-start gap-2 sm:gap-3">
-                          <span className="text-xs font-medium text-gray-600 capitalize pt-1">
-                            {weekdays[avail.order] ?? avail.day}
-                          </span>
-                          <div className="flex flex-wrap gap-2">
-                            {Array.isArray(avail.slots) && avail.slots.length > 0 ? (
-                              avail.slots.map((slot, si) => (
-                                <span
-                                  key={si}
-                                  className="text-xs bg-primary-50 text-primary-700 px-2.5 py-1 rounded-full font-medium"
-                                >
-                                  {slot.openTime} – {slot.closeTime}
+                      {group.entries.map((avail, idx) => {
+                        const hours = Array.isArray(avail.slots) ? dayOperatingHours(avail.slots) : null;
+                        return (
+                          <div key={idx} className="grid grid-cols-[4.5rem_minmax(0,1fr)] sm:grid-cols-[6rem_minmax(0,1fr)] items-start gap-2 sm:gap-3">
+                            <span className="text-xs font-medium text-gray-600 capitalize pt-1">
+                              {weekdays[avail.order] ?? avail.day}
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              {hours ? (
+                                <span className="text-xs bg-primary-50 text-primary-700 px-2.5 py-1 rounded-full font-medium">
+                                  {hours}
                                 </span>
-                              ))
-                            ) : (
-                              <span className="text-xs text-gray-400">Closed</span>
-                            )}
+                              ) : (
+                                <span className="text-xs text-gray-400">Closed</span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 ))}

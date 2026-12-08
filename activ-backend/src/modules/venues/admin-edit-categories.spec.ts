@@ -45,13 +45,12 @@ function fixture() {
     answers: [{ questionId, answer: 'Indoor court' }],
     fileAnswers: [{ questionId: documentId, fileIndex: 4 }],
     amenities: ['Parking'],
-    slots: [{ day: 'Monday', open: '09:00', close: '10:00', capacity: 8, price: 500, discountedPrice: 450 }],
   };
   const payload = { previousCategoryIds: [existing], categoryIds: [existing, categoryId], activities: [activity] };
   return { controller, cloud, payload, activity, files, tx, prisma };
 }
 
-it('stores the activity, scoped answers, photos, amenities and schedule in one category update', async () => {
+it('stores the activity, scoped answers, photos and amenities without touching schedule in one category update', async () => {
   const { controller, payload, files, tx, prisma } = fixture();
   await controller.editAdminCategories(venueId, files, JSON.stringify(payload));
   expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -69,9 +68,8 @@ it('stores the activity, scoped answers, photos, amenities and schedule in one c
       expect.objectContaining({ question_id: documentId, answer: 'https://media.test/plan.pdf' }),
     ]) } },
   }) });
-  expect(tx.partner_venue_availability.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
-    service_category_id: categoryId, day: 'monday', capacity: 8, price_paise: 50000n, discounted_price_paise: 45000n,
-  })] });
+  expect(tx.partner_venue_availability.deleteMany).not.toHaveBeenCalled();
+  expect(tx.partner_venue_availability.createMany).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -79,8 +77,6 @@ it.each([
   ['too few photos', (data: ReturnType<typeof fixture>) => { data.activity.photos.pop(); }],
   ['missing required answer', (data: ReturnType<typeof fixture>) => { data.activity.answers = []; }],
   ['missing amenities', (data: ReturnType<typeof fixture>) => { data.activity.amenities = []; }],
-  ['missing schedule', (data: ReturnType<typeof fixture>) => { data.activity.slots = []; }],
-  ['overlapping times', (data: ReturnType<typeof fixture>) => { data.activity.slots.push({ ...data.activity.slots[0] }); }],
   ['duplicate photos', (data: ReturnType<typeof fixture>) => { data.files[1].buffer = data.files[0].buffer; }],
 ] as const)('rejects %s before uploading or changing the venue', async (_, invalidate) => {
   const data = fixture();

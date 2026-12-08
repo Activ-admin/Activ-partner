@@ -927,8 +927,9 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
         CommonUtilities.createSnackBar(context, _message(response));
         return;
       }
+      await _clearChequeDraft();
+      if (!mounted) return;
       if (widget.isUpdate) {
-        await _clearChequeDraft();
         Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
@@ -936,12 +937,12 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
                     client: widget.client, pickCheque: widget.pickCheque)),
             (route) => route.isFirst);
       } else {
-        await _clearChequeDraft();
-        Navigator.pushReplacement(
+        Navigator.pushReplacement<void, bool>(
             context,
             MaterialPageRoute(
                 builder: (_) => BankVerificationProgressScreen(
-                    submittedAt: DateTime.now())));
+                    submittedAt: DateTime.now())),
+            result: true);
       }
     } catch (_) {
       if (mounted) {

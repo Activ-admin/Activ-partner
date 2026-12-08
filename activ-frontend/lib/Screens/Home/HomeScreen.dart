@@ -92,7 +92,7 @@ class _State extends State<HomeScreen> {
   bool _isApproved = false;
   bool _needsPricing = false, _needsTeam = false, _needsBankAccount = false;
   String? _setupError;
-  bool _dashboardLoading = false;
+  Future<void>? _dashboardLoad;
   int _unreadNotificationCount = 0;
 
   // ── Dummy stats ──────────────────────────────────────────────────────────────
@@ -172,10 +172,9 @@ class _State extends State<HomeScreen> {
         _showThankYouDialog();
       }
     });
-    _fetchVenueName();
+    _refreshDashboard();
     _loadUserPermissions();
     _loadProfilePhoto();
-    _fetchUnreadNotificationCount();
   }
 
   Future<void> _redirectTeamMemberIfNeeded() async {
@@ -205,7 +204,13 @@ class _State extends State<HomeScreen> {
     }
   }
 
-  Future<void> _fetchVenueName() async {
+  Future<void> _refreshDashboard() =>
+      _dashboardLoad ??= Future.wait([
+        _loadVenueDashboard(),
+        _fetchUnreadNotificationCount(),
+      ]).whenComplete(() => _dashboardLoad = null);
+
+  Future<void> _loadVenueDashboard() async {
     final requestId = PerformanceLogger.id();
     final started = DateTime.now();
     PerformanceLogger.apiStart(requestId, 'GET', MY_APPROVED_VENUES_URL, 1);
@@ -229,7 +234,7 @@ class _State extends State<HomeScreen> {
         final body = jsonDecode(res.body);
         final List items = (body['data'] is List) ? body['data'] : [];
         if (items.isNotEmpty) {
-          final venue = items.last;
+          final venue = Map<String, dynamic>.from(items.last as Map);
           final name = venue['name']?.toString() ?? '';
           final id = venue['id']?.toString() ?? '';
           if (mounted) {
@@ -239,14 +244,19 @@ class _State extends State<HomeScreen> {
               }
               _venueId = id;
               _isApproved = true;
-              _needsPricing =
-                  dashboardNeedsPricing(Map<String, dynamic>.from(venue));
+              _needsPricing = dashboardNeedsPricing(venue);
               _setupError = null;
             });
           }
-          if (venue is Map) {
-            await _loadDashboardData(Map<String, dynamic>.from(venue), token);
-          }
+          final isPartner =
+              checkString(await SharedPreference.readStr('user_type')) !=
+                  'team_member';
+          if (!mounted) return;
+          await Future.wait([
+            _loadDashboardData(venue, token),
+            if (isPartner) _loadTeamSetup(token),
+            if (isPartner) _loadBankSetup(token),
+          ]);
         } else if (mounted) {
           setState(() {
             _isApproved = false;
@@ -257,32 +267,6 @@ class _State extends State<HomeScreen> {
             _approvedStats = _emptyStats();
             _bookings = const [];
           });
-        }
-        if (items.isNotEmpty &&
-            checkString(await SharedPreference.readStr('user_type')) !=
-                'team_member') {
-          final team = await (widget.client?.get ?? http.get)(
-                  Uri.parse(TEAM_URL),
-                  headers: {'Authorization': 'Bearer $token'})
-              .timeout(const Duration(seconds: 15));
-          if (team.statusCode != 200)
-            throw Exception('Unable to check team setup.');
-          final data = jsonDecode(team.body)['data'] as List;
-          if (mounted) setState(() => _needsTeam = data.isEmpty);
-        }
-        if (items.isNotEmpty &&
-            checkString(await SharedPreference.readStr('user_type')) !=
-                'team_member') {
-          final accounts = await (widget.client?.get ?? http.get)(
-            Uri.parse('$BASE_URL/bank-accounts/my'),
-            headers: {'Authorization': 'Bearer $token'},
-          ).timeout(const Duration(seconds: 15));
-          if (accounts.statusCode != 200)
-            throw Exception('Unable to check bank account setup.');
-          final accountData = jsonDecode(accounts.body)['data'];
-          if (mounted)
-            setState(() =>
-                _needsBankAccount = accountData is List && accountData.isEmpty);
         }
       } else {
         PerformanceLogger.apiEnd(requestId, 'GET', MY_APPROVED_VENUES_URL, 1,
@@ -298,9 +282,33 @@ class _State extends State<HomeScreen> {
           1,
           DateTime.now().difference(started).inMilliseconds,
           e is TimeoutException ? 'timeout' : 'network_error');
-      CommonUtilities.showLog('_fetchVenueName error: $e');
+      CommonUtilities.showLog('_loadVenueDashboard error: $e');
       if (mounted) setState(() => _setupError = 'Unable to check setup.');
     }
+  }
+
+  Future<void> _loadTeamSetup(String token) async {
+    final response = await (widget.client?.get ?? http.get)(
+      Uri.parse(TEAM_URL),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw Exception('Unable to check team setup.');
+    }
+    final data = jsonDecode(response.body)['data'] as List;
+    if (mounted) setState(() => _needsTeam = data.isEmpty);
+  }
+
+  Future<void> _loadBankSetup(String token) async {
+    final response = await (widget.client?.get ?? http.get)(
+      Uri.parse('$BASE_URL/bank-accounts/my'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw Exception('Unable to check bank account setup.');
+    }
+    final data = jsonDecode(response.body)['data'] as List;
+    if (mounted) setState(() => _needsBankAccount = data.isEmpty);
   }
 
   List<_StatItem> _emptyStats() => const [
@@ -336,8 +344,6 @@ class _State extends State<HomeScreen> {
 
   Future<void> _loadDashboardData(
       Map<String, dynamic> venue, String token) async {
-    if (_dashboardLoading) return;
-    if (mounted) setState(() => _dashboardLoading = true);
     try {
       final services =
           venue['services'] is List ? venue['services'] as List : const [];
@@ -438,8 +444,6 @@ class _State extends State<HomeScreen> {
     } catch (e) {
       CommonUtilities.showLog('_loadDashboardData error: $e');
       if (mounted) setState(() => _setupError = 'Unable to load dashboard.');
-    } finally {
-      if (mounted) setState(() => _dashboardLoading = false);
     }
   }
 
@@ -570,7 +574,8 @@ class _State extends State<HomeScreen> {
   Future<void> _openSetup(Widget screen) async {
     await Navigator.push(
         context, MaterialPageRoute<void>(builder: (_) => screen));
-    if (mounted) await _fetchVenueName();
+    await _dashboardLoad;
+    if (mounted) await _refreshDashboard();
   }
 
   void _noAccess() => CommonUtilities.createSnackBar(
@@ -656,41 +661,45 @@ class _State extends State<HomeScreen> {
               children: [
                 _buildTopBar(),
                 Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(15, 12, 15, 20),
-                    children: [
-                      _buildGreeting(),
-                      const SizedBox(height: 16),
-                      if (_isPartner && _isApproved)
-                        DashboardSetupCards(
-                          pricingRequired: _needsPricing,
-                          teamRequired: _needsTeam,
-                          bankAccountRequired: _needsBankAccount,
-                          onPricing: () => _openSetup(
-                              ManageSlotsScreen(client: widget.client)),
-                          onTeam: () => _openSetup(
-                              ManageTeamScreen(client: widget.client)),
-                          onBankAccount: () => _openSetup(
-                              BankAccountScreen(client: widget.client)),
-                        ),
-                      if (_isPartner && _setupError != null)
-                        TextButton.icon(
-                            onPressed: _fetchVenueName,
-                            icon: const Icon(Icons.refresh),
-                            label: Text('$_setupError Retry')),
-                      _buildStatsGrid(),
-                      const SizedBox(height: 20),
-                      _buildSectionLabel('Quick Actions'),
-                      const SizedBox(height: 10),
-                      _buildQuickActionsGrid(),
-                      const SizedBox(height: 20),
-                      _buildRecentBookingsHeader(),
-                      const SizedBox(height: 10),
-                      if (_isApproved && _bookings.isNotEmpty)
-                        ..._bookings.map(_buildBookingCard)
-                      else
-                        _buildEmptyBookings(),
-                    ],
+                  child: RefreshIndicator(
+                    onRefresh: _refreshDashboard,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(15, 12, 15, 20),
+                      children: [
+                        _buildGreeting(),
+                        const SizedBox(height: 16),
+                        if (_isPartner && _isApproved)
+                          DashboardSetupCards(
+                            pricingRequired: _needsPricing,
+                            teamRequired: _needsTeam,
+                            bankAccountRequired: _needsBankAccount,
+                            onPricing: () => _openSetup(
+                                ManageSlotsScreen(client: widget.client)),
+                            onTeam: () => _openSetup(
+                                ManageTeamScreen(client: widget.client)),
+                            onBankAccount: () => _openSetup(
+                                BankAccountScreen(client: widget.client)),
+                          ),
+                        if (_isPartner && _setupError != null)
+                          TextButton.icon(
+                              onPressed: _refreshDashboard,
+                              icon: const Icon(Icons.refresh),
+                              label: Text('$_setupError Retry')),
+                        _buildStatsGrid(),
+                        const SizedBox(height: 20),
+                        _buildSectionLabel('Quick Actions'),
+                        const SizedBox(height: 10),
+                        _buildQuickActionsGrid(),
+                        const SizedBox(height: 20),
+                        _buildRecentBookingsHeader(),
+                        const SizedBox(height: 10),
+                        if (_isApproved && _bookings.isNotEmpty)
+                          ..._bookings.map(_buildBookingCard)
+                        else
+                          _buildEmptyBookings(),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -732,12 +741,15 @@ class _State extends State<HomeScreen> {
                 context,
                 PageRouteBuilder(
                   pageBuilder: (context, animation1, animation2) =>
-                      MenuScreen(),
+                      MenuScreen(client: widget.client),
                   transitionDuration: Duration.zero,
                   reverseTransitionDuration: Duration.zero,
                 ),
               );
-              if (mounted) _loadProfilePhoto();
+              if (!mounted) return;
+              unawaited(_loadProfilePhoto());
+              await _dashboardLoad;
+              if (mounted) await _refreshDashboard();
             },
             child: _buildHomeAvatar(),
           ),
@@ -1183,7 +1195,7 @@ class _State extends State<HomeScreen> {
                 booking: b.booking,
                 activity: b.service,
                 client: widget.client);
-            if (changed == true && mounted) await _fetchVenueName();
+            if (changed == true && mounted) await _refreshDashboard();
           },
           child: Container(
             padding: const EdgeInsets.all(20),
