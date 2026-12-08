@@ -460,8 +460,7 @@ export class FinancialPoliciesService {
       state: string | null;
     } | null;
   }) {
-    const city =
-      venue.partner_venue_profiles?.city?.trim() || venue.city_code.trim();
+    const city = venue.city_code.trim();
     const state = venue.partner_venue_profiles?.state?.trim();
     return state ? this.location("IN", state, city) : null;
   }

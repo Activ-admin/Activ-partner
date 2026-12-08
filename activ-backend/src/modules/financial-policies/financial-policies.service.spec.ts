@@ -79,4 +79,16 @@ describe('FinancialPoliciesService', () => {
     expect(tx.bankingHoliday.create).not.toHaveBeenCalled();
     expect(tx.audit_events.create).not.toHaveBeenCalled();
   });
+
+  it('uses the venue city code instead of the partner display city', () => {
+    const service = new FinancialPoliciesService({} as never) as any;
+    expect(service.venueLocation({
+      city_code: 'venue-city-code',
+      partner_venue_profiles: { city: 'Partner Display City', state: 'Venue State' },
+    })).toEqual({
+      country_code: 'in',
+      state_code: 'venue state',
+      city_code: 'venue-city-code',
+    });
+  });
 });
