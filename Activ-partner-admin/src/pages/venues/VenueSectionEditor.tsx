@@ -51,14 +51,6 @@ const photoNameTokens = (value: string) => {
   const extensionless = normalized.replace(/\.[^./]+$/, '');
   return [...new Set([normalized, extensionless])];
 };
-const savedPhotoNames = (venueId: string, serviceId: string) => {
-  try {
-    const raw = localStorage.getItem(`uploaded-photo-names:${venueId}:${serviceId || 'all'}`);
-    return raw ? JSON.parse(raw) as string[] : [];
-  } catch {
-    return [];
-  }
-};
 const fieldValue = (values: object, key: string) => String((values as Record<string, unknown>)[key] ?? '');
 const errorMessage = (error: unknown) => {
   const message = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
@@ -121,9 +113,8 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   );
   const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
   const [booleanAnswer, setBooleanAnswer] = useState<string>();
-  const storageKey = `uploaded-photo-names:${venue.id}:${selectedService || 'all'}`;
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadedFileNames, setUploadedFileNames] = useState<string[]>(() => savedPhotoNames(venue.id, selectedService));
+  const [documentChanges, setDocumentChanges] = useState<Record<string, File | null | undefined>>({});
   const [photoValidationError, setPhotoValidationError] = useState<string | null>(null);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
@@ -156,12 +147,17 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     },
   });
   const photos = (venue.images ?? []).filter(photo => (photo.venueServiceId || '') === selectedService);
+  const uploadedNames = new Set(photos.flatMap(photo => {
+    const name = (photo.imageUrl || '').split('?')[0].split('/').pop() || '';
+    try { return photoNameTokens(decodeURIComponent(name)); }
+    catch { return photoNameTokens(name); }
+  }));
   const photoCover = service?.coverImageUrl ?? service?.imageUrl;
   const selectService = (id: string) => {
     setSelectedService(id);
-    setUploadedFileNames(savedPhotoNames(venue.id, id));
     setSelectedAmenities(services.find(item => item.id === id)?.amenities ?? []);
     setSelectedFiles([]);
+    setPhotoValidationError(null);
     setRemovePhotoId('');
     mutation.reset();
   };
@@ -221,9 +217,9 @@ export function VenueSectionEditor({ venue, section, onClose }: {
         const payload = new FormData();
         for (const [key, value] of Object.entries(readChanges(form, legalFields, partner))) payload.append(key, String(value));
         for (const [fileKey, , , clearKey] of documents) {
-          const file = form.get(fileKey);
-          if (file instanceof File && file.size > 0) payload.append(fileKey, file);
-          else if (form.has(clearKey)) payload.append(clearKey, 'true');
+          const change = documentChanges[fileKey];
+          if (change) payload.append(fileKey, change);
+          else if (change === null) payload.append(clearKey, 'true');
         }
         if ([...payload.keys()].length) await venuesApi.updateLegal(venue.id, payload);
         return;
@@ -235,16 +231,6 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     if (selectedFiles.length > 12 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
       throw new Error('Upload up to 12 photos at a time, up to 5 MB each.');
     }
-    const uploadedNames = new Set([
-      ...uploadedFileNames.flatMap(photoNameTokens),
-      ...photos
-        .map(p => {
-          const url = p.imageUrl || '';
-          const base = url.split('?')[0].split('/').pop() || '';
-          try { return decodeURIComponent(base); } catch { return base; }
-        })
-        .flatMap(photoNameTokens),
-    ]);
     const seenNames = new Set<string>();
     for (const file of selectedFiles) {
       const names = photoNameTokens(file.name);
@@ -254,15 +240,6 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       names.forEach(name => seenNames.add(name));
     }
     await venuesApi.uploadPhotos(venue.id, service?.id, selectedFiles);
-    setUploadedFileNames(prev => {
-      const next = Array.from(new Set([...prev, ...selectedFiles.map(f => f.name.trim().toLowerCase())]));
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
     setSelectedFiles([]);
   }
 
@@ -399,16 +376,35 @@ export function VenueSectionEditor({ venue, section, onClose }: {
         </> : <p className="text-sm text-gray-600">There are no saved responses for this venue.</p>)}
         {section === 'legal' && <>
           <EditFields fields={legalFields} values={partner} />
-          {documents.map(([fileKey, label, urlKey, clearKey]) => (
-            <div key={fileKey} className="space-y-2 rounded-lg border p-3">
-              <label><span className="label">{label}</span>
-                <FilePicker aria-label={label} name={fileKey} accept="image/*,application/pdf" />
-              </label>
-              {fieldValue(partner, urlKey) && <label className="flex items-center gap-2 text-sm">
-                <input name={clearKey} type="checkbox" /> Remove current document
-              </label>}
-            </div>
-          ))}
+          {documents.map(([fileKey, label, urlKey]) => {
+            const change = documentChanges[fileKey];
+            const hasSavedDocument = Boolean(fieldValue(partner, urlKey));
+            return (
+              <div key={fileKey} className="space-y-2 rounded-lg border p-3">
+                <label><span className="label">{label}</span>
+                  <FilePicker aria-label={label} accept="image/*,application/pdf" onChange={event => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file?.size) setDocumentChanges(previous => ({ ...previous, [fileKey]: file }));
+                    event.currentTarget.value = '';
+                  }} />
+                </label>
+                {(change || (change === undefined && hasSavedDocument)) && (
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 break-all">{change?.name ?? `Current ${label}`}</span>
+                    <button type="button" aria-label={`Remove ${label}`} className="text-red-700"
+                      onClick={() => setDocumentChanges(previous => ({ ...previous, [fileKey]: change ? undefined : null }))}>Remove</button>
+                  </div>
+                )}
+                {change === null && (
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span>Will be removed when saved</span>
+                    <button type="button" aria-label={`Undo removal of ${label}`}
+                      onClick={() => setDocumentChanges(previous => ({ ...previous, [fileKey]: undefined }))}>Undo</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </>}
         {section === 'photos' && !service && (
           <p className="text-sm text-gray-600">Select a category first to manage photos.</p>
@@ -434,16 +430,6 @@ export function VenueSectionEditor({ venue, section, onClose }: {
           <label><span className="label">Add photos</span>
             <FilePicker aria-label="Add photos" multiple accept="image/*" onChange={event => {
               const added = Array.from(event.currentTarget.files ?? []);
-              const uploadedNames = new Set([
-                ...uploadedFileNames.flatMap(photoNameTokens),
-                ...photos
-                  .map(p => {
-                    const url = p.imageUrl || '';
-                    const base = url.split('?')[0].split('/').pop() || '';
-                    try { return decodeURIComponent(base); } catch { return base; }
-                  })
-                  .flatMap(photoNameTokens),
-              ]);
               let hasDuplicate = false;
               const existingNames = new Set([
                 ...selectedFiles.flatMap(file => photoNameTokens(file.name)),

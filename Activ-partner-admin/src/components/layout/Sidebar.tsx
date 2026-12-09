@@ -53,9 +53,9 @@ export const Sidebar: React.FC<{ mobileOpen: boolean; onClose: () => void }> = (
   return (
     <aside id="admin-navigation" className={`fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] bg-brand-top border-r border-[#dce4c7] flex flex-col transition-transform duration-200 lg:static lg:h-full lg:shrink-0 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       {/* Logo */}
-      <div className="px-6 py-6 border-b border-[#dce4c7]">
-        <img src="/activ-partner-logo.png" alt="ACTIV Partner" className="w-32 h-auto" />
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-700 mt-3">Admin workspace</p>
+      <div className="flex shrink-0 items-center gap-3 px-5 py-3 border-b border-[#dce4c7]">
+        <img src="/activ-sidebar-logo.svg" alt="ACTIV Partner" className="h-12 w-12 shrink-0" />
+        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-700">Admin workspace</p>
       </div>
 
       {/* Nav */}

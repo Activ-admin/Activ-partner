@@ -50,6 +50,7 @@ String BASE_URL =
 Future<void> initializeApiBaseUrl({
   http.Client? client,
   Duration localProbeTimeout = const Duration(seconds: 2),
+  Uri? browserLocation,
 }) async {
   if (!dotenv.isInitialized) {
     await dotenv.load(fileName: '.env');
@@ -65,10 +66,15 @@ Future<void> initializeApiBaseUrl({
     BASE_URL = deployedUrl;
     return;
   }
-  // A browser's localhost is the machine running Chrome, not necessarily the
-  // machine hosting this app. Prefer the configured deployed API for web debug
-  // sessions so a stale local backend cannot strand an otherwise online app.
-  if (kDebugMode && kIsWeb && deployedUrl.isNotEmpty) {
+  final webLocation = browserLocation ?? (kIsWeb ? Uri.base : null);
+  if (webLocation != null &&
+      localUrl.isNotEmpty &&
+      const {'localhost', '127.0.0.1', '::1'}.contains(webLocation.host)) {
+    BASE_URL = localUrl;
+    debugPrint('ACTIV Partner API: $BASE_URL');
+    return;
+  }
+  if (kDebugMode && webLocation != null && deployedUrl.isNotEmpty) {
     BASE_URL = deployedUrl;
     debugPrint('ACTIV Partner API: $BASE_URL');
     return;

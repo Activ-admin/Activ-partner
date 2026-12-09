@@ -74,6 +74,29 @@ describe('real PostgreSQL venue approval', () => {
       provider: 'gmail', kind: 'approval', status: 'INVALID' } })).rejects.toThrow();
   });
 
+  it('requires admin approval for a replaced document on a published venue', async () => {
+    const f = await fixture();
+    await f.approve();
+    await f.service.saveLegalInfo(f.venue, f.admin, {
+      aadhaarCardUrl: '/original.png', panCardUrl: '/pan.pdf',
+    }, true);
+    await f.service.saveLegalInfo(f.venue, f.admin, { aadhaarCardUrl: null }, true);
+    await f.service.saveLegalInfo(f.venue, f.partner, { aadhaarCardUrl: '/replacement.png' });
+
+    const where = { venue_id: f.venue };
+    const replacement = await db.partner_venue_legal_documents.findUniqueOrThrow({ where });
+    expect(replacement).toMatchObject({
+      aadhaar_card_url: '/replacement.png', aadhaar_pending_review: true,
+      pan_card_url: '/pan.pdf', pan_pending_review: false,
+    });
+
+    await f.service.approveLegalDocuments(f.venue, replacement.updated_at.toISOString());
+    expect(await db.partner_venue_legal_documents.findUniqueOrThrow({ where }))
+      .toMatchObject({ aadhaar_card_url: '/replacement.png', aadhaar_pending_review: false });
+    expect(await db.venues.findUniqueOrThrow({ where: { id: f.venue } }))
+      .toMatchObject({ status: 'PUBLISHED', review_status: VenueStatus.APPROVED });
+  });
+
   it('rolls back publication, credentials, activities, slots and outbox when the final audit write fails', async () => {
     const f = await fixture();
     // A real FK error in the final write, after all preceding transaction effects.

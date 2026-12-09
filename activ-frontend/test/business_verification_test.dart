@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:activ_app/Screens/Home/ViewDocumentScreen.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _IdentityFilePicker extends FilePicker {
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jNdcAAAAASUVORK5CYII=');
+    return FilePickerResult([
+      PlatformFile(name: 'aadhaar.png', size: bytes.length, bytes: bytes),
+    ]);
+  }
+}
 
 void main() {
   setUpAll(() async {
@@ -277,6 +302,55 @@ void main() {
     expect(uploadButtons, hasLength(3));
     expect(uploadButtons.every((button) => button.onPressed != null), isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('uploads removed Aadhaar for the only venue without a stored ID',
+      (tester) async {
+    FilePicker.platform = _IdentityFilePicker();
+    final documents = <String, dynamic>{
+      'venueId': 'only-venue',
+      'isVerified': true,
+      'aadhaarCardUrl': null,
+      'panCardUrl': '/uploads/pan.pdf',
+    };
+    final profile = client(venueDocuments: [documents]);
+    http.Request? upload;
+    final api = MockClient((request) async {
+      if (request.method == 'PATCH') {
+        upload = request;
+        documents['aadhaarCardUrl'] = '/uploads/replacement.png';
+        documents['aadhaarPendingReview'] = true;
+        return http.Response('{}', 200);
+      }
+      return profile.get(request.url, headers: request.headers);
+    });
+    await show(tester, api, GlobalKey());
+    await tester.tap(find.text('Upload Document').first);
+    await tester.pumpAndSettle();
+    final picker = find.widgetWithText(OutlinedButton, 'Upload Document').at(1);
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose File (PDF)'));
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithText(ElevatedButton, 'Upload Document');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(upload?.url.path, endsWith('/venues/only-venue/legal'));
+    expect(upload?.headers['Authorization'], 'Bearer token');
+    expect(latin1.decode(upload!.bodyBytes), contains('name="aadhaarCard"'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(tester, api, GlobalKey());
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Verified'), findsOneWidget);
+
+    documents['aadhaarPendingReview'] = false;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(tester, api, GlobalKey());
+    expect(find.text('Pending'), findsNothing);
+    expect(find.text('Verified'), findsNWidgets(2));
   });
 
   testWidgets('deleted GST certificate can be uploaded again after approval',

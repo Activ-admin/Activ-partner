@@ -808,6 +808,9 @@ model partner_venue_legal_documents {
   gst_number       String?
   gst_name         String?
   gstin_doc_url    String?
+  aadhaar_pending_review Boolean @default(false)
+  pan_pending_review     Boolean @default(false)
+  gst_pending_review     Boolean @default(false)
   updated_at       DateTime @updatedAt
   venues           venues   @relation(fields: [venue_id], references: [id], onDelete: Cascade)
 }

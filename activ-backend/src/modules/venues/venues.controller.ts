@@ -272,6 +272,16 @@ export class VenuesController {
     return { message: "Legal information saved successfully", data };
   }
 
+  @Patch("admin/:id/legal/approve")
+  @Roles(UserRole.ADMIN)
+  async approveLegalDocuments(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body("documentsUpdatedAt") documentsUpdatedAt: unknown,
+  ) {
+    await this.venuesService.approveLegalDocuments(id, documentsUpdatedAt);
+    return { message: "Documents approved successfully" };
+  }
+
   @Patch(":id/terms")
   @ApiBearerAuth()
   @Roles(UserRole.PARTNER)
