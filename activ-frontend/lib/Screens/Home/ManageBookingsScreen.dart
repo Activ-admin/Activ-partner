@@ -1074,15 +1074,22 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         for (var i = 0; i < items.length; i += 2)
           Padding(
               padding: EdgeInsets.only(bottom: i + 2 < items.length ? 18 : 0),
-              child:
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: _detailItem(items[i].$1, items[i].$2)),
-                const SizedBox(width: 28),
-                Expanded(
-                    child: i + 1 < items.length
-                        ? _detailItem(items[i + 1].$1, items[i + 1].$2)
-                        : const SizedBox.shrink()),
-              ])),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final bookingId = items[i].$1 == 'Booking ID';
+                if (bookingId && constraints.maxWidth < 400) {
+                  return _detailItem(items[i].$1, items[i].$2);
+                }
+                return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _detailItem(items[i].$1, items[i].$2)),
+                      const SizedBox(width: 28),
+                      Expanded(
+                          child: i + 1 < items.length
+                              ? _detailItem(items[i + 1].$1, items[i + 1].$2)
+                              : const SizedBox.shrink()),
+                    ]);
+              })),
       ]);
 
   Widget _detailItem(String label, String value) {

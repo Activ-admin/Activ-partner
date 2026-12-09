@@ -11,10 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUpAll(() async {
-    await (FontLoader('Satoshi')..addFont(rootBundle.load('fonts/Satoshi-Medium.otf'))).load();
+    await (FontLoader('Satoshi')
+          ..addFont(rootBundle.load('fonts/Satoshi-Medium.otf')))
+        .load();
   });
 
-  testWidgets('validates email format on Reserve Walk-In Slot screen', (tester) async {
+  testWidgets('validates email format on Reserve Walk-In Slot screen',
+      (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(430, 1000);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -34,7 +37,11 @@ void main() {
             'data': {
               'courts': ['Court 01'],
               'slots': [
-                {'startTime': '16:00', 'endTime': '17:00', 'status': 'available'},
+                {
+                  'startTime': '16:00',
+                  'endTime': '17:00',
+                  'status': 'available'
+                },
               ],
             }
           }),
@@ -114,5 +121,64 @@ void main() {
     // Reservation should now be successfully submitted
     expect(reservationSubmitted, isTrue);
   });
-}
 
+  testWidgets('Back from Reserve Walk-In Slot returns one step to Select Slot',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({'jwt_token': 'session'});
+    BASE_URL = 'https://backend.test/api/v1';
+    final now = DateTime.utc(2026, 11, 13, 4, 30);
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'courts': ['Court 01'],
+            'slots': [
+              {'startTime': '16:00', 'endTime': '17:00', 'status': 'available'},
+            ],
+          }
+        }),
+        200,
+      );
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: DirectBookSlotScreen(
+        activity: ActivityModel.fromJson({
+          'activity_id': 'activity',
+          'operate_value': {'title': 'Badminton'},
+        }),
+        activityData: const {'id': 'activity'},
+        venueId: 'venue',
+        venueName: 'Sports Arena Complex',
+        now: () => now,
+        client: client,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Slot'), findsOneWidget);
+
+    await tester.tap(find.text('04:00 PM - 05:00 PM'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reserve Walk-In Slot'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Slot'), findsOneWidget);
+    expect(find.text('Reserve Walk-In Slot'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Slot'), findsNothing);
+    expect(find.text('Book Slots'), findsOneWidget);
+  });
+}

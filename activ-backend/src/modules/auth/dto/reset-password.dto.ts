@@ -7,10 +7,10 @@ export class ResetPasswordDto {
   @IsNotEmpty()
   email: string;
 
-  @ApiProperty({ example: '3210', description: 'Reset code received via email' })
+  @ApiProperty({ example: '3210', description: '4-digit reset code received via email' })
   @IsString()
   @IsNotEmpty()
-  @Matches(/^\d{4,6}$/, { message: 'Code must be 4 to 6 digits' })
+  @Matches(/^\d{4}$/, { message: 'Code must be exactly 4 digits' })
   code: string;
 
   @ApiProperty({ example: 'NewPassword123!', description: 'New password' })

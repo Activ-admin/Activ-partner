@@ -27,6 +27,7 @@ void main() {
   MockClient client(
           {bool verified = true,
           bool gstVerified = false,
+          bool gstApprovedRequest = false,
           bool pending = false,
           bool fail = false,
           List<Map<String, dynamic>>? venueDocuments}) =>
@@ -43,7 +44,15 @@ void main() {
                         'gstName': 'ACTIV Venue',
                         'gstDocUrl': '/uploads/certificate.pdf',
                       }
-                    : null
+                    : gstApprovedRequest
+                        ? {
+                            'status': 'approved',
+                            'gstNumber': '33ABCCA3430E1ZD',
+                            'gstName': 'ACTIV Venue',
+                            'gstDocUrl': '/uploads/approved-gst.pdf',
+                            'reviewedAt': '2026-12-07T12:42:00Z',
+                          }
+                        : null
               }),
               200);
         }
@@ -267,6 +276,31 @@ void main() {
         GlobalKey());
     expect(find.text('Not uploaded'), findsNWidgets(2));
     expect(find.text('Verification Pending'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reflects approved GST verification request on partner screen',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'jwt_token': 'token', 'venue_id': 'venue-1'});
+    await show(
+        tester,
+        client(verified: true, gstApprovedRequest: true, venueDocuments: [
+          {
+            'venueId': 'venue-1',
+            'isVerified': true,
+            'aadhaarCardUrl': '/aadhaar.jpg',
+            'panCardUrl': '/pan.pdf',
+            'gstinDocUrl': null,
+          },
+        ]),
+        GlobalKey());
+    await reveal(tester, 'GST Certificate');
+    expect(find.text('GST Certificate'), findsOneWidget);
+    expect(find.text('Add GSTIN'), findsNothing);
+    expect(find.text('Submit for Verification'), findsNothing);
+    expect(find.text('Your GST details are verified and locked for security.'),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
