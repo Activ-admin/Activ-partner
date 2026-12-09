@@ -3,6 +3,7 @@ import 'package:activ_app/Beans/activity_model.dart';
 import 'package:activ_app/Screens/Home/Activities/ActivityManagementScreen.dart';
 import 'package:activ_app/api_calling/api_constant.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -59,14 +60,15 @@ void main() {
               200);
         });
         await tester.pumpWidget(MaterialApp(
+            theme: ThemeData(fontFamily: 'Satoshi'),
             home: ActivityManagementScreen(
-          activity: ActivityModel.fromJson({
-            'activity_id': 'activity',
-            'operate_value': {'title': 'Archery'}
-          }),
-          venueId: 'venue',
-          client: client,
-        )));
+              activity: ActivityModel.fromJson({
+                'activity_id': 'activity',
+                'operate_value': {'title': 'Archery'}
+              }),
+              venueId: 'venue',
+              client: client,
+            )));
         await tester.pumpAndSettle();
         if (allBookings) {
           await tester.ensureVisible(find.textContaining('View all'));
@@ -78,8 +80,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Booking details'), findsOneWidget);
         if (status == 'Upcoming') {
-          expect(find.text('Mark No-show'), findsOneWidget);
           expect(find.text('Check-in'), findsOneWidget);
+          const label = 'Mark No-show';
+          final button = find.widgetWithText(OutlinedButton, label);
+          for (final width in [360.0, 384.0, 430.0]) {
+            tester.view.physicalSize = Size(width, 1000);
+            await tester.pumpAndSettle();
+            final text = find.text(label);
+            final paragraph = tester.renderObject<RenderParagraph>(text);
+            expect(
+                paragraph.getBoxesForSelection(
+                    TextSelection(baseOffset: 0, extentOffset: label.length)),
+                hasLength(1),
+                reason:
+                    'The full label should fit on one line at width $width');
+            expect(tester.getCenter(text), tester.getCenter(button));
+            expect(tester.getSize(button).height,
+                greaterThanOrEqualTo(kMinInteractiveDimension));
+          }
         } else {
           expect(find.text('Mark No-show'), findsNothing);
           expect(find.text('Check-in'), findsNothing);

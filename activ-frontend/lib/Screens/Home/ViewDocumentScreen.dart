@@ -39,8 +39,11 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
 
   bool get _verified => _partner['isVerified'] == true;
   bool get _gstVerified =>
-      _partner['gstVerifiedAt'] != null || _partner['gstIsVerified'] == true;
-  bool get _gstPending => _gstRequest?['status'] == 'pending';
+      _partner['gstVerifiedAt'] != null ||
+      _partner['gstIsVerified'] == true ||
+      _gstRequest?['status']?.toString().toLowerCase() == 'approved';
+  bool get _gstPending =>
+      _gstRequest?['status']?.toString().toLowerCase() == 'pending';
 
   @override
   void initState() {
@@ -93,7 +96,20 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                 ? available.first
                 : null;
         if (selected != null) {
-          _partner.addAll(Map<String, dynamic>.from(selected));
+          final merged = Map<String, dynamic>.from(selected);
+          if ((merged['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+              (_partner['gstinDocUrl'] ?? '').toString().trim().isNotEmpty) {
+            merged['gstinDocUrl'] = _partner['gstinDocUrl'];
+          }
+          if (merged['gstVerifiedAt'] == null &&
+              _partner['gstVerifiedAt'] != null) {
+            merged['gstVerifiedAt'] = _partner['gstVerifiedAt'];
+          }
+          if (merged['gstIsVerified'] != true &&
+              _partner['gstIsVerified'] == true) {
+            merged['gstIsVerified'] = true;
+          }
+          _partner.addAll(merged);
         }
       }
       try {
@@ -103,6 +119,17 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         _gstRequest =
             request is Map ? Map<String, dynamic>.from(request) : null;
         if (!mounted) return;
+        if (_gstRequest?['status']?.toString().toLowerCase() == 'approved') {
+          _partner['gstIsVerified'] = true;
+          if ((_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+              (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isNotEmpty) {
+            _partner['gstinDocUrl'] = _gstRequest!['gstDocUrl'];
+          }
+          if (_partner['gstVerifiedAt'] == null &&
+              _gstRequest?['reviewedAt'] != null) {
+            _partner['gstVerifiedAt'] = _gstRequest!['reviewedAt'];
+          }
+        }
         _gstNumber.text =
             (_gstRequest?['gstNumber'] ?? _partner['gstNumber'] ?? '')
                 .toString();
@@ -193,7 +220,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         'Accept': 'application/pdf,image/*',
         if (token.isNotEmpty) 'Authorization': 'Bearer $token',
       }).timeout(const Duration(seconds: 30));
-      if (response.statusCode < 200 || response.statusCode >= 300 ||
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
           response.bodyBytes.isEmpty) {
         throw Exception('Document download failed');
       }
@@ -203,13 +231,16 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         barrierDismissible: true,
         barrierColor: Colors.black54,
         builder: (_) => Dialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 70),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 22, vertical: 70),
           backgroundColor: const Color(0xFFF0F7D2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           clipBehavior: Clip.antiAlias,
           child: _InAppDocumentViewer(
             bytes: Uint8List.fromList(response.bodyBytes),
-            title: uri.pathSegments.isEmpty ? 'Document' : uri.pathSegments.last,
+            title:
+                uri.pathSegments.isEmpty ? 'Document' : uri.pathSegments.last,
           ),
         ),
       );
@@ -295,7 +326,9 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                       style: _text(18, bold: true)),
                                   const SizedBox(height: 6),
                                   Text(
-                                      'Add your GST details for invoicing and tax compliance.',
+                                      _gstVerified
+                                          ? 'Your GST details are verified and locked for security.'
+                                          : 'Add your GST details for invoicing and tax compliance.',
                                       style: _text(14)),
                                   const SizedBox(height: 18),
                                   if ((_partner['gstinDocUrl'] ?? '')
@@ -500,26 +533,25 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
               const SizedBox(height: 8),
               ManualEntryOnly(
                 child: TextFormField(
-                  controller: _gstNumber,
-                  inputFormatters: [
-                    BankAccountInputFormatter(
-                        allowed: RegExp(r'^[A-Z0-9]*$'),
-                        maxLength: 15,
-                        uppercase: true),
-                  ],
-                  enableInteractiveSelection: false,
-                  contextMenuBuilder: null,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  autofillHints: const <String>[],
-                  readOnly: _gstPending || _submitting,
-                  textCapitalization: TextCapitalization.characters,
-                  style: _text(14),
-                  decoration: _input('e.g. 27AAPFU0939F1ZV'),
-                  validator: (value) =>
-                      isValidGstin(value ?? '')
-                          ? null
-                          : 'Enter a valid GSTIN number.'),
+                    controller: _gstNumber,
+                    inputFormatters: [
+                      BankAccountInputFormatter(
+                          allowed: RegExp(r'^[A-Z0-9]*$'),
+                          maxLength: 15,
+                          uppercase: true),
+                    ],
+                    enableInteractiveSelection: false,
+                    contextMenuBuilder: null,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: const <String>[],
+                    readOnly: _gstPending || _submitting,
+                    textCapitalization: TextCapitalization.characters,
+                    style: _text(14),
+                    decoration: _input('e.g. 27AAPFU0939F1ZV'),
+                    validator: (value) => isValidGstin(value ?? '')
+                        ? null
+                        : 'Enter a valid GSTIN number.'),
               ),
               const SizedBox(height: 22),
               Text('Business Name (As per GST)', style: _text(14)),

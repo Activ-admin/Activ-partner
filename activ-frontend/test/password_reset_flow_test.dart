@@ -58,6 +58,47 @@ void main() {
     });
   }
 
+  testWidgets('a recent reset request lets the partner enter the earlier code',
+      (tester) async {
+    var sendRequests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/forgot-password')) {
+        sendRequests++;
+        return http.Response(
+            '{"message":"Please wait before requesting another reset code."}',
+            400);
+      }
+      expect(request.url.path, endsWith('/verify-reset-code'));
+      expect(jsonDecode(request.body), {
+        'email': 'partner@example.com',
+        'code': '1234',
+      });
+      return http.Response('{}', 200);
+    });
+    await tester.pumpWidget(MaterialApp(
+        home: ForgotPasswordScreen(
+            emailId: 'partner@example.com', client: client)));
+    await tester.tap(find.byKey(const Key('forgot-send')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verify code'), findsOneWidget);
+    expect(sendRequests, 1);
+
+    await tester.pump(const Duration(seconds: 61));
+    await tester.enterText(find.byKey(const Key('reset-code')), '1234');
+    await tester.tap(find.text("Didn't receive code? Resend"));
+    await tester.pumpAndSettle();
+    expect(sendRequests, 2);
+    expect(find.text('A code was requested recently. Check your email for it.'),
+        findsOneWidget);
+    expect(find.textContaining('Resend ('), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('reset-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset password'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final size in [const Size(430, 932), const Size(360, 740)]) {
     testWidgets('password recovery works at ${size.width}px', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -130,8 +171,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Verify code'), findsOneWidget);
       await capture('verify');
-      await tester.enterText(find.byKey(const Key('reset-code')), '9999');
-      await tester.tap(find.byKey(const Key('reset-submit')));
+      final codeField = find.byKey(const Key('reset-code'));
+      final code = tester.widget<TextFormField>(codeField).controller!;
+      final submit = find.byKey(const Key('reset-submit'));
+      final lengthError = find.text('Enter exactly 4 digits.');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(lengthError, findsOneWidget);
+
+      await tester.enterText(codeField, '1a23');
+      expect(code.text, '123');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(lengthError, findsOneWidget);
+      expect(requests.where((r) => r.url.path.endsWith('/verify-reset-code')),
+          isEmpty);
+
+      await tester.enterText(codeField, '01a2-345');
+      await tester.pumpAndSettle();
+      expect(code.text, '0123');
+      expect(lengthError, findsNothing);
+      await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(find.text('Invalid or expired reset code.'), findsOneWidget);
       expect(find.text('Verify code'), findsOneWidget);
@@ -142,8 +202,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.where((r) => r.url.path.endsWith('forgot-password')),
           hasLength(2));
-      await tester.enterText(find.byKey(const Key('reset-code')), '1234');
-      await tester.tap(find.byKey(const Key('reset-submit')));
+      await tester.enterText(codeField, '1234');
+      await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(find.text('Reset password'), findsOneWidget);
       await capture('password');

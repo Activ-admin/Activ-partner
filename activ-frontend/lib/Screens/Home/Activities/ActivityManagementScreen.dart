@@ -1824,12 +1824,14 @@ class _BookingsPageState extends State<_BookingsPage> {
                                     booking, 'no-show', dialogContext)
                                 : null,
                             style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
                               foregroundColor: const Color(0xFFFF6262),
                               side: const BorderSide(color: Color(0xFFFF6262)),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10)),
                             ),
-                            child: const Text('Mark No-show'),
+                            child: const Text('Mark No-show',
+                                textAlign: TextAlign.center),
                           ),
                         ),
                         const SizedBox(width: 12),

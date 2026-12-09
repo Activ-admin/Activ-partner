@@ -33,17 +33,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _sendCode() async {
     if (_loading || !_formKey.currentState!.validate()) return;
+    final email = _email.text.trim();
     FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
       _emailError = null;
     });
     try {
-      await PasswordResetService(widget.client).sendCode(_email.text.trim());
+      await PasswordResetService(widget.client).sendCode(email);
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => ResetPasswordScreen(
-            emailId: _email.text.trim(), client: widget.client),
+        builder: (_) =>
+            ResetPasswordScreen(emailId: email, client: widget.client),
       ));
     } on PasswordResetException catch (error) {
       if (mounted) {
