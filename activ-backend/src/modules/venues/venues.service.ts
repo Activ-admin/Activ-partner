@@ -1218,9 +1218,21 @@ export class VenuesService {
   }
 
   async findAdminVenue(id: string) {
-    const venue = await this.findOne(id, { includeArchivedServices: true });
-    const review = await this.prisma.venues.findUnique({
+    let resolvedId = id;
+    const exists = await this.prisma.venues.findUnique({
       where: { id },
+      select: { id: true },
+    });
+    if (!exists) {
+      const svc = await this.prisma.partner_venue_services.findUnique({
+        where: { id },
+        select: { venue_id: true },
+      });
+      if (svc?.venue_id) resolvedId = svc.venue_id;
+    }
+    const venue = await this.findOne(resolvedId, { includeArchivedServices: true });
+    const review = await this.prisma.venues.findUnique({
+      where: { id: resolvedId },
       select: {
         status: true,
         submitted_at: true,

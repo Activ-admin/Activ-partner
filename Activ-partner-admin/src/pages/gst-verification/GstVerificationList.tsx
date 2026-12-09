@@ -42,7 +42,7 @@ export const GstVerificationList: React.FC = () => {
     ? tabFiltered.filter(
         (r) =>
           r.gstNumber.toLowerCase().includes(search.toLowerCase()) ||
-          r.partner?.businessName?.toLowerCase().includes(search.toLowerCase()) ||
+          ((r.partner as any)?.venues?.[0]?.name ?? r.partner?.businessName)?.toLowerCase().includes(search.toLowerCase()) ||
           (r.partner?.user?.email ?? (r.partner as any)?.email)?.toLowerCase().includes(search.toLowerCase()),
       )
     : tabFiltered;
@@ -61,7 +61,7 @@ export const GstVerificationList: React.FC = () => {
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search by GST or business..."
+            placeholder="Search by GST or venue..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input pl-9 w-64"
@@ -93,7 +93,7 @@ export const GstVerificationList: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-50">
-                {['Business', 'Partner', 'GST Number', 'Status', 'Submitted', ''].map((h) => (
+                {['Venue', 'Partner', 'GST Number', 'Status', 'Submitted', ''].map((h) => (
                   <th
                     key={h}
                     className="text-left px-5 py-3 text-xs font-medium text-gray-400 uppercase tracking-wide"
@@ -126,7 +126,7 @@ export const GstVerificationList: React.FC = () => {
                   >
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-gray-900">
-                        {req.partner?.businessName ?? '—'}
+                        {(req.partner as any)?.venues?.[0]?.name ?? req.partner?.businessName ?? '—'}
                       </p>
                     </td>
                     <td className="px-5 py-3.5 text-gray-600">

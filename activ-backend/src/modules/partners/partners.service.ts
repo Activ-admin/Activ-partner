@@ -246,6 +246,7 @@ export class PartnersService {
           email: owner?.email ?? profile?.email ?? null,
           phone: owner?.phone_e164 ?? profile?.phone_e164 ?? null,
           businessName: profile?.business_name ?? partner.legal_name,
+      venues: (partner as any).venues ?? [],
           businessAddress: profile?.address_line_1 ?? null,
           city: profile?.city ?? null,
           state: profile?.state ?? null,
@@ -323,6 +324,7 @@ export class PartnersService {
       email: owner?.email ?? profile?.email ?? null,
       phone: owner?.phone_e164 ?? profile?.phone_e164 ?? null,
       businessName: profile?.business_name ?? partner.legal_name,
+      venues: (partner as any).venues ?? [],
       businessAddress: profile?.address_line_1 ?? null,
       city: profile?.city ?? null,
       state: profile?.state ?? null,
@@ -726,6 +728,7 @@ export class PartnersService {
             include: {
               partner_business_profiles: true,
               partner_users: { include: { users: true } },
+              venues: { select: { name: true }, take: 1 },
             },
           },
         },

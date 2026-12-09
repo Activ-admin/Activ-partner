@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Mail, Paperclip } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail, Paperclip, Search } from 'lucide-react';
 import { supportApi } from '../../api/support.api';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { Badge } from '../../components/ui/Badge';
 import { resolveAssetUrl } from '../../utils/documents';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
@@ -12,6 +13,8 @@ export const SupportRequests: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<'All' | 'Pending' | 'In Progress' | 'Resolved' | 'Cancelled'>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [reason, setReason] = useState('');
   const limit = 15;
@@ -47,7 +50,18 @@ export const SupportRequests: React.FC = () => {
           <h2 className="text-xl font-bold text-gray-900">{id ? 'Support Request' : 'Support Requests'}</h2>
           <p className="text-sm text-gray-500 mt-1">Messages submitted by partners</p>
         </div>
-        <Link to="/support/callback" className="btn-secondary">Callback requests</Link>
+        {!id && (
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by email, phone or subject..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input pl-9 w-72"
+            />
+          </div>
+        )}
       </div>
 
       {query.isLoading ? <p className="py-12 text-center text-gray-500">Loading...</p> : query.isError ? (
@@ -64,7 +78,7 @@ export const SupportRequests: React.FC = () => {
                 ariaLabel="Request status"
                 placeholder="Select status"
                 value={selectedStatus || (request.status || 'pending').toLowerCase()}
-                disabled={statusMutation.isPending}
+                disabled={statusMutation.isPending || (request.status || '').toLowerCase() === 'resolved'}
                 options={[
                   { value: 'pending', label: 'Pending' },
                   { value: 'in_progress', label: 'In Progress' },
@@ -85,50 +99,135 @@ export const SupportRequests: React.FC = () => {
               ))}
             </div>
           )}
-          <div className="border-t border-gray-100 pt-4 space-y-3">
-            <label className="block">
-              <span className="label">Reason / Resolution note</span>
-              <textarea
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Add a reason or resolution note for the vendor..."
-                className="input"
-                disabled={statusMutation.isPending}
-              />
-            </label>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={statusMutation.isPending}
-                onClick={() =>
-                  statusMutation.mutate({
-                    status: selectedStatus || (request.status || 'pending').toLowerCase(),
-                    ...(reason.trim() ? { adminNotes: reason.trim() } : {}),
-                  })
-                }
-              >
-                {statusMutation.isPending ? 'Updating...' : 'Update status'}
-              </button>
+          {(request.status || '').toLowerCase() !== 'resolved' && (
+            <div className="border-t border-gray-100 pt-4 space-y-3">
+              <label className="block">
+                <span className="label">Reason / Resolution note</span>
+                <textarea
+                  rows={3}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Add a reason or resolution note for the vendor..."
+                  className="input"
+                  disabled={statusMutation.isPending}
+                />
+              </label>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={statusMutation.isPending}
+                  onClick={() =>
+                    statusMutation.mutate({
+                      status: selectedStatus || (request.status || 'pending').toLowerCase(),
+                      ...(reason.trim() ? { adminNotes: reason.trim() } : {}),
+                    })
+                  }
+                >
+                  {statusMutation.isPending ? 'Updating...' : 'Update status'}
+                </button>
+              </div>
             </div>
-          </div>
-        </article>
-      ) : !id ? (
-        <div className="card overflow-hidden">
-          {(requests?.items ?? []).length === 0 ? <p className="py-12 text-center text-sm text-gray-500">No support requests yet.</p> : (
-            <ul className="divide-y divide-gray-100">
-              {requests!.items.map(item => (
-                <li key={item.id}><Link to={`/support/requests/${encodeURIComponent(item.id)}`} className="flex items-center justify-between gap-4 p-5 hover:bg-primary-50/40">
-                  <div className="min-w-0"><p className="font-medium text-gray-900 truncate">{item.subject}</p><p className="text-xs text-gray-500 mt-1">{item.status.replace(/_/g, ' ').toLowerCase()} · {formatIndiaDateTime(item.created_at)}</p></div>
-                  <ArrowRight size={16} className="shrink-0 text-primary-700" />
-                </Link></li>
-              ))}
-            </ul>
           )}
-          {(requests?.total ?? 0) > limit && <div className="border-t p-4"><Pagination page={page} limit={limit} total={requests!.total} onPageChange={setPage} /></div>}
-        </div>
-      ) : null}
+        </article>
+      ) : !id ? (() => {
+        const tabMap: Record<string, string | undefined> = {
+          All: undefined,
+          Pending: 'pending',
+          'In Progress': 'in_progress',
+          Resolved: 'resolved',
+          Cancelled: 'cancelled',
+        };
+        const items = requests?.items ?? [];
+        const tabFiltered = tabMap[activeTab]
+          ? items.filter((item) => item.status?.toLowerCase() === tabMap[activeTab])
+          : items;
+        const q = search.trim().toLowerCase();
+        const filtered = q
+          ? tabFiltered.filter(
+              (item) =>
+                item.subject?.toLowerCase().includes(q) ||
+                item.message?.toLowerCase().includes(q),
+            )
+          : tabFiltered;
+
+        return (
+          <div className="bg-white rounded-xl border border-gray-100">
+            <div className="flex gap-1 px-5 border-b border-gray-100 overflow-x-auto">
+              {(['All', 'Pending', 'In Progress', 'Resolved', 'Cancelled'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => { setActiveTab(tab); setPage(1); }}
+                  className={`px-3 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
+                    activeTab === tab
+                      ? 'border-primary-600 text-primary-700'
+                      : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+            <div className="overflow-x-auto" role="region" aria-label="Scrollable table" tabIndex={0}>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-50">
+                    {['Subject', 'Message', 'Status', 'Submitted', ''].map((h) => (
+                      <th
+                        key={h}
+                        className="text-left px-5 py-3 text-xs font-medium text-gray-400 uppercase tracking-wide"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-16 text-gray-400 text-sm">
+                        No support requests found
+                      </td>
+                    </tr>
+                  ) : (
+                    filtered.map((item) => (
+                      <tr
+                        key={item.id}
+                        className="border-b border-gray-50 hover:bg-gray-50/50 cursor-pointer"
+                      >
+                        <td className="px-5 py-3.5 font-medium text-gray-900">
+                          <Link to={`/support/requests/${encodeURIComponent(item.id)}`} className="block">
+                            {item.subject}
+                          </Link>
+                        </td>
+                        <td className="px-5 py-3.5 text-gray-600 max-w-xs truncate">
+                          {item.message}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Badge status={item.status} />
+                        </td>
+                        <td className="px-5 py-3.5 text-gray-400 text-xs whitespace-nowrap">
+                          {formatIndiaDateTime(item.created_at)}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Link to={`/support/requests/${encodeURIComponent(item.id)}`}>
+                            <ArrowRight size={14} className="text-gray-300" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {(requests?.total ?? 0) > limit && (
+              <div className="border-t p-4">
+                <Pagination page={page} limit={limit} total={requests!.total} onPageChange={setPage} />
+              </div>
+            )}
+          </div>
+        );
+      })() : null}
     </div>
   );
 };

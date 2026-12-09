@@ -28,7 +28,7 @@ const informationFields: Field[] = [
   ['flatBuilding', 'Flat / building'], ['city', 'City'], ['state', 'State'], ['zipCode', 'ZIP code'],
   ['phone', 'Phone'], ['venuePhone', 'Venue phone'], ['locationUrl', 'Location URL', 'url'],
   ['latitude', 'Latitude', 'number'], ['longitude', 'Longitude', 'number'],
-  ['openingTime', 'Opening time'], ['closingTime', 'Closing time'], ['rules', 'Rules', 'textarea'],
+
   ['commission', 'Commission (%)', 'number'],
 ];
 const serviceFields: Field[] = [
@@ -107,7 +107,17 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   );
   const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
   const [booleanAnswer, setBooleanAnswer] = useState<string>();
+  const storageKey = `uploaded-photo-names:${venue.id}:${selectedService || 'all'}`;
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadedFileNames, setUploadedFileNames] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [photoValidationError, setPhotoValidationError] = useState<string | null>(null);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
   const answer = venue.answers?.find(item => item.id === answerId);
@@ -217,15 +227,34 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     if (selectedFiles.length > 12 || selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
       throw new Error('Upload up to 12 photos at a time, up to 5 MB each.');
     }
+    const uploadedNames = new Set([
+      ...uploadedFileNames,
+      ...photos
+        .map(p => {
+          const url = p.imageUrl || '';
+          const base = decodeURIComponent(url.split('?')[0].split('/').pop() || '');
+          return base.trim().toLowerCase();
+        })
+        .filter(Boolean),
+    ]);
     const seenNames = new Set<string>();
     for (const file of selectedFiles) {
       const normalized = file.name.trim().toLowerCase();
-      if (seenNames.has(normalized)) {
-        throw new Error(`Duplicate image "${file.name}" cannot be uploaded twice.`);
+      if (seenNames.has(normalized) || uploadedNames.has(normalized)) {
+        throw new Error('Upload different image.');
       }
       seenNames.add(normalized);
     }
     await venuesApi.uploadPhotos(venue.id, service?.id, selectedFiles);
+    setUploadedFileNames(prev => {
+      const next = Array.from(new Set([...prev, ...selectedFiles.map(f => f.name.trim().toLowerCase())]));
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
     setSelectedFiles([]);
   }
 
@@ -397,22 +426,39 @@ export function VenueSectionEditor({ venue, section, onClose }: {
           <label><span className="label">Add photos</span>
             <FilePicker aria-label="Add photos" multiple accept="image/*" onChange={event => {
               const added = Array.from(event.currentTarget.files ?? []);
+              const uploadedNames = new Set([
+                ...uploadedFileNames,
+                ...photos
+                  .map(p => {
+                    const url = p.imageUrl || '';
+                    const base = decodeURIComponent(url.split('?')[0].split('/').pop() || '');
+                    return base.trim().toLowerCase();
+                  })
+                  .filter(Boolean),
+              ]);
+              let hasDuplicate = false;
               setSelectedFiles(files => {
                 const existingNames = new Set(files.map(f => f.name.trim().toLowerCase()));
                 const uniqueAdded: File[] = [];
                 for (const file of added) {
                   const normalized = file.name.trim().toLowerCase();
-                  if (!existingNames.has(normalized)) {
+                  if (existingNames.has(normalized) || uploadedNames.has(normalized)) {
+                    hasDuplicate = true;
+                  } else {
                     existingNames.add(normalized);
                     uniqueAdded.push(file);
                   }
                 }
                 return [...files, ...uniqueAdded];
               });
+              setPhotoValidationError(hasDuplicate ? 'Upload different image.' : null);
               event.currentTarget.value = '';
             }} />
           </label>
           <p className="text-xs text-gray-500">Select up to 12 photos per upload, 5 MB each.</p>
+          {photoValidationError && (
+            <p role="alert" className="text-xs font-medium text-red-600">{photoValidationError}</p>
+          )}
           {selectedFiles.length > 0 && <ul className="space-y-1">
             {selectedFiles.map((file, index) => (
               <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 text-sm">

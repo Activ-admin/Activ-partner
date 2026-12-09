@@ -12,7 +12,7 @@ type Bank = { id?: string; accountHolderName: string; bankName: string; accountN
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
-  { title: 'Business details', fields: [['legalName', 'Legal name'], ['businessName', 'Business name'], ['ownerName', 'Business owner name'], ['businessEmail', 'Business email'], ['contactPhone', 'Business contact phone'], ['businessAddress', 'Address line 1'], ['addressLine2', 'Address line 2'], ['city', 'City'], ['state', 'State'], ['zipCode', 'Postal code']] },
+  { title: 'Business details', fields: [['ownerName', 'Business owner name'], ['businessEmail', 'Business email'], ['contactPhone', 'Business contact phone'], ['businessAddress', 'Address line 1'], ['city', 'City'], ['state', 'State'], ['zipCode', 'Postal code']] },
   {
     title: 'Documents and verification',
     fields: [
@@ -140,7 +140,7 @@ export const validateBankField = (key: string, val: string | undefined): string 
   return null;
 };
 
-export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?: 'profile' | 'bank' }> = ({ id, onClose, section }) => {
+export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?: 'profile' | 'bank'; venueDefaults?: Record<string, string | undefined> }> = ({ id, onClose, section, venueDefaults }) => {
   const submitting = useRef(false);
   const uploadingRef = useRef(false);
   const [uploading, setUploading] = useState(false);
@@ -181,7 +181,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const value = (key: string) => {
     if (changes[key] !== undefined) return changes[key];
     if (key === 'status') return partner?.status?.toUpperCase() ?? '';
-    const rawVal = partner?.[key] ?? '';
+    const rawVal = (partner?.[key] || venueDefaults?.[key]) ?? '';
     if (key === 'aadhaarNumber' && rawVal) {
       return formatAadhaar(String(rawVal));
     }
@@ -342,7 +342,23 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
           {section !== 'profile' && <section className="space-y-3"><h4 className="font-semibold text-gray-900">Bank accounts</h4>
             {accounts.length === 0 && <p className="text-sm text-gray-500">No bank accounts added.</p>}
             {accounts.map((bank, index) => <div key={bank.id ?? index} className="border rounded-lg p-3 space-y-3">
-              <h5 className="text-sm font-medium">Account {index + 1}</h5>
+              <div className="flex items-center justify-between gap-2">
+                <h5 className="text-sm font-medium">Account {index + 1}</h5>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-red-600 hover:text-red-700"
+                  disabled={mutation.isPending || uploading}
+                  onClick={() => {
+                    const remaining = accounts.filter((_, i) => i !== index);
+                    if (bank.isPrimary && remaining.length > 0 && !remaining.some(b => b.isPrimary)) {
+                      remaining[0] = { ...remaining[0], isPrimary: true };
+                    }
+                    setBanks(remaining);
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {bankFields.map(([key, label]) => {
                   if (key === 'accountType') {

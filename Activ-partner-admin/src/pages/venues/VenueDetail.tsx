@@ -374,7 +374,14 @@ export const VenueDetail: React.FC = () => {
       catIndexMap[catId] = answerGroups.length;
       answerGroups.push({ catId, catName, catIcon, answers: [] });
     }
-    answerGroups[catIndexMap[catId]].answers.push(ans);
+    const group = answerGroups[catIndexMap[catId]];
+    const qId = q?.id ?? ans.questionId;
+    const existingIdx = qId ? group.answers.findIndex((a: any) => (a.question?.id ?? a.questionId) === qId) : -1;
+    if (existingIdx >= 0) {
+      group.answers[existingIdx] = ans;
+    } else {
+      group.answers.push(ans);
+    }
   });
 
   // Availability is { [categoryId]: [{day, slots}] } — keyed by category ID
@@ -991,7 +998,15 @@ export const VenueDetail: React.FC = () => {
 
       {/* Modals */}
       {partnerEditorSection && partnerId && <PartnerEditor key={partnerId} id={partnerId}
-        section={partnerEditorSection} onClose={() => setPartnerEditorSection(null)} />}
+        section={partnerEditorSection}
+        venueDefaults={{
+          businessName: venue.name,
+          businessAddress: venue.address,
+          city: venue.city,
+          state: venue.state,
+          zipCode: venue.zipCode,
+        }}
+        onClose={() => setPartnerEditorSection(null)} />}
       {venueEditor && <VenueSectionEditor venue={venue} section={venueEditor} onClose={() => setVenueEditor(null)} />}
       <ApproveModal
         open={approveOpen}
