@@ -98,6 +98,14 @@ export class SupportService {
     const [items, total] = await Promise.all([
       this.prisma.partner_callback_requests.findMany({
         where,
+        include: {
+          partners: {
+            include: {
+              partner_business_profiles: true,
+              venues: { select: { name: true }, take: 1 },
+            },
+          },
+        },
         skip: pagination.skip,
         take: pagination.limit,
         orderBy: { created_at: 'desc' },
@@ -238,6 +246,14 @@ export class SupportService {
     const [items, total] = await Promise.all([
       this.prisma.partner_support_requests.findMany({
         where,
+        include: {
+          partners: {
+            include: {
+              partner_business_profiles: true,
+              venues: { select: { name: true }, take: 1 },
+            },
+          },
+        },
         skip: pagination.skip,
         take: pagination.limit,
         orderBy: { created_at: 'desc' },

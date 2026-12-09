@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail, Paperclip, Search } from 'lucide-react';
 import { supportApi } from '../../api/support.api';
 import { Pagination } from '../../components/ui/Pagination';
@@ -11,6 +11,7 @@ import { formatIndiaDateTime } from '../../utils/indiaDate';
 
 export const SupportRequests: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -172,7 +173,7 @@ export const SupportRequests: React.FC = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-50">
-                    {['Subject', 'Message', 'Status', 'Submitted', ''].map((h) => (
+                    {['Partner', 'Venue', 'Subject', 'Message', 'Status', 'Submitted', ''].map((h) => (
                       <th
                         key={h}
                         className="text-left px-5 py-3 text-xs font-medium text-gray-400 uppercase tracking-wide"
@@ -185,7 +186,7 @@ export const SupportRequests: React.FC = () => {
                 <tbody>
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="text-center py-16 text-gray-400 text-sm">
+                      <td colSpan={7} className="text-center py-16 text-gray-400 text-sm">
                         No support requests found
                       </td>
                     </tr>
@@ -193,12 +194,28 @@ export const SupportRequests: React.FC = () => {
                     filtered.map((item) => (
                       <tr
                         key={item.id}
+                        onClick={() => navigate(`/support/requests/${encodeURIComponent(item.id)}`)}
                         className="border-b border-gray-50 hover:bg-gray-50/50 cursor-pointer"
                       >
+                        <td className="px-5 py-3.5 text-gray-700">
+                          {(item as any).partners?.partner_business_profiles?.owner_name ??
+                            (item as any).partner?.ownerName ??
+                            (item as any).partner?.name ??
+                            '—'}
+                          {(item as any).partners?.partner_business_profiles?.email && (
+                            <p className="text-xs text-gray-400 mt-0.5">
+                              {(item as any).partners.partner_business_profiles.email}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-gray-700">
+                          {(item as any).partners?.venues?.[0]?.name ??
+                            (item as any).venue?.name ??
+                            (item as any).partner?.venues?.[0]?.name ??
+                            '—'}
+                        </td>
                         <td className="px-5 py-3.5 font-medium text-gray-900">
-                          <Link to={`/support/requests/${encodeURIComponent(item.id)}`} className="block">
-                            {item.subject}
-                          </Link>
+                          {item.subject}
                         </td>
                         <td className="px-5 py-3.5 text-gray-600 max-w-xs truncate">
                           {item.message}

@@ -37,12 +37,14 @@ interface SelectMenuProps {
   ariaLabel: string;
   className?: string;
   disabled?: boolean;
+  searchable?: boolean;
 }
 
 export const SelectMenu: React.FC<SelectMenuProps> = ({
-  value, options, placeholder, onChange, ariaLabel, className = '', disabled = false,
+  value, options, placeholder, onChange, ariaLabel, className = '', disabled = false, searchable = false,
 }) => {
   const [open, setOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -131,7 +133,22 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
           style={{ position: 'fixed', left: position.left, top: position.top, width: position.width,
             maxHeight: position.maxHeight, transform: position.opensUp ? 'translateY(-100%)' : undefined }}
           className="admin-popover z-[80] overflow-y-auto overscroll-contain rounded-lg border border-gray-200 bg-white p-1 shadow-xl">
-          {options.map((option) => {
+          {searchable && (
+            <div className="sticky top-0 bg-white p-1 pb-1.5 border-b border-gray-100 mb-1">
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                placeholder="Search..."
+                className="input py-1.5 text-xs"
+              />
+            </div>
+          )}
+          {(searchable && searchTerm.trim()
+            ? options.filter((o) => o.label.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+            : options
+          ).map((option) => {
             const isSelected = value === option.value ||
               option.value.toUpperCase() === value?.toUpperCase() ||
               option.label.toLowerCase() === value?.toLowerCase();

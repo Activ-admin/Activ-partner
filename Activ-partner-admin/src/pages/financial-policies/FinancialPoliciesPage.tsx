@@ -1,5 +1,7 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SelectMenu } from '../../components/ui/SelectMenu';
+import { DateTimePicker } from '../../components/ui/DateTimePicker';
 import { financialPoliciesApi, PolicyScope, PolicyType } from '../../api/financial-policies.api';
 import { venuesApi } from '../../api/venues.api';
 import { useToast } from '../../hooks/useToast';
@@ -139,56 +141,89 @@ export function FinancialPoliciesPage() {
 
       <form onSubmit={submit} className="rounded-xl bg-white p-5 shadow-sm space-y-4">
         <div className="grid gap-4 md:grid-cols-3">
-          <label className="text-sm">Policy
-            <select className="mt-1 w-full rounded border p-2" value={policyType} onChange={e => setPolicyType(e.target.value as PolicyType)}>
-              <option value="PARTNER_COMMISSION">Partner commission</option>
-              <option value="CUSTOMER_PLATFORM_FEE">Customer platform fee</option>
-            </select>
-          </label>
-          <label className="text-sm">Scope
-            <select className="mt-1 w-full rounded border p-2" value={scope} onChange={e => setScope(e.target.value as PolicyScope)}>
-              <option value="GLOBAL">Global</option><option value="CITY">City</option><option value="PARTNER">Partner</option><option value="VENUE">Venue</option>
-            </select>
-          </label>
+          <div>
+            <span className="label">Policy</span>
+            <SelectMenu
+              ariaLabel="Policy"
+              placeholder="Select policy"
+              value={policyType}
+              options={[
+                { value: 'PARTNER_COMMISSION', label: 'Partner commission' },
+                { value: 'CUSTOMER_PLATFORM_FEE', label: 'Customer platform fee' },
+              ]}
+              onChange={val => setPolicyType(val as PolicyType)}
+            />
+          </div>
+          <div>
+            <span className="label">Scope</span>
+            <SelectMenu
+              ariaLabel="Scope"
+              placeholder="Select scope"
+              value={scope}
+              options={[
+                { value: 'GLOBAL', label: 'Global' },
+                { value: 'CITY', label: 'City' },
+                { value: 'PARTNER', label: 'Partner' },
+                { value: 'VENUE', label: 'Venue' },
+              ]}
+              onChange={val => setScope(val as PolicyScope)}
+            />
+          </div>
           <label className="text-sm">Rate (%)
-            <input className="mt-1 w-full rounded border p-2" type="number" min="0" max={maxRateBps / 100} step="0.01" value={ratePercent} onChange={e => setRatePercent(e.target.value)} />
+            <input className="input mt-1" type="number" min="0" max={maxRateBps / 100} step="0.01" value={ratePercent} onChange={e => setRatePercent(e.target.value)} />
           </label>
         </div>
-        {scope === 'CITY' && <label className="block text-sm">City and state
-          <select className="mt-1 w-full rounded border p-2" value={locationKey} onChange={e => setLocationKey(e.target.value)} required>
-            <option value="">Select an operating city</option>
-            {locations.map(item => <option key={`${item.countryCode}|${item.stateCode}|${item.cityCode}`} value={`${item.countryCode}|${item.stateCode}|${item.cityCode}`}>{item.label}</option>)}
-          </select>
-        </label>}
-        {scope === 'PARTNER' && <label className="block text-sm">Partner
-          <select className="mt-1 w-full rounded border p-2" value={partnerId} onChange={e => setPartnerId(e.target.value)} required>
-            <option value="">Select partner</option>
-            {partners.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
-        </label>}
-        <div className="grid gap-2 md:grid-cols-[1fr_2fr_auto_auto]">
-          <input aria-label="Search venues" className="rounded border p-2" value={venueSearch} onChange={e => { setVenueSearch(e.target.value); setVenuePage(1); }} placeholder="Search venues" />
-          <label className="text-sm">{scope === 'VENUE' ? 'Venue' : 'Preview venue'}
-          <select className="mt-1 w-full rounded border p-2" value={scope === 'VENUE' ? venueId : previewVenueId} onChange={e => scope === 'VENUE' ? setVenueId(e.target.value) : setPreviewVenueId(e.target.value)} required={scope === 'VENUE'}>
-            <option value="">Select venue</option>
-            {venueItems.map(venue => <option key={venue.id} value={venue.id}>{venue.name} · {venue.city ?? venue.cityCode ?? venue.city_code}</option>)}
-          </select>
-          </label>
-          <button type="button" className="rounded border px-3" disabled={venuePage <= 1} onClick={() => setVenuePage(page => page - 1)}>Previous</button>
-          <button type="button" className="rounded border px-3" disabled={venueItems.length < 20 || venuePage >= Number(venuePagination.totalPages ?? Infinity)} onClick={() => setVenuePage(page => page + 1)}>Next</button>
+        {scope === 'CITY' && <div>
+          <span className="label">City and state</span>
+          <SelectMenu
+            ariaLabel="City and state"
+            placeholder="Select an operating city"
+            value={locationKey}
+            options={locations.map(item => ({
+              value: `${item.countryCode}|${item.stateCode}|${item.cityCode}`,
+              label: item.label,
+            }))}
+            onChange={setLocationKey}
+          />
+        </div>}
+        {scope === 'PARTNER' && <div>
+          <span className="label">Partner</span>
+          <SelectMenu
+            ariaLabel="Partner"
+            placeholder="Select partner"
+            value={partnerId}
+            options={partners.map(item => ({ value: item.id, label: item.label }))}
+            onChange={setPartnerId}
+          />
+        </div>}
+        <div>
+          <span className="label">Active Venues</span>
+          <SelectMenu
+            ariaLabel="Active Venues"
+            placeholder="Select active venue"
+            searchable
+            value={scope === 'VENUE' ? venueId : previewVenueId}
+            options={venueItems
+              .filter(v => ['published', 'approved'].includes(String(v.status || '').toLowerCase()))
+              .map(venue => ({
+                value: venue.id,
+                label: `${venue.name} · ${venue.city ?? venue.cityCode ?? venue.city_code ?? ''}`,
+              }))}
+            onChange={val => scope === 'VENUE' ? setVenueId(val) : setPreviewVenueId(val)}
+          />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="text-sm">Effective from (optional)
-            <input className="mt-1 w-full rounded border p-2" type="datetime-local" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} />
+            <DateTimePicker value={effectiveFrom} onChange={setEffectiveFrom} />
           </label>
           <label className="text-sm">Audit reason
-            <input className="mt-1 w-full rounded border p-2" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is this changing?" required />
+            <input className="input mt-1" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is this changing?" required />
           </label>
         </div>
         <div className="flex gap-3">
-          <button className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50" disabled={save.isPending || (scope === 'PARTNER' && !partnerPolicyScopeApproved)}>Save revision</button>
-          {scope !== 'GLOBAL' && <button type="button" className="rounded border px-4 py-2" onClick={() => runReset('current')} disabled={reset.isPending}>Reset current</button>}
-          {scope !== 'GLOBAL' && <button type="button" className="rounded border px-4 py-2" onClick={() => runReset('all')} disabled={reset.isPending}>Reset current and cancel scheduled</button>}
+          <button className="btn-primary disabled:opacity-50" disabled={save.isPending || (scope === 'PARTNER' && !partnerPolicyScopeApproved)}>Save revision</button>
+          {scope !== 'GLOBAL' && <button type="button" className="btn-secondary" onClick={() => runReset('current')} disabled={reset.isPending}>Reset current</button>}
+          {scope !== 'GLOBAL' && <button type="button" className="btn-secondary" onClick={() => runReset('all')} disabled={reset.isPending}>Reset current and cancel scheduled</button>}
         </div>
       </form>
 

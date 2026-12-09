@@ -37,7 +37,8 @@ export default function App() {
         <Route path="venues/:id" element={<VenueDetail />} />
         <Route path="users" element={<UsersList />} />
         <Route path="partners" element={<PartnersList />} />
-        <Route path="commissions" element={<FinancialPoliciesPage />} />
+        <Route path="financial-policies" element={<FinancialPoliciesPage />} />
+        <Route path="commissions" element={<Navigate to="/financial-policies" replace />} />
         <Route path="transactions" element={<TransactionsList />} />
         <Route path="legal" element={<LegalPage />} />
         <Route path="bank-accounts" element={<BankAccountsList />} />
