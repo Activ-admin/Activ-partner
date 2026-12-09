@@ -62,6 +62,7 @@ export const SupportRequests: React.FC = () => {
             <div className="w-44">
               <SelectMenu
                 ariaLabel="Request status"
+                placeholder="Select status"
                 value={selectedStatus || (request.status || 'pending').toLowerCase()}
                 disabled={statusMutation.isPending}
                 options={[

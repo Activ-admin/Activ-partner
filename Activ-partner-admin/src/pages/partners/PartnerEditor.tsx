@@ -390,8 +390,6 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                               ? 'HDFC0001234'
                               : key === 'branchName'
                               ? 'Kormangala, Bengaluru'
-                              : key === 'upiId'
-                              ? 'partner@upi'
                               : undefined
                           }
                           onChange={event => handleBankInputChange(index, key, event.target.value)}
