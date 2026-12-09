@@ -15,7 +15,6 @@ import '../../StringExtensions.dart';
 import 'ActivityManagementScreen.dart';
 import 'AddActivities/AddListActivityTypeScreen.dart';
 import 'AddActivities/AddActivitySubmissionResultScreen.dart';
-import '../../../Utills/activity_resume_navigator.dart';
 import '../../../Utills/activity_flow_checkpoint.dart';
 import '../../../Utills/activity_image_draft_store.dart';
 import '../../../api_calling/activity_setup_api.dart';
@@ -611,22 +610,6 @@ class _State extends State<VenueActivityListScreen> {
       child: InkWell(
         onLongPress: canDeleteFromList ? () => _deleteActivity(activity) : null,
         onTap: () async {
-          if (status == 'Draft') {
-            final checkpoint =
-                await ActivityFlowCheckpoint.read(activity.activityId);
-            final explicitDraft = await SharedPreference.readStr(
-                'activity_draft_resume_${activity.activityId}');
-            if (checkpoint != null &&
-                checkpoint.interrupted &&
-                (explicitDraft == null || explicitDraft.isEmpty)) {
-              try {
-                await ActivityResumeNavigator.open(
-                    context, checkpoint, widget.client);
-                if (mounted) fetchActivities();
-                return;
-              } catch (_) {}
-            }
-          }
           await Navigator.push(
               context,
               MaterialPageRoute<bool>(

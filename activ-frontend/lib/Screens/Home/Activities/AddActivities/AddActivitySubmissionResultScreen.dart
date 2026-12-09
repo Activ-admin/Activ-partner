@@ -13,7 +13,6 @@ import '../../../StringExtensions.dart';
 import '../VenueActivityListScreen.dart';
 import 'AddListActivityTypeScreen.dart';
 import 'AddActivitySubmitReviewScreen.dart';
-import 'AddSelectedVenueFormScreen.dart';
 import '../../../../api_calling/activity_setup_api.dart';
 import '../../../../Utills/activity_flow_checkpoint.dart';
 import '../../../../Utills/activity_image_draft_store.dart';
@@ -135,11 +134,8 @@ class _AddActivitySubmissionResultScreenState
     setState(() => _resuming = true);
     try {
       final checkpoint = await ActivityFlowCheckpoint.read(id);
-      if (checkpoint != null) {
-        await ActivityResumeNavigator.open(context, checkpoint, widget.client);
-        return;
-      }
       final raw = await SharedPreference.readStr('activity_draft_resume_$id');
+      final data = <String, dynamic>{...?checkpoint?.data};
       Map<String, List<Map<String, String>>>? timing;
       if (raw != null && raw.isNotEmpty) {
         final saved = jsonDecode(raw) as Map<String, dynamic>;
@@ -149,28 +145,41 @@ class _AddActivitySubmissionResultScreenState
                 .map((slot) => Map<String, String>.from(slot as Map))
                 .toList()));
       }
-      if (!mounted) return;
-      if (timing != null) {
-        await ActivityResumeNavigator.open(
-          context,
-          ActivityFlowCheckpoint(
-            activityId: id,
-            step: 'configure',
-            data: {'activityName': _title, 'timing': timing},
-            interrupted: false,
-            updatedAt: DateTime.now(),
-          ),
-          widget.client,
-        );
-      } else {
-        await Navigator.pushReplacement(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => AddSelectedVenueFormScreen(
-                activityId: id, client: widget.client),
-          ),
-        );
+      if (timing != null) data.putIfAbsent('timing', () => timing);
+      data['activityName'] = _title;
+
+      final storedVenueId = await SharedPreference.readStr('venue_id');
+      if ((data['venueId']?.toString().isEmpty ?? true) &&
+          storedVenueId != null &&
+          storedVenueId.isNotEmpty) {
+        data['venueId'] = storedVenueId;
       }
+      if (data['categoryId']?.toString().isEmpty ?? true) {
+        final rawCategory = await SharedPreference.readStr('operate_value');
+        if (rawCategory != null && rawCategory.isNotEmpty) {
+          try {
+            final category = jsonDecode(rawCategory) as Map<String, dynamic>;
+            final categoryId = category['id']?.toString();
+            if (categoryId != null && categoryId.isNotEmpty) {
+              data['categoryId'] = categoryId;
+            }
+          } catch (_) {
+            // Older drafts may not have a saved category selection.
+          }
+        }
+      }
+      if (!mounted) return;
+      await ActivityResumeNavigator.open(
+        context,
+        ActivityFlowCheckpoint(
+          activityId: id,
+          step: 'photoUpload',
+          data: data,
+          interrupted: false,
+          updatedAt: DateTime.now(),
+        ),
+        widget.client,
+      );
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

@@ -9,7 +9,7 @@ import '../../Style/app_colors.dart';
 import '../../Utills/common_utilities.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
-import '../ContactSupportFormScreen.dart';
+import '../contact_support_form_screen.dart';
 
 class PartnerAgreementScreen extends StatefulWidget {
   const PartnerAgreementScreen({super.key, this.client});

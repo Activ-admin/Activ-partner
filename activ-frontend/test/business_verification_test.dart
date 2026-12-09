@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:activ_app/Screens/ContactSupportFormScreen.dart';
+import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:activ_app/Screens/Home/ViewDocumentScreen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -124,6 +124,8 @@ void main() {
     expect(tester.takeException(), isNull);
     await capture(tester, key, 'documents');
     await reveal(tester, 'Add GSTIN');
+    await tester.tap(find.text('Upload Document').last);
+    await tester.pumpAndSettle();
     final gstTop = tester.getTopLeft(find.text('GST Details')).dy;
     await tester.drag(find.byType(ListView), Offset(0, 104 - gstTop));
     await tester.pumpAndSettle();
@@ -157,7 +159,7 @@ void main() {
     final button = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Verification Pending'));
     expect(button.onPressed, isNull);
-    expect(find.text('Browse'), findsNothing);
+    expect(find.text('Upload Document'), findsNothing);
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.readOnly, isTrue);
     }
@@ -266,20 +268,18 @@ void main() {
             'aadhaarCardUrl': '/other.jpg',
             'panCardUrl': '/other.pdf'
           },
-          {
-            'venueId': 'empty',
-            'isVerified': false,
-            'aadhaarCardUrl': null,
-            'panCardUrl': null
-          },
         ]),
         GlobalKey());
     expect(find.text('Not uploaded'), findsNWidgets(2));
     expect(find.text('Verification Pending'), findsOneWidget);
+    final uploadButtons = tester.widgetList<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Upload Document'));
+    expect(uploadButtons, hasLength(3));
+    expect(uploadButtons.every((button) => button.onPressed != null), isTrue);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('reflects approved GST verification request on partner screen',
+  testWidgets('deleted GST certificate can be uploaded again after approval',
       (tester) async {
     SharedPreferences.setMockInitialValues(
         {'jwt_token': 'token', 'venue_id': 'venue-1'});
@@ -295,12 +295,16 @@ void main() {
           },
         ]),
         GlobalKey());
-    await reveal(tester, 'GST Certificate');
+    await reveal(tester, 'Add GSTIN');
+    await tester.tap(find.text('Upload Document').last);
+    await tester.pumpAndSettle();
     expect(find.text('GST Certificate'), findsOneWidget);
-    expect(find.text('Add GSTIN'), findsNothing);
-    expect(find.text('Submit for Verification'), findsNothing);
+    expect(find.text('Add GSTIN'), findsOneWidget);
+    expect(find.text('Upload Document'), findsNWidgets(2));
+    expect(find.text('Not uploaded'), findsOneWidget);
+    expect(find.text('Submit for Verification'), findsOneWidget);
     expect(find.text('Your GST details are verified and locked for security.'),
-        findsOneWidget);
+        findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

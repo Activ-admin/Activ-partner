@@ -1077,7 +1077,16 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
               child: LayoutBuilder(builder: (context, constraints) {
                 final bookingId = items[i].$1 == 'Booking ID';
                 if (bookingId && constraints.maxWidth < 400) {
-                  return _detailItem(items[i].$1, items[i].$2);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _detailItem(items[i].$1, items[i].$2),
+                      if (i + 1 < items.length) ...[
+                        const SizedBox(height: 18),
+                        _detailItem(items[i + 1].$1, items[i + 1].$2),
+                      ],
+                    ],
+                  );
                 }
                 return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

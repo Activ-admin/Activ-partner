@@ -54,7 +54,9 @@ class ActivityResumeNavigator {
       }
     }
     final pages = <Widget>[
-      AddListActivityTypeScreen(client: client, canExitFlow: false),
+      // The draft/result route remains underneath the restored wizard, so
+      // Back on step 1 should return to that screen instead of being disabled.
+      AddListActivityTypeScreen(client: client),
       AddVenuePhotoUploadScreen(activityId: id, client: client),
       AddVenuePhotoListViewScreen(
         activityId: id,

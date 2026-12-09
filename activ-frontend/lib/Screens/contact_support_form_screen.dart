@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:activ_app/Screens/StringExtensions.dart';
 import 'package:activ_app/Style/app_colors.dart';
 import 'package:activ_app/Style/constants_messages.dart';
@@ -31,43 +29,24 @@ class _State extends State<ContactSupportFormScreen> {
   TextEditingController mobileNumberController = TextEditingController();
   TextEditingController descriptionController = TextEditingController();
 
-  bool isButtonEnabled = false;
-  String phoneCode = "", userMobileNumber = "";
+  String phoneCode = "";
 
   XFile? _selectedImage;
+  Uint8List? _selectedImageBytes;
   final ImagePicker _picker = ImagePicker();
   bool _submitting = false;
   bool _submitted = false;
 
-  _State()
-  {
-    getData();
-  }
-
   @override
   void initState() {
     super.initState();
+    getData();
   }
 
-  getData() async
-  {
+  Future<void> getData() async {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
-    userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));
 
-    setState(() {});
-  }
-
-  void _validateNumber(String input) {
-    String digits = input.replaceAll('-', '');
-    if (digits.length == 10) {
-      setState(() {
-        isButtonEnabled = true;
-      });
-    } else {
-      setState(() {
-        isButtonEnabled = false;
-      });
-    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -93,10 +72,11 @@ class _State extends State<ContactSupportFormScreen> {
         descriptionController.text.trim(),
       ].join('\n');
       final image = _selectedImage;
-      if (image != null) {
+      final imageBytes = _selectedImageBytes;
+      if (image != null && imageBytes != null) {
         request.files.add(http.MultipartFile.fromBytes(
           'attachment',
-          await image.readAsBytes(),
+          imageBytes,
           filename: image.name,
         ));
       }
@@ -131,8 +111,7 @@ class _State extends State<ContactSupportFormScreen> {
   @override
   Widget build(BuildContext context) {
 
-    return Container(
-      child: Stack(
+    return Stack(
         children: [
           /*To Set Top Header Color*/
           Align(
@@ -159,22 +138,8 @@ class _State extends State<ContactSupportFormScreen> {
               body: Container(
                 decoration: context.getYellowGradient,
                 child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    double width = constraints.maxWidth;
-
-                    bool isMobile = width < 600;
-                    bool isTablet = width >= 600 && width < 1100;
-
-                    double containerWidth =
-                    isMobile ? width * 1 : (isTablet ? 500 : 600);
-
-                    return Container(
-                      //width: containerWidth,
-                      //margin: const EdgeInsets.only(right: 20),
-                      //padding: EdgeInsets.all(isMobile ? 20 : 30),
-                      child: Container(
-                        margin: const EdgeInsets.fromLTRB(0, 0, 0, 0),
-                        child: Column(
+                  builder: (context, _) {
+                    return Column(
                           mainAxisSize: MainAxisSize.max,
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
@@ -185,7 +150,6 @@ class _State extends State<ContactSupportFormScreen> {
                               child: Container(
                                 margin: const EdgeInsets.fromLTRB(15, 0, 15, 0),
                                 child: ListView(
-                                  shrinkWrap: true,
                                   children: [
 
                                    // getActivIcon('assets/logo.png'),
@@ -339,8 +303,8 @@ class _State extends State<ContactSupportFormScreen> {
                                             ),
                                             child: ClipRRect(
                                               borderRadius: BorderRadius.circular(12),
-                                              child: Image.file(
-                                                File(_selectedImage!.path),
+                                              child: Image.memory(
+                                                _selectedImageBytes!,
                                                 fit: BoxFit.cover,
                                               ),
                                             ),
@@ -354,6 +318,7 @@ class _State extends State<ContactSupportFormScreen> {
                                               onTap: () {
                                                 setState(() {
                                                   _selectedImage = null;
+                                                  _selectedImageBytes = null;
                                                 });
                                               },
                                               child: Container(
@@ -441,8 +406,6 @@ class _State extends State<ContactSupportFormScreen> {
                             )
 
                           ],
-                        ),
-                      ),
                     );
                   },
                 ),
@@ -450,7 +413,6 @@ class _State extends State<ContactSupportFormScreen> {
             ),
           )
         ],
-      ),
     );
   }
 
@@ -547,8 +509,7 @@ class _State extends State<ContactSupportFormScreen> {
           border: Border.all(color: AppColors.gray, width: 1)),
       child: Padding(
         padding: const EdgeInsets.only(left: 10, right: 10),
-        child: Container(
-          child: TextFormField(
+        child: TextFormField(
             controller: nameController,
             textInputAction: TextInputAction.next,
             textCapitalization: TextCapitalization.sentences,
@@ -575,7 +536,6 @@ class _State extends State<ContactSupportFormScreen> {
               focusedBorder: InputBorder.none,
             ),
           ),
-        ),
       ),
     );
   }
@@ -641,15 +601,13 @@ class _State extends State<ContactSupportFormScreen> {
                 margin: const EdgeInsets.fromLTRB(5, 0, 0, 0),
                 child: Row(
                   children: [
-                    Container(
-                      child: Text(
+                    Text(
                         (phoneCode!="") ? phoneCode : "",
                         style: TextStyle(
                           fontSize:  AppSize.size_14,
                           fontFamily: 'Satoshi',
                           color: AppColors.darkBlack,
                         ),
-                      ),
                     ),
                   ],
                 ),
@@ -668,8 +626,7 @@ class _State extends State<ContactSupportFormScreen> {
 
             Expanded(
               //flex: 4,
-              child: Container(
-                child: TextFormField(
+              child: TextFormField(
                   controller: mobileNumberController,
                   textInputAction: TextInputAction.next,
                   textCapitalization: TextCapitalization.sentences,
@@ -680,7 +637,6 @@ class _State extends State<ContactSupportFormScreen> {
                     LengthLimitingTextInputFormatter(10),
                     MobileNumberFormatter(),
                   ],
-                  onChanged: _validateNumber,
                   validator: (value) {
                     String digits = value?.replaceAll('-', '') ?? '';
                     if (digits.length != 10) {
@@ -706,7 +662,6 @@ class _State extends State<ContactSupportFormScreen> {
                     focusedBorder: InputBorder.none,
                   ),
                 ),
-              ),
             )
           ],
         ),
@@ -719,8 +674,7 @@ class _State extends State<ContactSupportFormScreen> {
       margin: const EdgeInsets.only(top: 20),
       child: Row(
         children: [
-          Container(
-            child: const Text(
+          const Text(
               "Description",
               style: TextStyle(
                   fontSize: AppSize.size_14,
@@ -730,10 +684,8 @@ class _State extends State<ContactSupportFormScreen> {
               ),
               textAlign: TextAlign.left,
             ),
-          ),
 
-          Container(
-            child: const Text(
+          const Text(
               "*",
               style: TextStyle(
                   fontSize: AppSize.size_14,
@@ -743,7 +695,6 @@ class _State extends State<ContactSupportFormScreen> {
               ),
               textAlign: TextAlign.left,
             ),
-          )
         ],
       ),
     );
@@ -801,7 +752,7 @@ class _State extends State<ContactSupportFormScreen> {
           toolbarTitle: "Crop Image",
           toolbarColor: Colors.black,
           toolbarWidgetColor: Colors.white,
-          statusBarColor: Colors.black,
+          statusBarLight: false,
           initAspectRatio: CropAspectRatioPreset.original,
           showCropGrid: true,
           lockAspectRatio: true,
@@ -827,8 +778,11 @@ class _State extends State<ContactSupportFormScreen> {
     if (image != null) {
       final cropped = await _cropImage(image.path);
       if (cropped != null) {
+        final imageBytes = await cropped.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _selectedImage = cropped;
+          _selectedImageBytes = imageBytes;
         });
       }
     }
@@ -841,8 +795,11 @@ class _State extends State<ContactSupportFormScreen> {
     if (image != null) {
       final cropped = await _cropImage(image.path);
       if (cropped != null) {
+        final imageBytes = await cropped.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _selectedImage = cropped;
+          _selectedImageBytes = imageBytes;
         });
       }
     }

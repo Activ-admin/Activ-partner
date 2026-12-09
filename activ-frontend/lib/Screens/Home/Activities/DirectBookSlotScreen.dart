@@ -606,7 +606,25 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
       Navigator.pop(context, true);
       return true;
     }
-    return false;
+    // The slot selection route was popped before participant details opened.
+    // Reopen it when the partner backs out so Back follows the visible flow:
+    // participant details -> slot selection -> booking form.
+    final selection = await _openSlotSelection();
+    if (!mounted) return true;
+    if (selection == null) {
+      await _loadSlots();
+      return true;
+    }
+    setState(() {
+      _selectedDate = selection.date;
+      _serverSlots = selection.slots;
+      _selectedSlots
+        ..clear()
+        ..addAll(selection.selectedSlots);
+    });
+    _scheduleSlotExpiry();
+    if (_selectedSlots.isEmpty) return true;
+    return _reserve();
   }
 
   Future<Map<String, dynamic>?> _recoverConfirmedWalkIn(
@@ -659,23 +677,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
       return;
     }
     while (mounted) {
-      final selected = await Navigator.push<_SlotSelection>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => _WalkInSlotSelectionScreen(
-            date: _selectedDate,
-            slots: _slots,
-            selectedSlots: _selectedSlots,
-            loadSlots: _loadSlotsForDate,
-            now: _now,
-            venueId: widget.venueId,
-            serviceId: _serviceId,
-            venueName: widget.venueName,
-            court: _courtLabel,
-            client: widget.client,
-          ),
-        ),
-      );
+      final selected = await _openSlotSelection();
       if (selected == null || !mounted) {
         await _loadSlots();
         return;
@@ -693,6 +695,25 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
       await _loadSlots();
     }
   }
+
+  Future<_SlotSelection?> _openSlotSelection() =>
+      Navigator.push<_SlotSelection>(
+        context,
+        MaterialPageRoute<_SlotSelection>(
+          builder: (_) => _WalkInSlotSelectionScreen(
+            date: _selectedDate,
+            slots: _slots,
+            selectedSlots: _selectedSlots,
+            loadSlots: _loadSlotsForDate,
+            now: _now,
+            venueId: widget.venueId,
+            serviceId: _serviceId,
+            venueName: widget.venueName,
+            court: _courtLabel,
+            client: widget.client,
+          ),
+        ),
+      );
 
   Future<Map<String, String>?> _paymentDetails() async {
     var method = 'Cash';

@@ -289,7 +289,7 @@ void main() {
 
   for (final reopened in [false, true]) {
     testWidgets(
-        '${reopened ? 'reopened' : 'just saved'} draft continues the same activity with its saved timing',
+        '${reopened ? 'reopened' : 'just saved'} draft continues from photo upload',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(430, 1000);
@@ -332,17 +332,16 @@ void main() {
       await tester.ensureVisible(find.text('Continue Editing'));
       await tester.tap(find.text('Continue Editing'));
       await tester.pumpAndSettle();
-      final editor = tester.widget<AddActivityConfigureScreen>(
-          find.byType(AddActivityConfigureScreen));
+      final editor = tester.widget<AddVenuePhotoUploadScreen>(
+          find.byType(AddVenuePhotoUploadScreen));
       expect(editor.activityId, 'saved-activity');
-      expect(editor.timing, timing);
-      expect(find.text('Please review activity details and proceed'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       expect(find.byType(AddActivitySubmissionResultScreen), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('continued draft restores Back navigation through steps 6 to 1',
+  testWidgets('continued draft opens photo upload and Back returns through step 1',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(430, 1200);
@@ -403,43 +402,24 @@ void main() {
     await tester.tap(find.text('Continue Editing').hitTestable());
     await tester.pumpAndSettle();
 
-    for (final screen in <Type>[
-      AddActivityConfigureScreen,
-      AddVenueTimingScreen,
-      AddActivityAmenitiesScreen,
-      AddSelectedVenueFormScreen,
-      AddVenuePhotoListViewScreen,
-      AddVenuePhotoUploadScreen,
-      AddListActivityTypeScreen,
-    ]) {
-      expect(find.byType(screen), findsOneWidget);
-      if (screen == AddVenuePhotoUploadScreen) {
-        expect(
-          find.byWidgetPredicate((widget) =>
-              widget is Image && widget.image is NetworkImage),
-          findsNWidgets(4),
-        );
-      }
-      if (screen != AddListActivityTypeScreen) {
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-      }
-    }
+    expect(find.byType(AddVenuePhotoUploadScreen), findsOneWidget);
+    expect(find.text('2/6'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Image && widget.image is NetworkImage),
+      findsNWidgets(4),
+    );
     expect(find.byType(VenueActivityListScreen), findsNothing);
 
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(AddListActivityTypeScreen), findsOneWidget);
-    expect(find.byType(VenueActivityListScreen), findsNothing);
+    expect(find.text('1/6'), findsOneWidget);
 
-    await tester.binding.handlePopRoute();
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.byType(AddListActivityTypeScreen), findsOneWidget);
-    expect(find.byType(VenueActivityListScreen), findsNothing);
-
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AddVenuePhotoUploadScreen), findsOneWidget);
+    expect(find.byType(AddActivitySubmissionResultScreen), findsOneWidget);
+    expect(find.byType(AddListActivityTypeScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

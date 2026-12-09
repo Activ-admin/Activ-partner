@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:activ_app/Screens/ContactSupportFormScreen.dart';
+import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:activ_app/Screens/HelpSupportScreen.dart';
 import 'package:activ_app/Screens/ActivityReviewScreen.dart';
 import 'package:activ_app/Screens/LegalInformationScreen.dart';

@@ -7,6 +7,7 @@ import '../../Utills/manual_entry_only.dart';
 import 'bank_account_input.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:pdfx/pdfx.dart';
 
@@ -14,7 +15,7 @@ import '../../Utills/common_utilities.dart';
 import '../../Utills/gstin_validation.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
-import '../ContactSupportFormScreen.dart';
+import '../contact_support_form_screen.dart';
 
 class ViewDocumentScreen extends StatefulWidget {
   const ViewDocumentScreen({super.key, this.client});
@@ -28,13 +29,23 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
   static const _background = Color(0xFFF0F7D2);
   static const _purple = Color(0xFFA536E5);
   static const _mutedPurple = Color(0xFFAC69C6);
+  static const _pendingCameraDocumentTypeKey =
+      'pending_business_verification_camera_document_type';
   final _formKey = GlobalKey<FormState>();
+  final _gstFormKey = GlobalKey();
+  final _identityUploadKey = GlobalKey();
   final _gstNumber = TextEditingController();
   final _gstName = TextEditingController();
+  final _panNumber = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
   Map<String, dynamic> _partner = {};
   Map<String, dynamic>? _gstRequest;
   PlatformFile? _certificate;
+  PlatformFile? _identityDocument;
+  String? _expandedIdentityType;
   bool _loading = true, _submitting = false;
+  bool _identityUploading = false;
+  bool _gstExpanded = false;
   String? _error, _gstError;
 
   bool get _verified => _partner['isVerified'] == true;
@@ -42,6 +53,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       _partner['gstVerifiedAt'] != null ||
       _partner['gstIsVerified'] == true ||
       _gstRequest?['status']?.toString().toLowerCase() == 'approved';
+  bool get _gstDocumentMissing =>
+      (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty;
   bool get _gstPending =>
       _gstRequest?['status']?.toString().toLowerCase() == 'pending';
 
@@ -49,12 +62,14 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
   void initState() {
     super.initState();
     _loadDocuments();
+    _recoverPendingIdentityCamera();
   }
 
   @override
   void dispose() {
     _gstNumber.dispose();
     _gstName.dispose();
+    _panNumber.dispose();
     super.dispose();
   }
 
@@ -73,13 +88,15 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
       final response = await _get(AUTH_PROFILE_URL, token);
-      if (response.statusCode != 200 && response.statusCode != 201) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('Unable to load documents');
       }
       final data = jsonDecode(response.body)['data'];
       _partner = Map<String, dynamic>.from(data['partner'] ?? data);
       final selectedVenueId = await SharedPreference.readStr('venue_id');
       final documents = _partner['legalDocuments'];
+      var hasSelectedVenueDocuments =
+          documents is List && selectedVenueId?.isNotEmpty == true;
       if (documents is List) {
         final records = documents.whereType<Map>().toList();
         final matching = records.where(
@@ -96,12 +113,28 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                 ? available.first
                 : null;
         if (selected != null) {
+          hasSelectedVenueDocuments = true;
           final merged = Map<String, dynamic>.from(selected);
-          if ((merged['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
-              (_partner['gstinDocUrl'] ?? '').toString().trim().isNotEmpty) {
-            merged['gstinDocUrl'] = _partner['gstinDocUrl'];
+          // A venue-scoped record is authoritative; absent URLs mean deleted,
+          // so don't resurrect them from partner-wide or GST-request fields.
+          for (final key in [
+            'aadhaarCardUrl',
+            'panCardUrl',
+            'gstinDocUrl',
+          ]) {
+            merged.putIfAbsent(key, () => null);
           }
-          if (merged['gstVerifiedAt'] == null &&
+          for (final entry in const {
+            'aadhaarCardUrl': 'aadhaarVerifiedAt',
+            'panCardUrl': 'panVerifiedAt',
+            'gstinDocUrl': 'gstVerifiedAt',
+          }.entries) {
+            if ((merged[entry.key] ?? '').toString().trim().isEmpty) {
+              merged[entry.value] = null;
+            }
+          }
+          if ((merged['gstinDocUrl'] ?? '').toString().trim().isNotEmpty &&
+              merged['gstVerifiedAt'] == null &&
               _partner['gstVerifiedAt'] != null) {
             merged['gstVerifiedAt'] = _partner['gstVerifiedAt'];
           }
@@ -110,6 +143,15 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
             merged['gstIsVerified'] = true;
           }
           _partner.addAll(merged);
+        } else if (hasSelectedVenueDocuments) {
+          for (final entry in const {
+            'aadhaarCardUrl': 'aadhaarVerifiedAt',
+            'panCardUrl': 'panVerifiedAt',
+            'gstinDocUrl': 'gstVerifiedAt',
+          }.entries) {
+            _partner[entry.key] = null;
+            _partner[entry.value] = null;
+          }
         }
       }
       try {
@@ -121,20 +163,18 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         if (!mounted) return;
         if (_gstRequest?['status']?.toString().toLowerCase() == 'approved') {
           _partner['gstIsVerified'] = true;
-          if ((_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+          if (!hasSelectedVenueDocuments &&
+              (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
               (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isNotEmpty) {
             _partner['gstinDocUrl'] = _gstRequest!['gstDocUrl'];
           }
-          if (_partner['gstVerifiedAt'] == null &&
+          if (!_gstDocumentMissing &&
+              _partner['gstVerifiedAt'] == null &&
               _gstRequest?['reviewedAt'] != null) {
             _partner['gstVerifiedAt'] = _gstRequest!['reviewedAt'];
           }
         }
-        _gstNumber.text =
-            (_gstRequest?['gstNumber'] ?? _partner['gstNumber'] ?? '')
-                .toString();
-        _gstName.text =
-            (_gstRequest?['gstName'] ?? _partner['gstName'] ?? '').toString();
+        _panNumber.text = (_partner['panNumber'] ?? '').toString();
       } catch (_) {
         _gstError =
             'Unable to load GST status. Please retry before submitting.';
@@ -179,16 +219,39 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     final client = widget.client ?? http.Client();
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
+      final replacingApprovedDocument = _gstVerified && _gstDocumentMissing;
+      final venueId = replacingApprovedDocument
+          ? await SharedPreference.readStr('venue_id')
+          : null;
+      if (replacingApprovedDocument &&
+          (venueId == null || venueId.trim().isEmpty)) {
+        throw Exception('Select a venue before uploading its GST certificate.');
+      }
       final request = http.MultipartRequest(
-          'POST', Uri.parse('$BASE_URL/partners/gst-verification'))
+        replacingApprovedDocument ? 'PATCH' : 'POST',
+        Uri.parse(replacingApprovedDocument
+            ? '$BASE_URL/venues/$venueId/legal'
+            : '$BASE_URL/partners/gst-verification'),
+      )
         ..headers['Authorization'] = 'Bearer $token'
-        ..fields['gstNumber'] = _gstNumber.text.trim().toUpperCase()
-        ..fields['gstName'] = _gstName.text.trim()
-        ..files.add(http.MultipartFile.fromBytes('gstDoc', _certificate!.bytes!,
-            filename: _certificate!.name));
+        ..fields['gstNumber'] = _gstNumber.text.trim().toUpperCase();
+      if (replacingApprovedDocument) {
+        request.files.add(http.MultipartFile.fromBytes(
+          'gstinDoc',
+          _certificate!.bytes!,
+          filename: _certificate!.name,
+        ));
+      } else {
+        request.fields['gstName'] = _gstName.text.trim();
+        request.files.add(http.MultipartFile.fromBytes(
+          'gstDoc',
+          _certificate!.bytes!,
+          filename: _certificate!.name,
+        ));
+      }
       final response = await http.Response.fromStream(
           await client.send(request).timeout(const Duration(seconds: 30)));
-      if (response.statusCode != 200 && response.statusCode != 201) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = jsonDecode(response.body)['message'];
         throw Exception(message is List
             ? message.join('\n')
@@ -196,7 +259,12 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       }
       if (!mounted) return;
       CommonUtilities.createSnackBar(
-          context, 'GST certificate submitted for verification.');
+          context,
+          replacingApprovedDocument
+              ? 'GST certificate uploaded successfully.'
+              : 'GST certificate submitted for verification.');
+      _gstNumber.clear();
+      _gstName.clear();
       await _loadDocuments();
     } catch (error) {
       if (mounted) {
@@ -209,7 +277,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     }
   }
 
-  Future<void> _viewDocument(String url) async {
+  Future<void> _viewDocument(
+      String url, String urlKey, String dateKey) async {
     try {
       final uri = _documentUri(url);
       if (!['http', 'https'].contains(uri.scheme)) {
@@ -220,6 +289,18 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         'Accept': 'application/pdf,image/*',
         if (token.isNotEmpty) 'Authorization': 'Bearer $token',
       }).timeout(const Duration(seconds: 30));
+      if (response.statusCode == 404 || response.statusCode == 410) {
+        if (mounted) {
+          setState(() {
+            _partner[urlKey] = null;
+            _partner[dateKey] = null;
+            if (urlKey == 'gstinDocUrl' && _gstRequest != null) {
+              _gstRequest!['gstDocUrl'] = null;
+            }
+          });
+        }
+        return;
+      }
       if (response.statusCode < 200 ||
           response.statusCode >= 300 ||
           response.bodyBytes.isEmpty) {
@@ -319,24 +400,35 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                   const SizedBox(height: 18),
                                   _documentCard('Aadhaar Card',
                                       'aadhaarCardUrl', 'aadhaarVerifiedAt'),
+                                  if (_expandedIdentityType == 'aadhaarCard')
+                                    _identityUploadSection(),
                                   _documentCard('PAN Card', 'panCardUrl',
                                       'panVerifiedAt'),
+                                  if (_expandedIdentityType == 'panCard')
+                                    _identityUploadSection(),
                                   const SizedBox(height: 8),
                                   Text('GST Details',
                                       style: _text(18, bold: true)),
                                   const SizedBox(height: 6),
                                   Text(
-                                      _gstVerified
+                                      _gstVerified && !_gstDocumentMissing
                                           ? 'Your GST details are verified and locked for security.'
                                           : 'Add your GST details for invoicing and tax compliance.',
                                       style: _text(14)),
                                   const SizedBox(height: 18),
                                   if ((_partner['gstinDocUrl'] ?? '')
-                                      .toString()
-                                      .isNotEmpty)
+                                              .toString()
+                                              .trim()
+                                              .isNotEmpty ||
+                                          _gstVerified)
                                     _documentCard('GST Certificate',
                                         'gstinDocUrl', 'gstVerifiedAt'),
-                                  if (!_gstVerified) _gstForm(),
+                                  if (!_gstVerified || _gstDocumentMissing)
+                                    _gstExpanded
+                                        ? _gstForm()
+                                        : _gstPending
+                                            ? _gstPendingSummary()
+                                            : _gstUploadPrompt(),
                                   const SizedBox(height: 20),
                                   _supportNotice(),
                                 ])),
@@ -455,15 +547,16 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                 style: _text(14)),
           ]);
           final button = OutlinedButton(
-              onPressed: url.isEmpty ? null : () => _viewDocument(url),
+              onPressed: url.isEmpty
+                  ? () => _uploadDocument(urlKey)
+                  : () => _viewDocument(url, urlKey, dateKey),
               style: OutlinedButton.styleFrom(
                   foregroundColor: _purple,
-                  side: BorderSide(color: url.isEmpty ? Colors.grey : _purple),
+                  side: const BorderSide(color: _purple),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12))),
-              child: Text('View Document',
-                  style: _text(16,
-                      bold: true, color: url.isEmpty ? Colors.grey : _purple)));
+              child: Text(url.isEmpty ? 'Upload Document' : 'View Document',
+                  style: _text(16, bold: true, color: _purple)));
           return constraints.maxWidth < 280
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,11 +585,403 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     );
   }
 
+  Future<void> _uploadDocument(String urlKey) async {
+    if (urlKey == 'gstinDocUrl') {
+      _expandGstForm();
+      return;
+    }
+    final documentType = switch (urlKey) {
+      'aadhaarCardUrl' => 'aadhaarCard',
+      'panCardUrl' => 'panCard',
+      _ => null,
+    };
+    if (documentType == null) return;
+    setState(() {
+      _gstExpanded = false;
+      _expandedIdentityType = documentType;
+      _identityDocument = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sectionContext = _identityUploadKey.currentContext;
+      if (sectionContext != null) {
+        Scrollable.ensureVisible(
+          sectionContext,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0.05,
+        );
+      }
+    });
+  }
+
+  String get _identityDocumentLabel =>
+      _expandedIdentityType == 'panCard' ? 'PAN Card' : 'Aadhaar Card';
+
+  Widget _identityUploadSection() => Container(
+        key: _identityUploadKey,
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: _panel(outlined: true),
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Upload your $_identityDocumentLabel',
+              style: _text(18, bold: true)),
+          const SizedBox(height: 6),
+          Text('PDF, PNG or JPG up to 5 MB',
+              style: _text(14, color: const Color(0xFF484848))),
+          if (_expandedIdentityType == 'panCard') ...[
+            const SizedBox(height: 18),
+            Text('PAN Number', style: _text(14, bold: true)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _panNumber,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              enableSuggestions: false,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                LengthLimitingTextInputFormatter(10),
+              ],
+              decoration: _input('Enter PAN Number'),
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (_identityDocument != null) ...[
+            _identityDocumentPreview(),
+            const SizedBox(height: 12),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _identityUploading ? null : _pickIdentityDocument,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _purple,
+                side: const BorderSide(color: _purple),
+                minimumSize: const Size(0, 50),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text(_identityDocument == null
+                  ? 'Upload Document'
+                  : 'Change Document'),
+            ),
+          ),
+          if (_identityDocument != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed:
+                    _identityUploading ? null : _submitIdentityDocument,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.black,
+                  foregroundColor: const Color(0xFFD8F34A),
+                  minimumSize: const Size(0, 54),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: _identityUploading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Color(0xFFD8F34A)))
+                    : const Text('Upload Document'),
+              ),
+            ),
+          ],
+        ]),
+      );
+
+  Widget _identityDocumentPreview() {
+    final file = _identityDocument!;
+    final bytes = file.bytes!;
+    final isPdf = file.extension?.toLowerCase() == 'pdf' ||
+        file.name.toLowerCase().endsWith('.pdf');
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFDDE0D5)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        if (isPdf)
+          SizedBox(
+            height: 220,
+            child: _InAppDocumentViewer(bytes: bytes, title: file.name),
+          )
+        else
+          Image.memory(bytes,
+              height: 220,
+              width: double.infinity,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox(
+                  height: 120,
+                  child: Center(child: Icon(Icons.broken_image_outlined)))),
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(children: [
+            const Icon(Icons.description_outlined, color: _purple),
+            const SizedBox(width: 8),
+            Expanded(child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _pickIdentityDocument() async {
+    final documentType = _expandedIdentityType;
+    if (documentType == null || _identityUploading) return;
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFFF7F2FA),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+              leading: const Icon(Icons.camera_alt, size: 28),
+              title: const Text('Camera'),
+              onTap: () => Navigator.pop(sheetContext, 'camera')),
+          ListTile(
+              leading: const Icon(Icons.photo_library, size: 28),
+              title: const Text('Gallery'),
+              onTap: () => Navigator.pop(sheetContext, 'gallery')),
+          ListTile(
+              leading: const Icon(Icons.insert_drive_file, size: 28),
+              title: const Text('Choose File (PDF)'),
+              onTap: () => Navigator.pop(sheetContext, 'file')),
+        ]),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      if (source == 'file') {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['pdf', 'png', 'jpg', 'jpeg'],
+          withData: true,
+        );
+        if (result == null || !mounted) return;
+        _setIdentityDocument(result.files.single);
+        return;
+      }
+
+      if (source == 'camera') {
+        await SharedPreference.addStringToSF(
+            _pendingCameraDocumentTypeKey, documentType);
+      }
+      final image = await _imagePicker.pickImage(
+          source: source == 'camera' ? ImageSource.camera : ImageSource.gallery);
+      if (source == 'camera') {
+        await SharedPreference.remove(_pendingCameraDocumentTypeKey);
+      }
+      if (image == null || !mounted) return;
+      final bytes = await image.readAsBytes();
+      _setIdentityDocument(PlatformFile(
+        name: image.name,
+        size: bytes.length,
+        bytes: bytes,
+      ));
+    } catch (_) {
+      await SharedPreference.remove(_pendingCameraDocumentTypeKey);
+      if (mounted) {
+        CommonUtilities.createSnackBar(
+            context, 'Unable to open the selected document source.');
+      }
+    }
+  }
+
+  void _setIdentityDocument(PlatformFile file) {
+    final extension = file.extension?.toLowerCase() ??
+        file.name.split('.').last.toLowerCase();
+    final bytes = file.bytes;
+    if (!['pdf', 'png', 'jpg', 'jpeg'].contains(extension) ||
+        bytes == null ||
+        bytes.isEmpty ||
+        bytes.length > 5 * 1024 * 1024) {
+      CommonUtilities.createSnackBar(
+          context, 'Choose a PDF, PNG or JPG file up to 5 MB.');
+      return;
+    }
+    setState(() => _identityDocument = PlatformFile(
+          name: file.name,
+          size: bytes.length,
+          bytes: bytes,
+        ));
+  }
+
+  Future<void> _recoverPendingIdentityCamera() async {
+    final documentType =
+        await SharedPreference.readStr(_pendingCameraDocumentTypeKey);
+    if (documentType == null || documentType.isEmpty) return;
+    try {
+      final lostData = await _imagePicker.retrieveLostData();
+      await SharedPreference.remove(_pendingCameraDocumentTypeKey);
+      if (!mounted || lostData.isEmpty || lostData.file == null) return;
+      final image = lostData.file!;
+      final bytes = await image.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        CommonUtilities.createSnackBar(
+            context, 'Choose a document up to 5 MB.');
+        return;
+      }
+      setState(() => _expandedIdentityType = documentType);
+      _setIdentityDocument(PlatformFile(
+        name: image.name,
+        size: bytes.length,
+        bytes: bytes,
+      ));
+    } catch (_) {
+      await SharedPreference.remove(_pendingCameraDocumentTypeKey);
+    }
+  }
+
+  Future<void> _submitIdentityDocument() async {
+    final documentType = _expandedIdentityType;
+    final file = _identityDocument;
+    if (documentType == null || file == null || file.bytes == null) return;
+    final documentLabel = documentType == 'panCard' ? 'PAN Card' : 'Aadhaar Card';
+    final panNumber = _panNumber.text.trim().toUpperCase();
+    if (documentType == 'panCard' &&
+        !RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(panNumber)) {
+      CommonUtilities.createSnackBar(context, 'Enter a valid PAN number.');
+      return;
+    }
+    setState(() => _identityUploading = true);
+    final client = widget.client ?? http.Client();
+    try {
+      final venueId = await SharedPreference.readStr('venue_id');
+      final token = await SharedPreference.readStr('jwt_token') ?? '';
+      if (venueId == null || venueId.trim().isEmpty || token.isEmpty) {
+        throw Exception('Venue session expired. Please sign in again.');
+      }
+      final request = http.MultipartRequest(
+        'PATCH',
+        Uri.parse('$BASE_URL/venues/$venueId/legal'),
+      )..headers['Authorization'] = 'Bearer $token';
+      if (documentType == 'panCard') {
+        request.fields['panNumber'] = panNumber;
+      }
+      request.files.add(http.MultipartFile.fromBytes(
+        documentType,
+        file.bytes!,
+        filename: file.name,
+      ));
+      final response = await http.Response.fromStream(
+          await client.send(request).timeout(const Duration(seconds: 30)));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        var message = 'Unable to upload this document.';
+        try {
+          final body = jsonDecode(response.body);
+          message = body['message'] is List
+              ? (body['message'] as List).join('\n')
+              : body['message']?.toString() ?? message;
+        } catch (_) {}
+        throw Exception(message);
+      }
+      if (!mounted) return;
+      setState(() {
+        _identityDocument = null;
+        _expandedIdentityType = null;
+      });
+      CommonUtilities.createSnackBar(
+          context, '$documentLabel uploaded successfully.');
+      await _loadDocuments();
+    } catch (error) {
+      if (mounted) {
+        CommonUtilities.createSnackBar(
+            context, error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (widget.client == null) client.close();
+      if (mounted) setState(() => _identityUploading = false);
+    }
+  }
+
+  void _expandGstForm() {
+    setState(() {
+      _expandedIdentityType = null;
+      _identityDocument = null;
+      _gstExpanded = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final formContext = _gstFormKey.currentContext;
+      if (formContext != null) {
+        Scrollable.ensureVisible(
+          formContext,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0.05,
+        );
+      }
+    });
+  }
+
+  Widget _gstUploadPrompt() => Container(
+        decoration: _panel(outlined: true),
+        padding: const EdgeInsets.all(18),
+        child: Row(children: [
+          const Icon(Icons.post_add_outlined, color: _purple, size: 58),
+          const SizedBox(width: 14),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('Add GSTIN', style: _text(18, bold: true)),
+                const SizedBox(height: 5),
+                Text(
+                    'Add GST details to enable business invoicing and tax compliance',
+                    style: _text(13)),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                    onPressed: _submitting ? null : _expandGstForm,
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: _purple,
+                        side: const BorderSide(color: _purple),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12))),
+                    child: Text('Upload Document',
+                        style: _text(14, bold: true, color: _purple))),
+              ])),
+        ]),
+      );
+
+  Widget _gstPendingSummary() => Container(
+        decoration: _panel(outlined: true),
+        padding: const EdgeInsets.all(18),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.post_add_outlined, color: _purple, size: 48),
+          const SizedBox(width: 14),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('GST Verification Pending',
+                    style: _text(17, bold: true)),
+                const SizedBox(height: 6),
+                Text('Your GST certificate is under review.',
+                    style: _text(14, color: const Color(0xFF484848))),
+                TextButton(
+                    onPressed: _expandGstForm,
+                    style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    child: Text('View GST Details',
+                        style: _text(13, bold: true, color: _purple))),
+              ])),
+        ]),
+      );
+
   Widget _gstForm() => Container(
+        key: _gstFormKey,
         decoration: _panel(outlined: true),
         padding: const EdgeInsets.all(18),
         child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -545,7 +1030,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     autofillHints: const <String>[],
-                    readOnly: _gstPending || _submitting,
+                    readOnly: _submitting,
                     textCapitalization: TextCapitalization.characters,
                     style: _text(14),
                     decoration: _input('e.g. 27AAPFU0939F1ZV'),
@@ -558,17 +1043,23 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
               const SizedBox(height: 8),
               TextFormField(
                   controller: _gstName,
-                  readOnly: _gstPending || _submitting,
+                  readOnly: _submitting,
+                  inputFormatters: [LengthLimitingTextInputFormatter(120)],
                   style: _text(14),
                   decoration: _input('Enter business name'),
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Enter the business name.'
-                      : null),
+                  validator: (value) {
+                    final name = value?.trim() ?? '';
+                    if (name.isEmpty) return 'Enter the business name.';
+                    if (name.length < 2) {
+                      return 'Enter a valid business name.';
+                    }
+                    return null;
+                  }),
               const SizedBox(height: 24),
               if (!_gstPending)
                 Center(
                     child: SizedBox(
-                        width: 180,
+                        width: 200,
                         child: OutlinedButton(
                             onPressed: _submitting ? null : _browse,
                             style: OutlinedButton.styleFrom(
@@ -576,7 +1067,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                 side: const BorderSide(color: _purple),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12))),
-                            child: Text('Browse',
+                            child: Text('Upload Document',
                                 style:
                                     _text(16, bold: true, color: _purple))))),
               if (_certificate != null)
@@ -589,7 +1080,11 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                 Center(
                     child: TextButton(
                         onPressed: () =>
-                            _viewDocument(_gstRequest!['gstDocUrl'].toString()),
+                            _viewDocument(
+                              _gstRequest!['gstDocUrl'].toString(),
+                              'gstinDocUrl',
+                              'gstVerifiedAt',
+                            ),
                         child: const Text('View Certificate'))),
               const SizedBox(height: 18),
               Center(

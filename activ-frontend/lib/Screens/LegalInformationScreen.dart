@@ -30,10 +30,19 @@ import 'onboarding_widgets.dart';
 
 
 class LegalInformationScreen extends StatefulWidget {
-  const LegalInformationScreen({super.key, this.imagePicker, this.filePicker, this.client});
+  const LegalInformationScreen({
+    super.key,
+    this.imagePicker,
+    this.filePicker,
+    this.client,
+    this.returnToBusinessVerification = false,
+    this.initialDocumentType,
+  });
   final ImagePicker? imagePicker;
   final FilePicker? filePicker;
   final dio_pkg.Dio? client;
+  final bool returnToBusinessVerification;
+  final String? initialDocumentType;
 
   @override
   State<LegalInformationScreen> createState() => _State();
@@ -103,16 +112,18 @@ class _State extends State<LegalInformationScreen> {
     }
   }
 
-  _State()
-  {
-    getData();
-  }
-
   @override
   void initState() {
     super.initState();
+    getData();
     _recoverPendingCameraDocument();
     _loadSavedLegalInfo();
+    final initialDocumentType = widget.initialDocumentType;
+    if (initialDocumentType != null && initialDocumentType.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pickDocument(initialDocumentType);
+      });
+    }
   }
 
   Future<void> _loadSavedLegalInfo() async {
@@ -201,8 +212,7 @@ class _State extends State<LegalInformationScreen> {
     ]),
   );
 
-  getData() async
-  {
+  Future<void> getData() async {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));
 
@@ -1811,7 +1821,9 @@ class _State extends State<LegalInformationScreen> {
         return;
       }
 
-      if (mounted) {
+      if (widget.returnToBusinessVerification) {
+        Navigator.of(context).pop(true);
+      } else {
         CommonUtilities.NavigateWithPush(context, ReviewVenueDetailsScreen());
       }
     } catch (e) {

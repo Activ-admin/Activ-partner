@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../Utills/common_utilities.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
-import '../ContactSupportFormScreen.dart';
+import '../contact_support_form_screen.dart';
 import '../default_partner_avatar.dart';
 import '../StringExtensions.dart';
 

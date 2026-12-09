@@ -34,6 +34,7 @@ class _AddActivityDetailsScreenState extends State<AddActivityDetailsScreen> {
 
   bool _loading = true;
   bool _saving = false;
+  bool _backing = false;
   String? _error;
 
   String _activityName = 'Activity';
@@ -225,12 +226,28 @@ class _AddActivityDetailsScreenState extends State<AddActivityDetailsScreen> {
     }
   }
 
+  Future<void> _backToPhotoReview() async {
+    if (_backing) return;
+    _backing = true;
+    try {
+      await ActivityFlowCheckpoint.save(
+        activityId: widget.activityId,
+        step: 'photoReview',
+      );
+    } catch (error) {
+      debugPrint('Could not save activity back-step checkpoint: $error');
+    } finally {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ActivityDetailsLayout(
     currentStep: widget.isEdit ? null : 4,
     totalSteps: widget.isEdit ? null : 6,
     buttonLabel: 'Next',
     saving: _saving,
+    onBack: widget.isEdit ? null : _backToPhotoReview,
     onContinue: _loading || _error != null ? null : _save,
     child: _loading ? const Center(child: CircularProgressIndicator())
       : _error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [

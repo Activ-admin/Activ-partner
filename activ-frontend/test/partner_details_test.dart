@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:activ_app/Screens/Home/ProfileScreen.dart';
-import 'package:activ_app/Screens/ContactSupportFormScreen.dart';
+import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
