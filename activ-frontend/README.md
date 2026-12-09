@@ -11,7 +11,7 @@ With both set, the app tries local first and falls back to the deployed backend.
 Android emulators also try `10.0.2.2` for a configured localhost URL. For physical
 devices, set the local URL to your computer's LAN address.
 
-Flutter loads `.env` automatically at startup:
+Flutter loads `.env` automatically at startup: 
 
 ```sh
 flutter run
