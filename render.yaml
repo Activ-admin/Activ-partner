@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: activ-partner-api
+    runtime: node
+    rootDir: activ-backend
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run prisma:migrate:deploy
+    startCommand: npm run start:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_CACHE_ENABLED
+        value: "true"
+      - key: REDIS_KEY_PREFIX
+        value: activ-client-dtlclswbgcukwplzjqmt
+      - key: REDIS_CONNECT_TIMEOUT_MS
+        value: "3000"
+      - key: REDIS_COMMAND_TIMEOUT_MS
+        value: "1500"
+      - key: REDIS_CACHE_DEFAULT_TTL_SECONDS
+        value: "300"
+      - key: FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED
+        value: "false"
+      - key: BANK_DATA_ENCRYPTION_KEY
+        sync: false
+      - key: BANK_DATA_ENCRYPTION_KEY_PREVIOUS
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false

@@ -288,6 +288,7 @@ class _MobileNumberScreenState extends State<MobileNumberScreen> {
                   width: 108,
                   height: 58,
                   child: OnboardingButton(
+                    key: const Key('mobile-back-login'),
                     label: 'Back',
                     outlined: true,
                     onPressed: _isSubmitting ? null : _openLogin,

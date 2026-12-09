@@ -142,12 +142,6 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
                           builder: (context, constraints) {
                             double width = constraints.maxWidth;
 
-                            bool isMobile = width < 600;
-                            bool isTablet = width >= 600 && width < 1100;
-
-                            double containerWidth =
-                            isMobile ? width * 1 : (isTablet ? 500 : 600);
-
                             return Container(
                               child: Column(
                                 mainAxisSize: MainAxisSize.max,

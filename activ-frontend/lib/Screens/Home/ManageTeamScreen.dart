@@ -203,10 +203,7 @@ class _ManageTeamScreenState extends State<ManageTeamScreen> {
       final response = await (widget.client?.post ?? http.post)(
         Uri.parse(TEAM_URL),
         headers: await _authHeaders(),
-        body: jsonEncode({
-          ...data.toPayload(),
-          'permissions': {'bookingManagement': true},
-        }),
+        body: jsonEncode(data.toPayload()),
       );
       CommonUtilities.showLog('POST team ${response.statusCode}');
 
@@ -470,17 +467,20 @@ class _TeamMemberFormData {
     required this.fullName,
     required this.phone,
     required this.role,
+    required this.bookingManagement,
   });
 
   final String fullName;
   final String phone;
   final String role;
+  final bool bookingManagement;
 
   Map<String, dynamic> toPayload() {
     return {
       'fullName': fullName,
       'phone': phone,
       'role': role,
+      'permissions': {'bookingManagement': bookingManagement},
     };
   }
 }
@@ -513,6 +513,7 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late String _role;
+  late bool _bookingManagement;
   bool _saving = false;
   bool _deleting = false;
   String? _nameError;
@@ -531,6 +532,7 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
     _role = widget.roles.any((role) => role.value == initialRole)
         ? initialRole
         : widget.roles.first.value;
+    _bookingManagement = member?.bookingManagement ?? true;
   }
 
   @override
@@ -580,6 +582,7 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
         fullName: name,
         phone: '+91$phoneDigits',
         role: _role,
+        bookingManagement: _bookingManagement,
       ),
     );
     if (mounted) setState(() => _saving = false);
@@ -696,15 +699,51 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
               const SizedBox(height: 14),
               const Divider(height: 1, color: _ManageTeamScreenState._line),
               const SizedBox(height: 20),
-              Text(
-                widget.member?.bookingManagement == false
-                    ? 'Booking access is disabled for this team member'
-                    : 'This team member can review the booking',
-                style: const TextStyle(
-                  color: _ManageTeamScreenState._muted,
+              const Text(
+                'Permissions',
+                style: TextStyle(
+                  color: _ManageTeamScreenState._ink,
                   fontFamily: 'Satoshi',
-                  fontSize: 12,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Booking management', style: TextStyle(
+                          color: _ManageTeamScreenState._ink,
+                          fontFamily: 'Satoshi', fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        )),
+                        SizedBox(height: 3),
+                        Text('Allow managing customer bookings', style: TextStyle(
+                          color: _ManageTeamScreenState._muted,
+                          fontFamily: 'Satoshi', fontSize: 11,
+                        )),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 36,
+                    height: 32,
+                    child: FittedBox(
+                      child: Switch(
+                        value: _bookingManagement,
+                        activeTrackColor: AppColors.purple,
+                        activeThumbColor: Colors.white,
+                        inactiveThumbColor: Colors.white,
+                        inactiveTrackColor: const Color(0xFFE7E7E7),
+                        onChanged: (value) =>
+                            setState(() => _bookingManagement = value),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               if (_isEdit) ...[
                 const SizedBox(height: 26),

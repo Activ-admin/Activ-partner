@@ -220,7 +220,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   List<Map<String, dynamic>> _accounts = [];
   bool _loading = true;
   String? _error;
-  num? _earnings, _credited;
+  int? _earningsPaise, _creditedPaise;
 
   @override
   void initState() {
@@ -262,7 +262,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      _earnings = _credited = null;
+      _earningsPaise = _creditedPaise = null;
       try {
         final summary = await (widget.client?.get ?? http.get)(
                 Uri.parse('$BASE_URL/bank-accounts/summary'),
@@ -270,8 +270,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
             .timeout(const Duration(seconds: 20));
         if (summary.statusCode == 200) {
           final totals = jsonDecode(summary.body)['data'];
-          _earnings = totals['totalEarnings'] as num?;
-          _credited = totals['totalCredited'] as num?;
+          _earningsPaise = (totals['partnerEntitlementPaise'] as num?)?.toInt();
+          _creditedPaise = (totals['creditedPaise'] as num?)?.toInt();
         }
       } catch (_) {}
     } on StateError catch (error) {
@@ -338,14 +338,14 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
                                       Expanded(
                                           child: _stat(
                                               'Total Earnings',
-                                              _earnings,
+                                              _earningsPaise,
                                               Icons
                                                   .account_balance_wallet_outlined)),
                                       const SizedBox(width: 16),
                                       Expanded(
                                           child: _stat(
                                               'Total Credited',
-                                              _credited,
+                                              _creditedPaise,
                                               Icons.currency_exchange))
                                     ]),
                                     const SizedBox(height: 16),
@@ -427,7 +427,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       borderRadius: BorderRadius.circular(outlined ? 8 : 12),
       border: Border.all(color: outlined ? _purple : const Color(0xFFD5DADA)));
 
-  Widget _stat(String label, num? value, IconData icon) => Container(
+  Widget _stat(String label, int? valuePaise, IconData icon) => Container(
         constraints: const BoxConstraints(minHeight: 110),
         padding: const EdgeInsets.all(16),
         decoration: _card(),
@@ -444,13 +444,14 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
           const SizedBox(height: 24),
           FittedBox(
               fit: BoxFit.scaleDown,
-              child: value == null
+              child: valuePaise == null
                   ? Text('--', style: _text(24, bold: true))
                   : Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.currency_rupee,
                           size: 24, semanticLabel: 'Rupees'),
                       const SizedBox(width: 4),
-                      Text(NumberFormat('#,##0.##', 'en_IN').format(value),
+                      Text(NumberFormat('#,##0.00', 'en_IN')
+                          .format(valuePaise / 100),
                           style: _text(24, bold: true)),
                     ])),
         ]),
@@ -698,13 +699,12 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
   @override
   void initState() {
     super.initState();
-    _restoreChequeDraft();
+    _removePersistedChequeDraft();
     final account = widget.existingAccount;
     if (account != null) {
       _holder.text = (account['accountHolderName'] ?? '').toString();
       _bank.text = (account['bankName'] ?? '').toString();
-      _number.text = (account['accountNumber'] ?? '').toString();
-      _confirm.text = _number.text;
+      // Full account numbers are never returned by the API; re-entry is required.
       _ifsc.text = (account['ifscCode'] ?? '').toString();
       final type = (account['accountType'] ?? '').toString();
       final normalized = normalizeBankAccountType(type);
@@ -720,30 +720,7 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
   String get _chequeDraftKey =>
       'bank_account_cheque_draft_${widget.existingAccount?['id'] ?? 'new'}';
 
-  Future<void> _restoreChequeDraft() async {
-    final encoded = await SharedPreference.readStr('${_chequeDraftKey}_bytes');
-    final name = await SharedPreference.readStr('${_chequeDraftKey}_name');
-    final sizeValue = await SharedPreference.readStr('${_chequeDraftKey}_size');
-    if (encoded == null || name == null || !mounted) return;
-    try {
-      final bytes = base64Decode(encoded);
-      final size = int.tryParse(sizeValue ?? '') ?? bytes.length;
-      setState(() => _cheque = PlatformFile(name: name, size: size, bytes: bytes));
-    } catch (_) {
-      await _clearChequeDraft();
-    }
-  }
-
-  Future<void> _persistChequeDraft(PlatformFile file) async {
-    if (file.bytes == null) return;
-    await SharedPreference.addStringToSF(
-        '${_chequeDraftKey}_bytes', base64Encode(file.bytes!));
-    await SharedPreference.addStringToSF('${_chequeDraftKey}_name', file.name);
-    await SharedPreference.addStringToSF(
-        '${_chequeDraftKey}_size', file.size.toString());
-  }
-
-  Future<void> _clearChequeDraft() async {
+  Future<void> _removePersistedChequeDraft() async {
     await SharedPreference.remove('${_chequeDraftKey}_bytes');
     await SharedPreference.remove('${_chequeDraftKey}_name');
     await SharedPreference.remove('${_chequeDraftKey}_size');
@@ -876,7 +853,6 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
         return;
       }
       setState(() => _cheque = file);
-      await _persistChequeDraft(file);
     } catch (_) {
       if (mounted) {
         CommonUtilities.createSnackBar(
@@ -927,8 +903,6 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
         CommonUtilities.createSnackBar(context, _message(response));
         return;
       }
-      await _clearChequeDraft();
-      if (!mounted) return;
       if (widget.isUpdate) {
         Navigator.pushAndRemoveUntil(
             context,
@@ -1056,10 +1030,7 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
             tooltip: 'Remove file',
             onPressed: _saving
                 ? null
-                : () async {
-                    setState(() => _cheque = null);
-                    await _clearChequeDraft();
-                  },
+                : () => setState(() => _cheque = null),
             icon: const Icon(Icons.close, size: 22)),
       ]),
       Text(size, style: _text(12, color: Colors.grey.shade700)),

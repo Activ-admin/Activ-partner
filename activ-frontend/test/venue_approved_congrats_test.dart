@@ -17,6 +17,12 @@ Finder findRichText(String text) => find.byWidgetPredicate(
       (widget) => widget is RichText && widget.text.toPlainText().contains(text),
     );
 
+Future<void> pumpFrames(WidgetTester tester, {int count = 8}) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   setUpAll(() async {
     for (final entry in {
@@ -106,7 +112,7 @@ void main() {
       );
 
       await tester.tap(find.text('Let\'s Begin'));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(patchCalled, isTrue);
       final seen =
@@ -155,7 +161,7 @@ void main() {
           home: AuthWrapper(client: client),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(find.byType(VenueApprovedCongratsScreen), findsOneWidget);
       expect(findRichText('998877'), findsOneWidget);
@@ -203,7 +209,7 @@ void main() {
           home: AuthWrapper(client: client),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(find.byType(VenueApprovedCongratsScreen), findsNothing);
       expect(find.byType(HomeScreen), findsOneWidget);
@@ -265,7 +271,7 @@ void main() {
 
       final loginBtn = find.text('Login');
       await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       // Should land on VenueApprovedCongratsScreen
       expect(find.byType(VenueApprovedCongratsScreen), findsOneWidget);
@@ -328,7 +334,7 @@ void main() {
 
       final loginBtn = find.text('Login');
       await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       // Should NOT show congrats screen, should go to HomeScreen
       expect(find.byType(VenueApprovedCongratsScreen), findsNothing);
@@ -377,7 +383,7 @@ void main() {
           home: AuthWrapper(client: client),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(find.byType(VenueApprovedCongratsScreen), findsOneWidget);
     });
@@ -427,13 +433,13 @@ void main() {
           home: OTPVerificationScreen(client: client),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       for (int i = 0; i < 4; i++) {
         await tester.enterText(find.byType(TextField).at(i), '${i + 1}');
       }
       await tester.tap(find.byKey(const Key('otp-submit')));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(find.byType(VenueApprovedCongratsScreen), findsOneWidget);
       expect(findRichText('554433'), findsOneWidget);

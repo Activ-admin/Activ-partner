@@ -38,6 +38,13 @@ describe('admin transactions API', () => {
       }]),
       count: jest.fn().mockResolvedValue(1),
     },
+    $queryRaw: jest.fn()
+      .mockResolvedValueOnce([{
+        id: 'payout', reference: 'UTR123', amount_paise: 91150n, status: 'SUCCESS',
+        date, partner: 'Venue Partner', source: 'manual', utr: null,
+        failure_reason: null, bank_name: 'Test Bank', account_last4: '7890',
+      }])
+      .mockResolvedValueOnce([{ total: 1n }]),
   };
   let app: INestApplication;
   let url: string;
@@ -91,9 +98,12 @@ describe('admin transactions API', () => {
 
   it('calculates commission estimates using captured payments and the venue rate', async () => {
     const { data } = await (await request('?view=commissions')).json();
-    expect(prisma.payments.count).toHaveBeenLastCalledWith({ where: { status: 'CAPTURED' } });
+    expect(prisma.payments.count).toHaveBeenLastCalledWith({ where: { status: { in: [
+      'CAPTURED', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED',
+    ] } } });
     expect(data.items[0].commission).toEqual({
-      commissionPercent: 7.5, activCommission: 75, gstOnCommission: 13.5, netReceived: 911.5,
+      commissionPercent: 7.5, grossPlatformFee: 75, gstOnCommission: 13.5,
+      partnerEntitlement: 911.5, settlementStatus: 'NOT_TRACKED',
     });
   });
 

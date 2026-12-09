@@ -16,6 +16,9 @@ import {
   UseInterceptors,
   BadRequestException,
   ForbiddenException,
+  CallHandler,
+  ExecutionContext,
+  NestInterceptor,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -61,6 +64,25 @@ import { UserRole } from "../../common/enums/user-role.enum";
 import { VenueStatus } from "../../common/enums/venue-status.enum";
 import { PaginationDto } from "../../common/dto/pagination.dto";
 import { CloudinaryService } from "../cloudinary/cloudinary.service";
+import { RedisCacheService } from "../../common/redis/redis-cache.service";
+import { from, Observable } from "rxjs";
+import { concatMap } from "rxjs/operators";
+
+/** Ensures venue list caches are stale before a mutation response is observed. */
+export class VenueMutationCacheInterceptor implements NestInterceptor {
+  constructor(private readonly cache: Pick<RedisCacheService, "invalidateTags">) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const request = context.switchToHttp().getRequest<{ user?: { id?: string } }>();
+    const tags = ["venues", "admin:venues"];
+    if (request.user?.id) tags.push(`partner:${request.user.id}:venues`);
+    return next.handle().pipe(
+      concatMap((value) => from(this.cache.invalidateTags(...tags)).pipe(
+        concatMap(() => [value]),
+      )),
+    );
+  }
+}
 
 @ApiTags("Venues")
 @UseGuards(JwtAuthGuard, RolesGuard)

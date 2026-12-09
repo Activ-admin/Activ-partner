@@ -78,11 +78,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final service = PasswordResetService(widget.client);
     try {
       if (resend) {
-        await service.sendCode(widget.emailId);
+        final sent = await service.sendCode(widget.emailId);
         if (!mounted) return;
-        _code.clear();
         _startCooldown();
-        _message('A new verification code has been sent to your email.');
+        if (sent) {
+          _code.clear();
+          _message('A new verification code has been sent to your email.');
+        } else {
+          _message('A code was requested recently. Check your email for it.');
+        }
       } else if (_step == _ResetStep.verify) {
         await service.verifyCode(widget.emailId, _code.text.trim());
         if (!mounted) return;
@@ -173,7 +177,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-
                   if (_step == _ResetStep.success) ...[
                     const SizedBox(height: 61),
                     Center(
@@ -211,7 +214,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     const SizedBox(height: 6),
                     Text(
                         _step == _ResetStep.verify
-                            ? 'Enter the verification code sent to your email'
+                            ? 'Enter the 4-digit code sent to your email'
                             : 'Set a new password for your account',
                         style: OnboardingStyles.body
                             .copyWith(fontSize: 16, height: 1.4)),
@@ -236,14 +239,18 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 ],
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(4)
+                                  LengthLimitingTextInputFormatter(4,
+                                      maxLengthEnforcement:
+                                          MaxLengthEnforcement.enforced),
                                 ],
                                 style: OnboardingStyles.body,
                                 decoration: OnboardingStyles.inputDecoration(),
-                                validator: (value) => RegExp(r'^\d{4}$')
-                                        .hasMatch(value ?? '')
-                                    ? null
-                                    : 'Enter the 4-digit verification code from your email.',
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteractionIfError,
+                                validator: (value) =>
+                                    RegExp(r'^\d{4}$').hasMatch(value ?? '')
+                                        ? null
+                                        : 'Enter exactly 4 digits.',
                                 onFieldSubmitted: (_) => _submit(),
                               ),
                             ] else ...[

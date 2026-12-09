@@ -117,6 +117,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('earnings use canonical paise fields and keep two decimals',
+      (tester) async {
+    final client = MockClient((request) async => http.Response(jsonEncode({
+          'data': request.url.path.endsWith('/summary')
+              ? {'partnerEntitlementPaise': 12550, 'creditedPaise': 10005}
+              : <dynamic>[]
+        }), 200));
+    await show(tester, BankAccountScreen(client: client));
+    expect(find.text('125.50'), findsOneWidget);
+    expect(find.text('100.05'), findsOneWidget);
+    expect(find.text('126'), findsNothing);
+  });
+
   testWidgets(
       'submission uploads cheque and refreshes the account list on return',
       (tester) async {
@@ -244,6 +257,24 @@ void main() {
     expect(tester.widget<TextFormField>(ifsc).controller!.text, 'HDFC');
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('bank form removes only legacy cheque draft preferences',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'jwt_token': 'token',
+      'bank_account_cheque_draft_new_bytes': 'sensitive-base64',
+      'bank_account_cheque_draft_new_name': 'cheque.png',
+      'bank_account_cheque_draft_new_size': '123',
+      'unrelated_draft': 'keep-me',
+    });
+
+    await show(tester, AddBankAccountScreen(client: api([])));
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('bank_account_cheque_draft_new_bytes'), isNull);
+    expect(preferences.getString('bank_account_cheque_draft_new_name'), isNull);
+    expect(preferences.getString('bank_account_cheque_draft_new_size'), isNull);
+    expect(preferences.getString('unrelated_draft'), 'keep-me');
   });
 
   testWidgets('invalid form blocks submission and account mismatch',

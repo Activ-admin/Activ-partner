@@ -12,8 +12,9 @@ import {
   HttpStatus,
   ForbiddenException,
   Headers,
+  Optional,
 } from "@nestjs/common";
-import { ConfigService } from '@nestjs/config';
+import { ConfigService } from "@nestjs/config";
 import {
   ApiTags,
   ApiBearerAuth,
@@ -30,9 +31,10 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { UserRole } from "../../common/enums/user-role.enum";
 import { BookingStatus } from "../../common/enums/booking-status.enum";
 import { PaginationDto } from "../../common/dto/pagination.dto";
-import type { UserRecord as User } from '../../common/domain-types';
+import type { UserRecord as User } from "../../common/domain-types";
 import { BookingPayoutQueryDto } from "./dto/booking-payout-query.dto";
-import { assertNormalizedBookingWriteEnabled } from './normalized-booking-feature';
+import { assertNormalizedBookingWriteEnabled } from "./normalized-booking-feature";
+import { PayoutsService } from "../payouts/payouts.service";
 
 @ApiTags("Bookings")
 @ApiBearerAuth()
@@ -42,6 +44,7 @@ export class BookingsController {
   constructor(
     private readonly bookingsService: BookingsService,
     private readonly config: ConfigService,
+    @Optional() private readonly payoutsService?: PayoutsService,
   ) {}
 
   @Post()
@@ -50,10 +53,14 @@ export class BookingsController {
   async create(
     @Body() createBookingDto: CreateBookingDto,
     @CurrentUser() user: User,
-    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers("idempotency-key") idempotencyKey?: string,
   ) {
     assertNormalizedBookingWriteEnabled(this.config);
-    const data = await this.bookingsService.createNormalizedFromLegacy(createBookingDto, user.id, idempotencyKey);
+    const data = await this.bookingsService.createNormalizedFromLegacy(
+      createBookingDto,
+      user.id,
+      idempotencyKey,
+    );
     return { message: "Booking created successfully", data };
   }
 
@@ -115,11 +122,13 @@ export class BookingsController {
     @Param("venueId", ParseUUIDPipe) venueId: string,
     @Query() pagination: PaginationDto,
     @Query("status") status?: BookingStatus,
+    @CurrentUser() user?: User,
   ) {
     const [bookings, total] = await this.bookingsService.findByVenue(
       venueId,
       pagination,
       status,
+      user,
     );
     return {
       message: "Venue bookings fetched successfully",
@@ -163,7 +172,10 @@ export class BookingsController {
     @Query() query: BookingPayoutQueryDto,
     @CurrentUser() user: User,
   ) {
-    const data = await this.bookingsService.getPayoutHistory(user, query);
+    const data = await this.payoutsService!.history(user.id, {
+      ...query,
+      format: 'pdf',
+    });
     return { message: "Payout history fetched successfully", data };
   }
 
@@ -174,10 +186,10 @@ export class BookingsController {
     @Query() query: BookingPayoutQueryDto,
     @CurrentUser() user: User,
   ) {
-    const data = await this.bookingsService.generatePayoutHistoryCsv(
-      user,
-      query,
-    );
+    const data = await this.payoutsService!.generateExport(user.id, {
+      ...query,
+      format: "csv",
+    });
     return { message: "Payout report generated successfully", data };
   }
 
@@ -213,9 +225,13 @@ export class BookingsController {
   }
 
   @Get(":id")
+  @Roles(UserRole.ADMIN, UserRole.USER, UserRole.PARTNER)
   @ApiOperation({ summary: "Get booking by ID" })
-  async findOne(@Param("id", ParseUUIDPipe) id: string) {
-    const data = await this.bookingsService.findOneForRead(id);
+  async findOne(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.bookingsService.findOneForRead(id, user);
     return { message: "Booking fetched successfully", data };
   }
 

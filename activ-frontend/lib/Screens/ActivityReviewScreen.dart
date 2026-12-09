@@ -58,8 +58,6 @@ class _State extends State<ActivityReviewScreen> {
 
   Map<String, dynamic> get _activity => _activities[_activityIndex];
   String get _title => _activity['title']?.toString() ?? 'Activity';
-  Map<String, dynamic> get _timing =>
-      Map<String, dynamic>.from(_activity['timing'] as Map? ?? {});
   List<Map<String, dynamic>> get _activityQuestions => _questions
       .where((q) => q['categoryId'] != null && _activity['id'] != null
           ? q['categoryId'].toString() == _activity['id'].toString()

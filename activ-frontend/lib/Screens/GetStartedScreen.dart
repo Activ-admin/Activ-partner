@@ -49,12 +49,7 @@ class _GetStartedScreenState extends State<GetStartedScreen> {
                   builder: (context, constraints) {
                     double width = constraints.maxWidth;
 
-                    bool isMobile = width < 600;
-                    bool isTablet = width >= 600 && width < 1100;
-
-                    double containerWidth =
-                    isMobile ? width * 1 : (isTablet ? 500 : 600);
-
+                    final bool isMobile = width < 600;
                     return Container(
                       //width: containerWidth,
                       //margin: const EdgeInsets.only(right: 20),

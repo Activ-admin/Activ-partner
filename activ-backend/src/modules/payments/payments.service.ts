@@ -11,7 +11,7 @@ import { PaginationDto } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertPrismaPaymentWriteCompatibility } from '../bookings/normalized-booking-feature';
 import { NormalizedRazorpayOrderService } from './normalized-razorpay-order.service';
-import { createRazorpayOrderClient } from './razorpay-order-client';
+import { createRazorpayOrderClient, createRazorpayPaymentLookupClient } from './razorpay-order-client';
 import { NormalizedBookingPaymentService } from '../bookings/normalized-booking-payment.service';
 
 @Injectable()
@@ -65,7 +65,7 @@ export class PaymentsService {
   private async verifyNormalizedPayment(verifyDto: VerifyPaymentDto, userId: string) {
     const booking = await this.prisma.bookings.findUnique({
       where: { id: verifyDto.bookingId },
-      select: { id: true, user_id: true, total_paise: true },
+      select: { id: true, user_id: true, total_paise: true, attempt_id: true, financial_snapshot: true },
     });
     if (!booking || booking.user_id !== userId) throw new NotFoundException('Payment record not found');
     const payment = await this.prisma.payments.findFirst({
@@ -75,6 +75,24 @@ export class PaymentsService {
     if (!payment) throw new NotFoundException('Payment record not found');
     if (payment.currency !== 'INR') {
       throw new ConflictException('Payment currency is unresolved; verification is disabled until historical reconciliation');
+    }
+    if (payment.amount_paise !== booking.total_paise)
+      throw new ConflictException('Stored payment and booking amounts do not match');
+    const snapshot = booking.financial_snapshot as { schemaVersion?: number; total?: number } | null;
+    if (snapshot?.schemaVersion === 2 && (
+      !booking.attempt_id || !Number.isSafeInteger(snapshot.total) || snapshot.total !== Number(payment.amount_paise)
+    )) throw new ConflictException('Stored financial snapshot does not match the payment');
+    // Historical bookings without a version-2 snapshot use bookings.total_paise; no snapshot is fabricated.
+    const providerPayment = await createRazorpayPaymentLookupClient(this.configService)(
+      verifyDto.razorpayPaymentId,
+    );
+    if (
+      !providerPayment.captured ||
+      providerPayment.orderId !== verifyDto.razorpayOrderId ||
+      providerPayment.amount !== Number(payment.amount_paise) ||
+      providerPayment.currency !== payment.currency
+    ) {
+      throw new ConflictException('Provider payment evidence does not match the order');
     }
     await this.normalizedPaymentService.confirmRazorpayPayment(this.prisma as any, {
       bookingId: booking.id,
@@ -110,18 +128,39 @@ export class PaymentsService {
     return [items.map(payment => this.mapNormalizedPayment(payment)), total] as const;
   }
 
-  async findOne(id: string): Promise<any> {
-    const payment = await this.prisma.payments.findUnique({ where: { id }, include: { bookings: { include: { users: true, slots: true } } } });
+  async findOne(id: string, actor: { id: string; role: string }): Promise<any> {
+    const ownership = actor.role === 'admin'
+      ? {}
+      : actor.role === 'user'
+        ? { bookings: { user_id: actor.id } }
+        : { bookings: { slots: { facilities: { venues: { partner_id: actor.id } } } } };
+    const payment = await this.prisma.payments.findFirst({ where: { id, ...ownership }, include: { bookings: { include: { users: true, slots: true } } } });
     if (!payment) throw new NotFoundException(`Payment with id ${id} not found`);
     return this.mapNormalizedPayment(payment);
   }
 
   async getRevenueStats() {
-    const [aggregate, count] = await Promise.all([
-      this.prisma.payments.aggregate({ _sum: { amount_paise: true }, where: { status: 'CAPTURED' } }),
-      this.prisma.payments.count({ where: { status: 'CAPTURED' } }),
+    const [totals, count] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ collections: bigint; gross_platform_fees: bigint; processed_refunds: bigint }>>`
+        SELECT COALESCE(SUM(p.amount_paise - refunds.amount_paise), 0)::bigint AS collections,
+               COALESCE(SUM((b.financial_snapshot->'financial'->'customerPlatformFee'->>'amountPaise')::bigint), 0)::bigint AS gross_platform_fees,
+               COALESCE(SUM(refunds.amount_paise), 0)::bigint AS processed_refunds
+        FROM payments p JOIN bookings b ON b.id = p.booking_id
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(r.amount_paise), 0)::bigint AS amount_paise
+          FROM refunds r WHERE r.payment_id = p.id AND r.status = 'PROCESSED'::"RefundStatus"
+        ) refunds ON TRUE
+        WHERE p.status IN ('CAPTURED', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED')
+      `,
+      this.prisma.payments.count({ where: { status: { in: ['CAPTURED', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'] } } }),
     ]);
-    return { totalRevenue: Number(aggregate._sum.amount_paise ?? 0n) / 100, totalTransactions: count };
+    const customerCollections = Number(totals[0]?.collections ?? 0n) / 100;
+    return {
+      customerCollections,
+      grossPlatformFeesBeforeAdjustments: Number(totals[0]?.gross_platform_fees ?? 0n) / 100,
+      unclassifiedRefundAdjustments: Number(totals[0]?.processed_refunds ?? 0n) / 100,
+      totalTransactions: count,
+    };
   }
 
   private mapNormalizedPayment(payment: any) {

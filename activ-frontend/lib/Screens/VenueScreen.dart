@@ -183,6 +183,13 @@ class _State extends State<VenueScreen> {
     }
   }
 
+  String get _commissionLabel {
+    if (_commissionPct == null) {
+      return _commissionLoading ? 'Loading…' : '-';
+    }
+    return '${_commissionPct!.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}%';
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -426,8 +433,8 @@ class _State extends State<VenueScreen> {
                                                           textAlign: TextAlign.left,
                                                         ),
                                                       ),
-                                                      const Text(
-                                                        '10%',
+                                                      Text(
+                                                        _commissionLabel,
                                                         style: TextStyle(
                                                           fontSize: AppSize.size_14,
                                                           fontFamily: 'Satoshi',

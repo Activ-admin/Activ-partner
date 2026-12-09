@@ -16,11 +16,21 @@ export interface Transaction {
   venueName?: string;
   bookingReference?: string;
   provider?: string;
+  source?: 'automated' | 'manual';
+  utr?: string;
+  failureReason?: string;
+  bankName?: string;
+  accountLast4?: string;
+  expectedSettlementDate?: string;
+  payoutCompletionDate?: string;
+  reversalDate?: string;
+  adjustments?: number;
   commission?: {
     commissionPercent: number;
-    activCommission: number;
+    grossPlatformFee: number;
     gstOnCommission: number;
-    netReceived: number;
+    partnerEntitlement: number;
+    settlementStatus: 'NOT_TRACKED';
   };
 }
 

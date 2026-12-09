@@ -40,7 +40,7 @@ class _State extends State<VenueActivityListScreen> {
   static const background = Color(0xFFF0F6D2);
   static const purple = Color(0xFFA536F5);
   final currency = NumberFormat.currency(
-      locale: 'en_IN', symbol: '\u20b9 ', decimalDigits: 0);
+      locale: 'en_IN', symbol: '\u20b9 ', decimalDigits: 2);
 
   @override
   void initState() {
@@ -609,8 +609,7 @@ class _State extends State<VenueActivityListScreen> {
           side: const BorderSide(color: Color(0xFFDDE0D5))),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onLongPress:
-            canDeleteFromList ? () => _deleteActivity(activity) : null,
+        onLongPress: canDeleteFromList ? () => _deleteActivity(activity) : null,
         onTap: () async {
           if (status == 'Draft') {
             final checkpoint =
@@ -687,58 +686,60 @@ class _State extends State<VenueActivityListScreen> {
                     Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          metric(
-                              'Booking',
-                              Text(bookings.toInt().toString(),
-                                  style: const TextStyle(
-                                      fontFamily: 'Satoshi',
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: purple))),
-                          const Spacer(),
+                          Expanded(
+                              child: metric(
+                                  'Booking',
+                                  Text(bookings.toInt().toString(),
+                                      style: const TextStyle(
+                                          fontFamily: 'Satoshi',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: purple)))),
                           Container(
                             width: 1,
                             height: 28,
                             color: const Color(0xFFE5E5E5),
                           ),
-                          const Spacer(),
-                          metric(
-                              'Earning',
-                              ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 72),
-                                  child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(currency.format(earnings),
-                                          style: const TextStyle(
-                                              fontFamily: 'Satoshi',
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFF202020)))))),
-                          const Spacer(),
+                          Expanded(
+                              child: metric(
+                                  'Earning',
+                                  ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 72),
+                                      child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(currency.format(earnings),
+                                              style: const TextStyle(
+                                                  fontFamily: 'Satoshi',
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      Color(0xFF202020))))))),
                           Container(
                             width: 1,
                             height: 28,
                             color: const Color(0xFFE5E5E5),
                           ),
-                          const Spacer(),
-                          metric(
-                              'Status',
-                              Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 1.5),
-                                  decoration: BoxDecoration(
-                                      color: statusColor,
-                                      borderRadius: BorderRadius.circular(12)),
-                                  child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(displayStatus,
-                                          style: const TextStyle(
-                                              fontFamily: 'Satoshi',
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: Colors.white))))),
+                          Expanded(
+                            child: metric(
+                                'Status',
+                                Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                        color: statusColor,
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                    child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(displayStatus,
+                                            style: const TextStyle(
+                                                fontFamily: 'Satoshi',
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white))))),
+                          ),
                         ]),
                   ])),
             ])),

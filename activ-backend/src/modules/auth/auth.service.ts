@@ -901,15 +901,25 @@ export class AuthService {
     if (!owner) throw new NotFoundException('Partner user not found');
     const response = await this.buildPartnerAuthResponse(fresh, owner.users, owner.role);
     const business = fresh.partner_business_profiles;
+    const approvedGst = await this.prisma.partner_gst_verification_requests?.findFirst({
+      where: { partner_id: fresh.id, status: 'APPROVED' },
+      orderBy: [{ reviewed_at: 'desc' }, { created_at: 'desc' }],
+    });
+    const businessGstVerified =
+      Boolean(approvedGst) ||
+      (business?.kyc_status === 'APPROVED' && Boolean(business?.gst_document_url));
     return {
       ...response,
       partner: {
         ...response.partner,
         isVerified: business?.kyc_status === 'APPROVED',
         panCardUrl: business?.pan_document_url ?? null,
-        gstNumber: business?.gst_number ?? null,
-        gstinDocUrl: business?.gst_document_url ?? null,
-        gstIsVerified: business?.kyc_status === 'APPROVED' && Boolean(business?.gst_document_url),
+        gstNumber: business?.gst_number ?? approvedGst?.gst_number ?? null,
+        gstinDocUrl: business?.gst_document_url ?? approvedGst?.document_url ?? null,
+        gstIsVerified: businessGstVerified,
+        gstVerifiedAt:
+          approvedGst?.reviewed_at ??
+          (businessGstVerified ? (business?.updated_at ?? null) : null),
         legalDocuments: (fresh.venues ?? []).map((venue) => {
           const legal = venue.partner_venue_legal_documents;
           const verified = venue.review_status === VenueStatus.APPROVED ||

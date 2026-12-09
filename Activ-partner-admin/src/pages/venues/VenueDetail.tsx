@@ -36,7 +36,7 @@ import { RequestChangesModal } from './RequestChangesModal';
 import { useToast } from '../../hooks/useToast';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import type { Venue, VenueAnswer, VenueImage, VenueService, BankAccount } from '../../types';
-import { isPdfUrl, openPdfDocument, resolveAssetUrl } from '../../utils/documents';
+import { openAdminDocument, resolveAssetUrl } from '../../utils/documents';
 
 const assetUrl = resolveAssetUrl;
 
@@ -115,36 +115,25 @@ const InfoRow: React.FC<{ label: string; value?: string | null }> = ({ label, va
 
 const KycDocImage: React.FC<{ label: string; src?: string | null }> = ({ label, src }) => {
   const resolvedSrc = assetUrl(src);
-  const isPdf = isPdfUrl(resolvedSrc);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
   return resolvedSrc ? (
     <div>
       <p className="text-xs text-gray-400 mb-1.5">{label}</p>
-      {isPdf ? (
-        <button
-          type="button"
-          disabled={opening}
-          onClick={async () => {
-            setOpening(true); setOpenError('');
-            try { await openPdfDocument(resolvedSrc); }
-            catch (err: any) { setOpenError(err?.message || 'PDF could not be opened.'); }
-            finally { setOpening(false); }
-          }}
-          className="flex w-full max-w-xs items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 hover:border-primary-300 hover:text-primary-600"
-        >
-          <FileText size={22} />
-          {opening ? 'Opening PDF...' : 'Open PDF'}
-        </button>
-      ) : (
-        <a href={resolvedSrc} target="_blank" rel="noreferrer">
-        <img
-          src={resolvedSrc}
-          alt={label}
-          className="w-full max-w-xs rounded-lg border border-gray-200 object-cover hover:opacity-90 transition-opacity cursor-zoom-in"
-        />
-        </a>
-      )}
+      <button
+        type="button"
+        disabled={opening}
+        onClick={async () => {
+          setOpening(true); setOpenError('');
+          try { await openAdminDocument(resolvedSrc); }
+          catch (err: any) { setOpenError(err?.message || 'Document could not be opened.'); }
+          finally { setOpening(false); }
+        }}
+        className="flex w-full max-w-xs items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700 hover:border-primary-300 hover:text-primary-600"
+      >
+        <FileText size={22} />
+        {opening ? 'Opening document...' : 'Open document'}
+      </button>
       {openError && <p className="mt-2 max-w-xs text-xs text-red-500">{openError}</p>}
     </div>
   ) : null;

@@ -28,7 +28,7 @@ export const navItems = [
   { to: '/venues', icon: Building2, label: 'Venues' },
   { to: '/users', icon: Users, label: 'Users' },
   { to: '/partners', icon: Briefcase, label: 'Partners' },
-  { to: '/commissions', icon: Percent, label: 'Commissions' },
+  { to: '/commissions', icon: Percent, label: 'Financial Policies' },
   { to: '/transactions', icon: Receipt, label: 'Transactions' },
   { to: '/faqs', icon: MessageCircleQuestion, label: 'FAQs' },
   { to: '/gst-verification', icon: FileCheck, label: 'GST Verification' },

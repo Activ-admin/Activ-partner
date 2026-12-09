@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { createRazorpayOrderClient, createRazorpayOrderLookupClient } from './razorpay-order-client';
+import { createRazorpayOrderClient, createRazorpayOrderLookupClient, createRazorpayPaymentLookupClient } from './razorpay-order-client';
 
 describe('Razorpay order client', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -24,5 +24,14 @@ describe('Razorpay order client', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
     const lookup = createRazorpayOrderLookupClient(new ConfigService({ RAZORPAY_KEY_ID: 'key', RAZORPAY_KEY_SECRET: 'secret' }));
     await expect(lookup('missing')).resolves.toBeNull();
+  });
+  it('fetches captured payment evidence from Razorpay', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      id: 'pay_1', order_id: 'order_1', amount: 1250, currency: 'INR', status: 'captured', captured: true,
+    }), { status: 200 }));
+    const lookup = createRazorpayPaymentLookupClient(new ConfigService({ RAZORPAY_KEY_ID: 'key', RAZORPAY_KEY_SECRET: 'secret' }));
+    await expect(lookup('pay_1')).resolves.toEqual({
+      id: 'pay_1', orderId: 'order_1', amount: 1250, currency: 'INR', captured: true,
+    });
   });
 });

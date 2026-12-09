@@ -40,10 +40,12 @@ class DirectBookSlotScreen extends StatefulWidget {
   State<DirectBookSlotScreen> createState() => _DirectBookSlotScreenState();
 }
 
-class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with WidgetsBindingObserver {
+class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
+    with WidgetsBindingObserver {
   Timer? _expiryTimer;
   DateTime _now() => widget.now?.call() ?? DateTime.now();
-  bool _hasEnded(_BookableSlot slot) => slotHasEnded(_selectedDate, slot.startTime, slot.endTime, _now());
+  bool _hasEnded(_BookableSlot slot) =>
+      slotHasEnded(_selectedDate, slot.startTime, slot.endTime, _now());
   late DateTime _selectedDate;
   late String _selectedCourt;
   final List<_BookableSlot> _selectedSlots = [];
@@ -82,7 +84,8 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
   }
 
   List<_BookableSlot> get _slots {
-    if (_serverSlots != null) return _serverSlots!.where((slot) => !_hasEnded(slot)).toList();
+    if (_serverSlots != null)
+      return _serverSlots!.where((slot) => !_hasEnded(slot)).toList();
     final day = DateFormat('EEEE').format(_selectedDate).toLowerCase();
     final raw = _readTimingForSelectedActivity();
     final matches = <_BookableSlot>[];
@@ -133,8 +136,13 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
 
   void _scheduleSlotExpiry() {
     _expiryTimer?.cancel();
-    final ends = _slots.map((slot) => slotEndInstant(_selectedDate, slot.startTime, slot.endTime))
-        .whereType<DateTime>().where((end) => end.isAfter(_now())).toList()..sort();
+    final ends = _slots
+        .map((slot) =>
+            slotEndInstant(_selectedDate, slot.startTime, slot.endTime))
+        .whereType<DateTime>()
+        .where((end) => end.isAfter(_now()))
+        .toList()
+      ..sort();
     if (ends.isEmpty) return;
     _expiryTimer = Timer(ends.first.difference(_now()), _refreshExpiredSlots);
   }
@@ -187,12 +195,17 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
       response =
           await get(uri, headers: headers).timeout(const Duration(seconds: 15));
     }
-    PerformanceLogger.apiEnd(requestId, 'GET', uri.toString(),
+    PerformanceLogger.apiEnd(
+        requestId,
+        'GET',
+        uri.toString(),
         response.statusCode >= 500 ? 2 : 1,
         DateTime.now().difference(started).inMilliseconds,
         response.statusCode >= 200 && response.statusCode < 300
-            ? 'success' : 'http_error',
-        status: response.statusCode, bytes: response.bodyBytes.length);
+            ? 'success'
+            : 'http_error',
+        status: response.statusCode,
+        bytes: response.bodyBytes.length);
     return response;
   }
 
@@ -493,10 +506,10 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
     }
   }
 
-  Future<void> _reserve() async {
+  Future<bool> _reserve() async {
     if (_selectedSlots.isEmpty) {
       _message('Please select at least one slot.');
-      return;
+      return false;
     }
     final chosenSlots = List<_BookableSlot>.of(_selectedSlots);
     String? idempotencyKey;
@@ -584,13 +597,16 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted) return true;
     if (bookAnother == true) {
       _selectedSlots.clear();
       await _loadSlots();
+      return true;
     } else if (bookAnother == false) {
       Navigator.pop(context, true);
+      return true;
     }
+    return false;
   }
 
   Future<Map<String, dynamic>?> _recoverConfirmedWalkIn(
@@ -642,36 +658,40 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
       _message('No slots are available for this date.');
       return;
     }
-    final selected = await Navigator.push<_SlotSelection>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _WalkInSlotSelectionScreen(
-          date: _selectedDate,
-          slots: _slots,
-          selectedSlots: _selectedSlots,
-          loadSlots: _loadSlotsForDate,
-          now: _now,
-          venueId: widget.venueId,
-          serviceId: _serviceId,
-          venueName: widget.venueName,
-          court: _courtLabel,
-          client: widget.client,
+    while (mounted) {
+      final selected = await Navigator.push<_SlotSelection>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _WalkInSlotSelectionScreen(
+            date: _selectedDate,
+            slots: _slots,
+            selectedSlots: _selectedSlots,
+            loadSlots: _loadSlotsForDate,
+            now: _now,
+            venueId: widget.venueId,
+            serviceId: _serviceId,
+            venueName: widget.venueName,
+            court: _courtLabel,
+            client: widget.client,
+          ),
         ),
-      ),
-    );
-    if (selected == null || !mounted) {
+      );
+      if (selected == null || !mounted) {
+        await _loadSlots();
+        return;
+      }
+      setState(() {
+        _selectedDate = selected.date;
+        _serverSlots = selected.slots;
+        _selectedSlots
+          ..clear()
+          ..addAll(selected.selectedSlots);
+      });
+      _scheduleSlotExpiry();
+      if (_selectedSlots.isEmpty) return;
+      if (await _reserve() || !mounted) return;
       await _loadSlots();
-      return;
     }
-    setState(() {
-      _selectedDate = selected.date;
-      _serverSlots = selected.slots;
-      _selectedSlots
-        ..clear()
-        ..addAll(selected.selectedSlots);
-    });
-    _scheduleSlotExpiry();
-    if (_selectedSlots.isNotEmpty) await _reserve();
   }
 
   Future<Map<String, String>?> _paymentDetails() async {
@@ -885,9 +905,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen> with Widget
                       height: 56,
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: _saving ||
-                                _loadingSlots ||
-                                slots.isEmpty
+                        onPressed: _saving || _loadingSlots || slots.isEmpty
                             ? null
                             : _continueToSlotSelection,
                         style: ElevatedButton.styleFrom(
@@ -1199,8 +1217,8 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
                             ],
                             _slotRow(
                               Icons.calendar_today_outlined,
-                              DateFormat('d MMMM yyyy, EEEE').format(
-                                  widget.date ?? DateTime.now()),
+                              DateFormat('d MMMM yyyy, EEEE')
+                                  .format(widget.date ?? DateTime.now()),
                             ),
                             if (widget.court.isNotEmpty) ...[
                               const SizedBox(height: 10),
@@ -1491,15 +1509,17 @@ class _WalkInSlotSelectionScreen extends StatefulWidget {
       _WalkInSlotSelectionScreenState();
 }
 
-class _WalkInSlotSelectionScreenState
-    extends State<_WalkInSlotSelectionScreen> with WidgetsBindingObserver {
+class _WalkInSlotSelectionScreenState extends State<_WalkInSlotSelectionScreen>
+    with WidgetsBindingObserver {
   Timer? _expiryTimer;
   late DateTime _date = widget.date;
-  late List<_BookableSlot> _slots = _BookableSlot.ensureFullDaySlots(widget.slots);
+  late List<_BookableSlot> _slots =
+      _BookableSlot.ensureFullDaySlots(widget.slots);
   late final List<_BookableSlot> _selectedSlots = [...widget.selectedSlots];
   bool _loadingDate = false;
 
-  bool _hasEnded(_BookableSlot slot) => slotHasEnded(_date, slot.startTime, slot.endTime, widget.now());
+  bool _hasEnded(_BookableSlot slot) =>
+      slotHasEnded(_date, slot.startTime, slot.endTime, widget.now());
 
   @override
   void initState() {
@@ -1511,8 +1531,12 @@ class _WalkInSlotSelectionScreenState
 
   void _scheduleExpiry() {
     _expiryTimer?.cancel();
-    final ends = _slots.map((slot) => slotEndInstant(_date, slot.startTime, slot.endTime))
-        .whereType<DateTime>().where((end) => end.isAfter(widget.now())).toList()..sort();
+    final ends = _slots
+        .map((slot) => slotEndInstant(_date, slot.startTime, slot.endTime))
+        .whereType<DateTime>()
+        .where((end) => end.isAfter(widget.now()))
+        .toList()
+      ..sort();
     if (ends.isEmpty) return;
     _expiryTimer = Timer(ends.first.difference(widget.now()), _refreshExpired);
   }
@@ -1716,12 +1740,15 @@ class _WalkInSlotSelectionScreenState
                 if (visibleSlots.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('No operating slots for this date. Choose another date.',
+                    child: Text(
+                        'No operating slots for this date. Choose another date.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: 'Satoshi', color: Color(0xFF686868))),
+                        style: TextStyle(
+                            fontFamily: 'Satoshi', color: Color(0xFF686868))),
                   ),
                 for (final section in sections)
-                  if (visibleSlots.any((slot) => _sectionFor(slot) == section)) ...[
+                  if (visibleSlots
+                      .any((slot) => _sectionFor(slot) == section)) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 8, bottom: 10),
                       child: Row(children: [
@@ -1774,8 +1801,10 @@ class _WalkInSlotSelectionScreenState
                   child: ElevatedButton(
                     onPressed: _selectedSlots.isEmpty
                         ? null
-                        : () => Navigator.pop(context, _SlotSelection(
-                            _date, List.of(_slots), List.of(_selectedSlots))),
+                        : () => Navigator.pop(
+                            context,
+                            _SlotSelection(_date, List.of(_slots),
+                                List.of(_selectedSlots))),
                     style: ElevatedButton.styleFrom(
                         minimumSize: const Size.fromHeight(54),
                         backgroundColor: const Color(0xFF1F1F1F),
@@ -1932,18 +1961,23 @@ class _WalkInReservationDetailsScreenState
         final uri = Uri.parse(
           '$BASE_URL/venues/${widget.venueId}/activities/${widget.serviceId}/walk-in/$_reservationId',
         );
-        final res = await get(uri, headers: headers).timeout(const Duration(seconds: 35));
+        final res = await get(uri, headers: headers)
+            .timeout(const Duration(seconds: 35));
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final json = jsonDecode(res.body);
-          if (json['data'] is Map) data = Map<String, dynamic>.from(json['data']);
+          if (json['data'] is Map)
+            data = Map<String, dynamic>.from(json['data']);
         }
       }
-      if (data == null && widget.venueId.isNotEmpty && widget.serviceId.isNotEmpty) {
+      if (data == null &&
+          widget.venueId.isNotEmpty &&
+          widget.serviceId.isNotEmpty) {
         final dateStr = DateFormat('yyyy-MM-dd').format(_date);
         final uri = Uri.parse(
           '$BASE_URL/venues/${widget.venueId}/activities/${widget.serviceId}/walk-in?date=$dateStr',
         );
-        final res = await get(uri, headers: headers).timeout(const Duration(seconds: 35));
+        final res = await get(uri, headers: headers)
+            .timeout(const Duration(seconds: 35));
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final json = jsonDecode(res.body);
           final list = json['data'] is List ? json['data'] as List : [];
@@ -1966,7 +2000,8 @@ class _WalkInReservationDetailsScreenState
       if (data != null && mounted) {
         setState(() {
           _reservationId = data!['id']?.toString() ?? _reservationId;
-          if (data['venueName'] != null && data['venueName'].toString().isNotEmpty) {
+          if (data['venueName'] != null &&
+              data['venueName'].toString().isNotEmpty) {
             _venueName = data['venueName'].toString();
           }
           if (data['court'] != null && data['court'].toString().isNotEmpty) {
@@ -2189,7 +2224,8 @@ class _WalkInReservationDetailsScreenState
         ],
       );
 
-  Widget _sectionCard({required String title, required List<Widget> children}) =>
+  Widget _sectionCard(
+          {required String title, required List<Widget> children}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2642,7 +2678,7 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
                               true) ...[
                             const SizedBox(height: 8),
                             _line('Amount',
-                                '₹ ${(int.parse(widget.payment['amountPaise']!) / 100).toStringAsFixed(0)}'),
+                                '₹ ${(int.parse(widget.payment['amountPaise']!) / 100).toStringAsFixed(2)}'),
                           ],
                           if (widget.payment['notes']?.isNotEmpty == true) ...[
                             const SizedBox(height: 14),
@@ -2775,8 +2811,8 @@ class _BookableSlot {
     if (source.isEmpty) return const [];
     const hoursOrder = [
       5, 6, 7, 8, 9, 10, 11, // Morning: 5 AM - 12 PM
-      12, 13, 14, 15,         // Afternoon: 12 PM - 4 PM
-      16, 17, 18, 19, 20,     // Evening: 4 PM - 9 PM
+      12, 13, 14, 15, // Afternoon: 12 PM - 4 PM
+      16, 17, 18, 19, 20, // Evening: 4 PM - 9 PM
       21, 22, 23, 0, 1, 2, 3, 4, // Night: 9 PM - 5 AM
     ];
 
@@ -2803,7 +2839,8 @@ class _BookableSlot {
 
     for (final hour in hoursOrder.sublist(firstHourIndex, lastHourIndex + 1)) {
       final matches = source
-          .where((s) => !consumed.contains(s) && parseStartHour(s.startTime) == hour)
+          .where((s) =>
+              !consumed.contains(s) && parseStartHour(s.startTime) == hour)
           .toList();
       if (matches.isNotEmpty) {
         result.addAll(matches);

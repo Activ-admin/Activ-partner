@@ -153,8 +153,9 @@ void main() {
       expect(request.url.queryParameters['status'], 'pending');
       expect(request.url.queryParameters['startDate'], '2026-09-10');
       expect(request.headers['Authorization'], 'Bearer token');
-      expect(request.url.path, endsWith('/bookings/payout-history/download'));
-      expect(request.url.queryParameters.containsKey('format'), isFalse);
+      expect(request.url.path, endsWith('/payouts/download'));
+      expect(request.url.queryParameters['format'], 'csv');
+      expect(request.url.queryParameters.containsKey('format'), isTrue);
       exports.add('csv');
       return http.Response(
           jsonEncode({

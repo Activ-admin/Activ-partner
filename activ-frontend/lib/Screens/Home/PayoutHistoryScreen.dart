@@ -180,7 +180,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
     });
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
-      final uri = Uri.parse('$BASE_URL/bookings/payout-history').replace(
+      final uri = Uri.parse('$BASE_URL/payouts/my').replace(
           queryParameters: {
             ..._filters(_range, _status),
             'page': '$page',
@@ -363,7 +363,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
 
   Widget _record(Map<String, dynamic> record) {
     final status = record['status'].toString(),
-        date = DateTime.tryParse((record['payoutDate'] ?? '').toString());
+        date = DateTime.tryParse((record['payoutDate'] ?? record['expectedSettlementDate'] ?? '').toString());
     final statusLabel = status == 'success'
         ? 'Success'
         : status == 'failed'
@@ -376,11 +376,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
             : const Color(0xFFE39700);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (_) => PayoutTransactionDetailsScreen(
-                  bookingId: record['id'].toString(), client: widget.client))),
+      onTap: () => _showPayout(record),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
@@ -418,6 +414,42 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
         ]),
       ),
     );
+  }
+
+  Future<void> _showPayout(Map<String, dynamic> record) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Payout details', style: _text(22, bold: true)),
+          const SizedBox(height: 16),
+          _detailLine('Type', record['source'] == 'manual' ? 'Manual historical payout' : 'Automated settlement'),
+          _detailLine('Amount', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['amount'] as num?) ?? 0)}'),
+          _detailLine('Commission', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['commission'] as num?) ?? 0)}'),
+          _detailLine('Adjustments', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['adjustments'] as num?) ?? 0)}'),
+          _detailLine('Status', (record['rawStatus'] ?? record['status'] ?? '-').toString()),
+          _detailLine('Expected settlement', _displayDate(record['expectedSettlementDate'])),
+          _detailLine('Completed at', _displayDate(record['payoutCompletionDate'] ?? record['payoutDate'])),
+          _detailLine('Reversed at', _displayDate(record['reversalDate'])),
+          _detailLine('Provider reference', record['providerReference'] ?? record['reference'] ?? '-'),
+          _detailLine('UTR', record['utr'] ?? '-'),
+          _detailLine('Bank', '${record['bankName'] ?? '-'} •••• ${record['accountLast4'] ?? '-'}'),
+          if (record['failureReason'] != null) _detailLine('Failure / reversal', record['failureReason']),
+        ]),
+      )));
+
+  Widget _detailLine(String label, dynamic value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Text(label, style: _text(14, color: Colors.grey.shade700))),
+      Expanded(child: Text(value?.toString() ?? '-', textAlign: TextAlign.right, style: _text(14, bold: true))),
+    ]),
+  );
+
+  String _displayDate(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    return date == null ? '-' : formatIndiaDateTime(date, 'd MMM yyyy, hh:mm a');
   }
 }
 
@@ -710,9 +742,11 @@ class _PayoutTransactionDetailsScreenState
                               Text('₹${_money(data['amountReceived'])}',
                                   style: _text(18, bold: true)),
                               const SizedBox(height: 12),
-                              Text('Payout Date', style: _text(10, bold: true)),
-                              const SizedBox(height: 3),
-                              Text(_date(data['payoutDate']), style: _text(10))
+                              _line('Expected settlement', _date(data['expectedSettlementDate'])),
+                              _line('Completed at', _date(data['payoutCompletionDate'])),
+                              if (data['reversalDate'] != null)
+                                _line('Reversed at', _date(data['reversalDate'])),
+                              if (data['utr'] != null) _line('UTR', data['utr']),
                             ])),
                         _card(Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -815,8 +849,8 @@ class _ExportPayoutReportScreenState extends State<ExportPayoutReportScreen> {
     setState(() => _downloading = true);
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
-      final uri = Uri.parse('$BASE_URL/bookings/payout-history/download')
-          .replace(queryParameters: _filters(_range, widget.status));
+      final uri = Uri.parse('$BASE_URL/payouts/download').replace(
+          queryParameters: {..._filters(_range, widget.status), 'format': 'csv'});
       final response = await (widget.client?.get ?? http.get)(uri,
               headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 45));

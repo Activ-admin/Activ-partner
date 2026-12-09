@@ -64,10 +64,24 @@ export function TransactionsList() {
                 <tbody className="divide-y divide-gray-100 text-gray-900">
                   {data.items.map(row => (
                     <tr key={row.id}>
-                      <td className="whitespace-nowrap px-4 py-3">{formatIndiaDateTime(row.date)}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {view === 'payouts' ? (
+                          <>
+                            <div>Expected · {formatIndiaDateTime(row.expectedSettlementDate || row.date)}</div>
+                            {row.payoutCompletionDate && <div>Completed · {formatIndiaDateTime(row.payoutCompletionDate)}</div>}
+                            {row.reversalDate && <div>Reversed · {formatIndiaDateTime(row.reversalDate)}</div>}
+                          </>
+                        ) : formatIndiaDateTime(row.date)}
+                      </td>
                       <td className="px-4 py-3">
                         <div className="break-all font-medium">{row.reference}</div>
                         <div className="text-xs text-gray-500">{[row.bookingReference, row.provider].filter(Boolean).join(' · ')}</div>
+                        {view === 'payouts' && <div className="text-xs text-gray-500">
+                          {[row.source, row.utr && `UTR ${row.utr}`, row.bankName && `${row.bankName} •••• ${row.accountLast4}`].filter(Boolean).join(' · ')}
+                        </div>}
+                        {view === 'payouts' && row.failureReason && <div className="text-xs text-red-600">{row.failureReason}</div>}
+                        {view === 'payouts' && row.adjustments !== undefined && row.adjustments !== 0 &&
+                          <div className="text-xs text-gray-500">Adjustments · {formatAmount(row.adjustments, row.currency)}</div>}
                       </td>
                       <td className="px-4 py-3">
                         {row.customer && <div className="text-gray-600">Customer · {row.customer}</div>}
@@ -79,9 +93,9 @@ export function TransactionsList() {
                         <td className="whitespace-nowrap px-4 py-3 text-xs">
                           {row.commission && (
                             <>
-                              <div>ACTIV ({row.commission.commissionPercent}%) · {formatAmount(row.commission.activCommission, row.currency)}</div>
+                              <div>Gross platform fee ({row.commission.commissionPercent}%) · {formatAmount(row.commission.grossPlatformFee, row.currency)}</div>
                               <div>GST · {formatAmount(row.commission.gstOnCommission, row.currency)}</div>
-                              <div>Partner net · {formatAmount(row.commission.netReceived, row.currency)}</div>
+                              <div>Partner entitlement (settlement not tracked) · {formatAmount(row.commission.partnerEntitlement, row.currency)}</div>
                             </>
                           )}
                         </td>

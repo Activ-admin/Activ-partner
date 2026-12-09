@@ -68,4 +68,29 @@ describe('partner profile documents', () => {
     expect(result.partner.panCardUrl).toBe('/business-pan.pdf');
     expect(result.partner.legalDocuments[1]).toMatchObject({ venueId: 'venue-2', aadhaarCardUrl: null });
   });
+
+  it('marks partner GST verified when an approved GST verification request exists', async () => {
+    const partner = {
+      id: 'partner-1', status: 'ACTIVE', legal_name: 'Company',
+      partner_business_profiles: { kyc_status: 'PENDING', gst_number: '33ABCCA3430E1ZD', gst_document_url: '/gst.pdf' },
+      partner_users: [{ users: { name: 'Partner', email: 'test@example.com' }, role: 'OWNER' }],
+      venues: [],
+    };
+    const service = Object.assign(Object.create(AuthService.prototype), {
+      prisma: {
+        partners: { findUnique: jest.fn().mockResolvedValue(partner) },
+        partner_gst_verification_requests: {
+          findFirst: jest.fn().mockResolvedValue({
+            status: 'APPROVED', gst_number: '33ABCCA3430E1ZD',
+            document_url: '/gst.pdf', reviewed_at: reviewedAt,
+          }),
+        },
+      },
+      generatePartnerTokens: jest.fn().mockResolvedValue({ accessToken: 'token' }),
+    }) as AuthService;
+    const result = await service.getPartnerAuthProfile(partner as any);
+    expect(result.partner.gstIsVerified).toBe(true);
+    expect(result.partner.gstVerifiedAt).toEqual(reviewedAt);
+    expect(result.partner.gstinDocUrl).toBe('/gst.pdf');
+  });
 });

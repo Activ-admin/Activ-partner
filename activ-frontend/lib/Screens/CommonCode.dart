@@ -1,11 +1,8 @@
-import 'dart:developer';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import '../Style/app_colors.dart';
 import '../Style/app_size.dart';
 import '../Utills/common_utilities.dart';
-import '../api_calling/api_request.dart';
 import 'StringExtensions.dart';
 import 'custom_widget.dart';
 

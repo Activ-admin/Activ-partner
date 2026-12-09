@@ -16,8 +16,19 @@ class PasswordResetService {
   PasswordResetService([this.client]);
   final http.Client? client;
 
-  Future<void> sendCode(String email) =>
-      _post('forgot-password', {'email': email});
+  /// Returns false when a reset code was already requested during the cooldown.
+  Future<bool> sendCode(String email) async {
+    try {
+      await _post('forgot-password', {'email': email});
+      return true;
+    } on PasswordResetException catch (error) {
+      if (error.statusCode == 400 &&
+          error.message == 'Please wait before requesting another reset code.') {
+        return false;
+      }
+      rethrow;
+    }
+  }
 
   Future<void> verifyCode(String email, String code) =>
       _post('verify-reset-code', {'email': email, 'code': code});

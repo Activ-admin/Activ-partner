@@ -1,5 +1,7 @@
 import * as bcrypt from 'bcryptjs';
+import { validateSync } from 'class-validator';
 import { AuthService } from './auth.service';
+import { ResetPasswordDto, VerifyPasswordResetCodeDto } from './dto/reset-password.dto';
 
 describe('partner password recovery on the current Prisma schema', () => {
   let user: any;
@@ -65,6 +67,19 @@ describe('partner password recovery on the current Prisma schema', () => {
     expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
     expect(prisma.otp_challenges.create).not.toHaveBeenCalled();
     expect(prisma.otp_challenges.findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each([VerifyPasswordResetCodeDto, ResetPasswordDto])('%p requires exactly four digits', (Dto) => {
+    const dto = new Dto();
+    dto.email = user.email;
+    if (dto instanceof ResetPasswordDto) dto.newPassword = 'new-password';
+    dto.code = '0123';
+    expect(validateSync(dto)).toEqual([]);
+
+    for (const code of ['', '123', '12345', '123456', '12a4']) {
+      dto.code = code;
+      expect(validateSync(dto).map(error => error.property)).toEqual(['code']);
+    }
   });
 
   it('verifies a code without consuming it or changing the password', async () => {

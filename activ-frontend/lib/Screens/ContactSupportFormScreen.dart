@@ -6,8 +6,6 @@ import 'package:activ_app/Style/constants_messages.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
@@ -17,7 +15,6 @@ import '../Utills/common_utilities.dart';
 import '../api_calling/api_request.dart';
 import '../api_calling/api_constant.dart';
 import 'CommonCode.dart';
-import 'CustomerPlacesOffer.dart';
 import 'MobileNumberFormatter.dart';
 
 class ContactSupportFormScreen extends StatefulWidget {

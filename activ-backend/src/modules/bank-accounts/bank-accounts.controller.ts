@@ -34,6 +34,16 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
+function validateBankDocument(file: Express.Multer.File | undefined) {
+  if (!file?.buffer) throw new BadRequestException('Please upload a cancelled cheque.');
+  const mime = file.mimetype.toLowerCase();
+  const bytes = file.buffer;
+  const valid = (mime === 'application/pdf' && bytes.subarray(0, 5).toString() === '%PDF-') ||
+    (mime === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+    ((mime === 'image/jpeg' || mime === 'image/jpg') && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9);
+  if (!valid) throw new BadRequestException('Cancelled cheque content does not match an allowed PDF, PNG or JPEG file.');
+}
+
 @ApiTags('Bank Accounts')
 @ApiBearerAuth()
 @Controller('bank-accounts')
@@ -95,7 +105,8 @@ export class BankAccountsController {
     @Body() dto: SubmitBankAccountDto,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    const cancelledChequeUrl = await this.cloudinaryService.uploadFile(file, 'activ/bank-docs', 'auto');
+    validateBankDocument(file);
+    const cancelledChequeUrl = await this.cloudinaryService.uploadAuthenticatedFile(file, 'activ/bank-docs', 'auto');
 
     const data = await this.bankAccountsService.submit(user.id, dto, cancelledChequeUrl);
     return { message: 'Bank account submitted for verification', data };
@@ -129,8 +140,8 @@ export class BankAccountsController {
     @Body() dto: SubmitBankAccountDto,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    if (!file) throw new BadRequestException('Please upload a cancelled cheque.');
-    const cancelledChequeUrl = await this.cloudinaryService.uploadFile(file, 'activ/bank-docs', 'auto');
+    validateBankDocument(file);
+    const cancelledChequeUrl = await this.cloudinaryService.uploadAuthenticatedFile(file, 'activ/bank-docs', 'auto');
     const data = await this.bankAccountsService.updateRejected(
       id, user.id, dto, cancelledChequeUrl,
     );
