@@ -993,18 +993,16 @@ export class VenuesController {
     if (!files?.length) {
       throw new BadRequestException("Please select at least one image");
     }
-    const fingerprints = new Set<string>();
-    for (const file of files) {
-      const fingerprint = createHash("sha256")
-        .update(file.buffer)
-        .digest("hex");
-      if (fingerprints.has(fingerprint)) {
-        throw new BadRequestException(
-          "Photo already added. Please choose a different photo.",
-        );
-      }
-      fingerprints.add(fingerprint);
-    }
+    const imageMetadata = files.map((file) => ({
+      originalName: String(file.originalname || "image").trim(),
+      contentHash: createHash("sha256").update(file.buffer).digest("hex"),
+    }));
+    await this.venuesService.assertActivityImageFilesUniqueForUpload(
+      serviceId,
+      user.id,
+      imageMetadata,
+      user.role === UserRole.ADMIN,
+    );
     const urls = await this.cloudinaryService.uploadFiles(
       files,
       "activ/services",
@@ -1016,6 +1014,7 @@ export class VenuesController {
       user.id,
       replaceImages === "true",
       user.role === UserRole.ADMIN,
+      imageMetadata,
     );
     return { message: "Activity images uploaded successfully", data };
   }
@@ -1211,8 +1210,18 @@ export class VenuesController {
     @CurrentUser() user: any,
     @Body() dto: ManageActivityDto,
   ) {
-    await this.venuesService.updateActivityManagement(serviceId, user.id, dto);
-    return { message: "Activity updated successfully" };
+    const updated = await this.venuesService.updateActivityManagement(
+      serviceId,
+      user.id,
+      dto,
+    );
+    return {
+      message: "Activity updated successfully",
+      data: {
+        isActive: updated.is_active,
+        status: updated.status.toLowerCase(),
+      },
+    };
   }
 
   @Delete("activities/:serviceId/management")

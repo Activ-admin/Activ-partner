@@ -158,6 +158,8 @@ export const VenueDetail: React.FC = () => {
     queryKey: ['venue', id],
     queryFn: () => venuesApi.getById(id!),
     enabled: !!id,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
     retry: (failureCount, err: any) =>
       ![401, 403, 404].includes(err?.response?.status) && failureCount < 2,
   });

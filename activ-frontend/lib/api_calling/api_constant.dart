@@ -65,6 +65,14 @@ Future<void> initializeApiBaseUrl({
     BASE_URL = deployedUrl;
     return;
   }
+  // A browser's localhost is the machine running Chrome, not necessarily the
+  // machine hosting this app. Prefer the configured deployed API for web debug
+  // sessions so a stale local backend cannot strand an otherwise online app.
+  if (kDebugMode && kIsWeb && deployedUrl.isNotEmpty) {
+    BASE_URL = deployedUrl;
+    debugPrint('ACTIV Partner API: $BASE_URL');
+    return;
+  }
   if (kDebugMode && localUrl.isNotEmpty) {
     final candidate = _localUrlForCurrentPlatform(localUrl);
     if (await _localApiIsAvailable(candidate, client, localProbeTimeout)) {

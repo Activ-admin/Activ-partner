@@ -93,10 +93,7 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
   String get _status {
     if (_data.isEmpty) return widget.initialStatus;
     return switch (_data['status']) {
-      'approved' =>
-        _data['isActive'] == false || _data['bookingAccept'] == false
-            ? 'Inactive'
-            : 'Active',
+      'approved' => _data['isActive'] == false ? 'Inactive' : 'Active',
       'draft' => 'Draft',
       'pending' || 'submitted' => 'In Review',
       _ => 'Inactive',
@@ -236,9 +233,19 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
   }
 
   Future<void> _resumeBooking() async {
-    if (await _save({"isActive": true}) && mounted) {
-      _message("Bookings resumed for this activity.");
+    if (!await _save({"isActive": true}) || !mounted) return;
+    if (_error != null) {
+      _message(
+          'Could not confirm the updated booking status. Please refresh and try again.');
+      return;
     }
+    if (_active) {
+      _message(_data['bookingAccept'] == false
+          ? 'Activity resumed. The venue is still disabled, so bookings remain off until an admin activates the venue.'
+          : 'Bookings resumed for this activity.');
+      return;
+    }
+    _message('Bookings could not be resumed. Please refresh and try again.');
   }
 
   Future<void> _delete() async {
@@ -1119,7 +1126,7 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
               filled: _inReview)
         ]),
         const SizedBox(height: 10),
-        _active
+        _active && _data['bookingAccept'] != false
             ? const Text.rich(
                 TextSpan(
                   style: TextStyle(
@@ -1136,6 +1143,14 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                   ],
                 ),
               )
+            : _active
+                ? const Text(
+                    'This activity is active, but the venue is disabled by ACTIV Admin and cannot accept bookings until an admin activates the venue.',
+                    style: TextStyle(
+                        fontFamily: 'Satoshi',
+                        fontSize: 12,
+                        color: Color(0xFF303030)),
+                  )
             : _status == 'Inactive'
                 ? const Text.rich(
                     TextSpan(

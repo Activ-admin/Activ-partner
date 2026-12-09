@@ -75,9 +75,7 @@ class _State extends State<VenueActivityListScreen> {
           final status =
               (service['status'] ?? 'draft').toString().toLowerCase();
           final label = status == 'approved'
-              ? (service['isActive'] == false || venue['bookingAccept'] == false
-                  ? 'Inactive'
-                  : 'Active')
+              ? (service['isActive'] == false ? 'Inactive' : 'Active')
               : status == 'draft'
                   ? 'Draft'
                   : ['pending', 'submitted', 'in_review'].contains(status)

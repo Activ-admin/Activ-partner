@@ -4395,12 +4395,73 @@ export class VenuesService {
   }
 
   // Steps 2/3 — Upload images directly to a known activity (by id, not name lookup)
+  private assertActivityImageFilesUnique(
+    existingImages: Array<{ metadata: unknown; url?: string }>,
+    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+  ) {
+    const existingNames = new Set<string>();
+    const existingHashes = new Set<string>();
+    const nameTokens = (value: string) => {
+      const normalized = value.trim().toLowerCase();
+      if (!normalized) return [];
+      const extensionless = normalized.replace(/\.[^./]+$/, "");
+      return [...new Set([normalized, extensionless])];
+    };
+    for (const image of existingImages) {
+      const metadata = this.asRecord(image.metadata);
+      const savedName = String(metadata.originalName ?? "");
+      const urlName = String(image.url ?? "")
+        .split("?")[0]
+        .split("/")
+        .pop() ?? "";
+      let decodedUrlName = urlName;
+      try {
+        decodedUrlName = decodeURIComponent(urlName);
+      } catch {
+        // Keep the encoded basename when it contains malformed escaping.
+      }
+      const hash = String(metadata.contentHash ?? "").trim().toLowerCase();
+      for (const name of [...nameTokens(savedName), ...nameTokens(decodedUrlName)]) {
+        existingNames.add(name);
+      }
+      if (hash) existingHashes.add(hash);
+    }
+    const seenNames = new Set<string>();
+    const seenHashes = new Set<string>();
+    for (const file of incomingFiles) {
+      const names = nameTokens(file.originalName);
+      const hash = file.contentHash.trim().toLowerCase();
+      if (
+        names.some((name) => existingNames.has(name) || seenNames.has(name)) ||
+        (hash && (existingHashes.has(hash) || seenHashes.has(hash)))
+      ) {
+        throw new BadRequestException("Upload different image.");
+      }
+      names.forEach((name) => seenNames.add(name));
+      if (hash) seenHashes.add(hash);
+    }
+  }
+
+  async assertActivityImageFilesUniqueForUpload(
+    serviceId: string,
+    partnerId: string,
+    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+    isAdmin = false,
+  ) {
+    const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
+    this.assertActivityImageFilesUnique(
+      service.partner_venue_images,
+      incomingFiles,
+    );
+  }
+
   async uploadActivityImages(
     serviceId: string,
     newUrls: string[],
     partnerId: string,
     replaceImages = false,
     isAdmin = false,
+    imageMetadata?: Array<{ originalName: string; contentHash: string }>,
   ): Promise<any> {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     return this.prisma.$transaction(async (tx) => {
@@ -4414,6 +4475,9 @@ export class VenuesService {
         where: { venue_service_id: serviceId },
         orderBy: { sort_order: "asc" },
       });
+      if (imageMetadata?.length) {
+        this.assertActivityImageFilesUnique(images, imageMetadata);
+      }
       const nextOrder = (images.at(-1)?.sort_order ?? -1) + 1;
       if (newUrls.length) {
         await tx.partner_venue_images.createMany({
@@ -4425,6 +4489,9 @@ export class VenuesService {
             caption: service.title,
             sort_order: nextOrder + index,
             is_cover: images.length === 0 && index === 0,
+            ...(imageMetadata?.[index]
+              ? { metadata: imageMetadata[index] as runtime.InputJsonValue }
+              : {}),
             updated_at: new Date(),
           })),
         });

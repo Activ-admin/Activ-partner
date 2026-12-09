@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail, Paperclip, Search } from 'lucide-react';
@@ -15,10 +15,15 @@ export const SupportRequests: React.FC = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'All' | 'Pending' | 'In Progress' | 'Resolved' | 'Cancelled'>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [reason, setReason] = useState('');
   const limit = 15;
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
   const statusMutation = useMutation({
     mutationFn: (payload: { status: string; adminNotes?: string }) =>
       supportApi.updateRequest(id!, payload),
@@ -29,8 +34,8 @@ export const SupportRequests: React.FC = () => {
     },
   });
   const list = useQuery({
-    queryKey: ['support-requests', page],
-    queryFn: () => supportApi.getRequests({ page, limit }),
+    queryKey: ['support-requests', page, debouncedSearch],
+    queryFn: () => supportApi.getRequests({ page, limit, search: debouncedSearch || undefined }),
     enabled: !id,
   });
   const detail = useQuery({
@@ -56,9 +61,9 @@ export const SupportRequests: React.FC = () => {
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="Search by email, phone or subject..."
+              placeholder="Search by Email and Subject."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               className="input pl-9 w-72"
             />
           </div>
@@ -143,14 +148,7 @@ export const SupportRequests: React.FC = () => {
         const tabFiltered = tabMap[activeTab]
           ? items.filter((item) => item.status?.toLowerCase() === tabMap[activeTab])
           : items;
-        const q = search.trim().toLowerCase();
-        const filtered = q
-          ? tabFiltered.filter(
-              (item) =>
-                item.subject?.toLowerCase().includes(q) ||
-                item.message?.toLowerCase().includes(q),
-            )
-          : tabFiltered;
+        const filtered = tabFiltered;
 
         return (
           <div className="bg-white rounded-xl border border-gray-100">

@@ -49,6 +49,8 @@ export const VenuesList: React.FC = () => {
         limit,
         partnerId,
       }),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const venues: Venue[] = data?.data?.data?.items ?? [];

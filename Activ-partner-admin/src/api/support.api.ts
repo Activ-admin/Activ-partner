@@ -11,7 +11,7 @@ export interface SupportRequest {
 }
 
 export const supportApi = {
-  getRequests: (params: { page: number; limit: number }) =>
+  getRequests: (params: { page: number; limit: number; search?: string }) =>
     api.get<{ data: { items: SupportRequest[]; total: number } }>('/support/email', { params }),
   getRequestById: (id: string) => api.get<{ data: SupportRequest }>(`/support/email/${encodeURIComponent(id)}`),
   updateRequest: (id: string, data: { status?: string; adminNotes?: string }) =>

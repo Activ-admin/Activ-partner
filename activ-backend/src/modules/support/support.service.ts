@@ -239,6 +239,24 @@ export class SupportService {
             OR: [
               { subject: { contains: pagination.search, mode: 'insensitive' } },
               { message: { contains: pagination.search, mode: 'insensitive' } },
+              {
+                partners: {
+                  is: {
+                    partner_business_profiles: {
+                      is: { email: { contains: pagination.search, mode: 'insensitive' } },
+                    },
+                  },
+                },
+              },
+              {
+                partners: {
+                  is: {
+                    venues: {
+                      some: { name: { contains: pagination.search, mode: 'insensitive' } },
+                    },
+                  },
+                },
+              },
             ],
           }
         : {}),

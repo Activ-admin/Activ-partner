@@ -27,9 +27,22 @@ export class AuditLogInterceptor implements NestInterceptor {
     const decision = ['approved', 'rejected', 'pending', 'suspended', 'verified', 'active', 'inactive']
       .includes(requestedStatus) ? requestedStatus : undefined;
     const write = (outcome: 'success' | 'failed', statusCode: number, result?: any) => {
-      const targetId = request.params?.id || request.params?.venueId || request.params?.partnerId ||
-        result?.data?.id || result?.data?.venueId || result?.id || '';
+      const activityId = request.params?.serviceId || request.params?.activityId ||
+        (segments.includes('activities') ? request.params?.id : undefined);
+      const directTargetId = request.params?.venueId || request.params?.partnerId ||
+        result?.data?.venueId || result?.venueId ||
+        (!activityId
+          ? request.params?.id || result?.data?.id || result?.id
+          : '');
       void this.prisma.$transaction(async (tx) => {
+        let targetId = directTargetId;
+        if (!targetId && resource === 'venues' && typeof activityId === 'string') {
+          const service = await tx.partner_venue_services.findUnique({
+            where: { id: activityId },
+            select: { venue_id: true },
+          });
+          targetId = service?.venue_id || '';
+        }
         // The request may have deleted its own actor. Lock an existing user
         // until the audit insert completes so concurrent deletions are safe too.
         const [actor] = actorId
