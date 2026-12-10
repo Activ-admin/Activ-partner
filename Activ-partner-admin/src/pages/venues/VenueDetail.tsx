@@ -873,10 +873,11 @@ export const VenueDetail: React.FC = () => {
                 {partnerId && (
                   <button
                     type="button"
-                    className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap"
+                    className="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5"
+                    aria-label="Edit bank details"
                     onClick={() => setPartnerEditorSection('bank')}
                   >
-                    Review bank accounts
+                    <Pencil size={14} /> Edit
                   </button>
                 )}
               </div>
