@@ -250,7 +250,7 @@ export function FinancialPoliciesPage() {
           if (!holidayDate || !holidayName.trim() || !holidayReason.trim()) return toast.error('Date, description and audit reason are required');
           addHoliday.mutate();
         }}>
-          <input aria-label="Holiday date" type="date" className="rounded border p-2" value={holidayDate} onChange={event => setHolidayDate(event.target.value)} required />
+          <DateTimePicker showTime={false} placeholder="dd-mm-yyyy" value={holidayDate} onChange={setHolidayDate} />
           <input aria-label="Holiday description" className="rounded border p-2" placeholder="Holiday description" value={holidayName} onChange={event => setHolidayName(event.target.value)} required />
           <input aria-label="Holiday audit reason" className="rounded border p-2" placeholder="Approval / audit reason" value={holidayReason} onChange={event => setHolidayReason(event.target.value)} required />
           <button className="btn-primary" disabled={addHoliday.isPending}>Add</button>

@@ -5,6 +5,7 @@ interface DateTimePickerProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  showTime?: boolean;
 }
 
 const MONTHS = [
@@ -16,6 +17,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   value,
   onChange,
   placeholder = 'dd-mm-yyyy --:--',
+  showTime = true,
 }) => {
   const [open, setOpen] = useState(false);
 
@@ -41,12 +43,20 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
     if (!val) return '';
     const d = new Date(val);
     if (Number.isNaN(d.getTime())) return val;
+    if (!showTime) {
+      return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
+    }
     const h = d.getHours() % 12 || 12;
     const ap = d.getHours() >= 12 ? 'PM' : 'AM';
     return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(h)}:${pad(d.getMinutes())} ${ap}`;
   };
 
   const handleConfirm = () => {
+    if (!showTime) {
+      onChange(`${viewYear}-${pad(viewMonth + 1)}-${pad(selectedDay)}`);
+      setOpen(false);
+      return;
+    }
     let h24 = hour12 % 12;
     if (ampm === 'PM') h24 += 12;
     const iso = `${viewYear}-${pad(viewMonth + 1)}-${pad(selectedDay)}T${pad(h24)}:${pad(minute)}`;
@@ -77,7 +87,9 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-gray-900">Select Date &amp; Time</h3>
+              <h3 className="text-lg font-semibold text-gray-900">
+                {showTime ? 'Select Date & Time' : 'Select Date'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -153,46 +165,49 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
             </div>
 
             {/* Time */}
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div>
-                <span className="text-xs font-medium text-gray-500 block mb-1">Hour</span>
-                <select
-                  value={hour12}
-                  onChange={(e) => setHour12(Number(e.target.value))}
-                  className="input text-center bg-white"
-                >
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                    <option key={h} value={h}>{pad(h)}</option>
-                  ))}
-                </select>
+            {showTime && (
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div>
+                  <span className="text-xs font-medium text-gray-500 block mb-1">Hour</span>
+                  <select
+                    value={hour12}
+                    onChange={(e) => setHour12(Number(e.target.value))}
+                    className="input text-center bg-white"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                      <option key={h} value={h}>{pad(h)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <span className="text-xs font-medium text-gray-500 block mb-1">Minute</span>
+                  <select
+                    value={minute}
+                    onChange={(e) => setMinute(Number(e.target.value))}
+                    className="input text-center bg-white"
+                  >
+                    {Array.from({ length: 60 }, (_, i) => i).map((m) => (
+                      <option key={m} value={m}>{pad(m)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <span className="text-xs font-medium text-gray-500 block mb-1">AM / PM</span>
+                  <select
+                    value={ampm}
+                    onChange={(e) => setAmpm(e.target.value as 'AM' | 'PM')}
+                    className="input text-center bg-white"
+                  >
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <span className="text-xs font-medium text-gray-500 block mb-1">Minute</span>
-                <select
-                  value={minute}
-                  onChange={(e) => setMinute(Number(e.target.value))}
-                  className="input text-center bg-white"
-                >
-                  {Array.from({ length: 60 }, (_, i) => i).map((m) => (
-                    <option key={m} value={m}>{pad(m)}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <span className="text-xs font-medium text-gray-500 block mb-1">AM / PM</span>
-                <select
-                  value={ampm}
-                  onChange={(e) => setAmpm(e.target.value as 'AM' | 'PM')}
-                  className="input text-center bg-white"
-                >
-                  <option value="AM">AM</option>
-                  <option value="PM">PM</option>
-                </select>
-              </div>
-            </div>
+            )}
 
             <p className="text-center text-sm font-medium text-gray-800">
-              Selected: {pad(selectedDay)}-{pad(viewMonth + 1)}-{viewYear} {pad(hour12)}:{pad(minute)} {ampm}
+              Selected: {pad(selectedDay)}-{pad(viewMonth + 1)}-{viewYear}
+              {showTime ? ` ${pad(hour12)}:${pad(minute)} ${ampm}` : ''}
             </p>
 
             <div className="flex gap-3">
