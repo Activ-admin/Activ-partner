@@ -215,7 +215,15 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       }
       case 'legal': {
         const payload = new FormData();
-        for (const [key, value] of Object.entries(readChanges(form, legalFields, partner))) payload.append(key, String(value));
+        const changes = readChanges(form, legalFields, partner);
+        const panCard = documentChanges.panCard;
+        if (panCard !== null && (panCard || changes.panNumber !== undefined)) {
+          const panNumber = String(changes.panNumber ?? fieldValue(partner, 'panNumber')).trim();
+          const hasPanCard = Boolean(panCard || fieldValue(partner, 'panCardUrl'));
+          if (hasPanCard && !panNumber) throw new Error('Enter the PAN number for the PAN card.');
+          if (panNumber && !hasPanCard) throw new Error('Upload a PAN card for the PAN number.');
+        }
+        for (const [key, value] of Object.entries(changes)) payload.append(key, String(value));
         for (const [fileKey, , , clearKey] of documents) {
           const change = documentChanges[fileKey];
           if (change) payload.append(fileKey, change);

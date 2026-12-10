@@ -15,6 +15,7 @@ import {
   UploadedFile,
   UseInterceptors,
   BadRequestException,
+  NotFoundException,
   ForbiddenException,
   CallHandler,
   ExecutionContext,
@@ -228,7 +229,12 @@ export class VenuesController {
       legalData.aadhaarName = body.aadhaarName;
     if (body.aadhaarNumber !== undefined)
       legalData.aadhaarNumber = body.aadhaarNumber;
-    if (body.panNumber !== undefined) legalData.panNumber = body.panNumber;
+    if (body.panNumber !== undefined) {
+      if (typeof body.panNumber !== "string") {
+        throw new BadRequestException("PAN number must be a string.");
+      }
+      legalData.panNumber = body.panNumber.trim() || null;
+    }
     if (body.gstNumber !== undefined) {
       if (
         typeof body.gstNumber !== "string" ||
@@ -1010,11 +1016,22 @@ export class VenuesController {
       originalName: String(file.originalname || "image").trim(),
       contentHash: createHash("sha256").update(file.buffer).digest("hex"),
     }));
+    const replacing = replaceImages === "true";
     await this.venuesService.assertActivityImageFilesUniqueForUpload(
       serviceId,
       user.id,
       imageMetadata,
       user.role === UserRole.ADMIN,
+      replacing,
+      async url => {
+        try {
+          const { bytes } = await this.cloudinaryService.downloadDocument(url);
+          return createHash("sha256").update(bytes).digest("hex");
+        } catch (error) {
+          if (error instanceof BadRequestException || error instanceof NotFoundException) return undefined;
+          throw error;
+        }
+      },
     );
     const urls = await this.cloudinaryService.uploadFiles(
       files,
@@ -1025,7 +1042,7 @@ export class VenuesController {
       serviceId,
       urls,
       user.id,
-      replaceImages === "true",
+      replacing,
       user.role === UserRole.ADMIN,
       imageMetadata,
     );

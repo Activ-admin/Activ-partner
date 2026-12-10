@@ -1,15 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { VenuesController } from './venues.controller';
+import { VenuesService } from './venues.service';
 
 describe('activity photo review uploads', () => {
-  const venuesService = { uploadActivityImages: jest.fn() };
-  const cloudinaryService = { uploadFiles: jest.fn() };
+  const findManagedActivity = jest.fn();
+  const venuesService = Object.assign(Object.create(VenuesService.prototype), {
+    uploadActivityImages: jest.fn(), findManagedActivity,
+  });
+  const cloudinaryService = { uploadFiles: jest.fn(), downloadDocument: jest.fn() };
   const controller = Object.assign(Object.create(VenuesController.prototype), {
     venuesService, cloudinaryService,
   }) as VenuesController;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    findManagedActivity.mockResolvedValue({ partner_venue_images: [] });
     cloudinaryService.uploadFiles.mockResolvedValue(['photo-url']);
     venuesService.uploadActivityImages.mockResolvedValue({ id: 'activity', imageUrls: ['photo-url'] });
   });
@@ -18,14 +24,14 @@ describe('activity photo review uploads', () => {
     const files = [{ buffer: Buffer.from('photo') }] as Express.Multer.File[];
     await controller.uploadActivityImages('activity', { id: 'partner' }, files, 'true');
     expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
-      'activity', ['photo-url'], 'partner', true, false,
+      'activity', ['photo-url'], 'partner', true, false, expect.any(Array),
     );
   });
 
   it('preserves append behavior for other callers', async () => {
     await controller.uploadActivityImages('activity', { id: 'partner' }, [{ buffer: Buffer.from('photo') }] as Express.Multer.File[]);
     expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
-      'activity', ['photo-url'], 'partner', false, false,
+      'activity', ['photo-url'], 'partner', false, false, expect.any(Array),
     );
   });
 
@@ -33,7 +39,7 @@ describe('activity photo review uploads', () => {
     const files = [{ buffer: Buffer.from('photo') }] as Express.Multer.File[];
     await controller.uploadActivityImages('activity', { id: 'admin', role: 'admin' }, files);
     expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
-      'activity', ['photo-url'], 'admin', false, true,
+      'activity', ['photo-url'], 'admin', false, true, expect.any(Array),
     );
   });
 
@@ -49,16 +55,26 @@ describe('activity photo review uploads', () => {
       originalname, buffer: Buffer.from('same photo'),
     })) as Express.Multer.File[];
     await expect(controller.uploadActivityImages('activity', { id: 'partner' }, files))
-      .rejects.toThrow('Photo already added');
+      .rejects.toThrow('Upload different image.');
     expect(cloudinaryService.uploadFiles).not.toHaveBeenCalled();
     expect(venuesService.uploadActivityImages).not.toHaveBeenCalled();
   });
 
-  it('allows different photos with the same filename', async () => {
-    const files = ['first photo', 'second photo'].map(content => ({
-      originalname: 'photo.jpg', buffer: Buffer.from(content),
-    })) as Express.Multer.File[];
-    await controller.uploadActivityImages('activity', { id: 'partner' }, files);
-    expect(cloudinaryService.uploadFiles).toHaveBeenCalledWith(files, 'activ/services', 'image');
+  it('rejects a renamed copy of a legacy photo and allows it after removal', async () => {
+    const bytes = Buffer.from('same photo');
+    const url = 'https://res.cloudinary.com/example/image/upload/legacy.jpg';
+    findManagedActivity.mockResolvedValueOnce({ partner_venue_images: [{ url, metadata: null }] });
+    cloudinaryService.downloadDocument.mockResolvedValueOnce({ bytes });
+    const files = [{ originalname: 'renamed.jpg', buffer: bytes }] as Express.Multer.File[];
+    await expect(controller.uploadActivityImages('activity', { id: 'admin', role: 'admin' }, files))
+      .rejects.toThrow('Upload different image.');
+    expect(cloudinaryService.downloadDocument).toHaveBeenCalledWith(url);
+    expect(cloudinaryService.uploadFiles).not.toHaveBeenCalled();
+
+    await controller.uploadActivityImages('activity', { id: 'admin', role: 'admin' }, files);
+    expect(venuesService.uploadActivityImages).toHaveBeenCalledWith(
+      'activity', ['photo-url'], 'admin', false, true,
+      [{ originalName: 'renamed.jpg', contentHash: createHash('sha256').update(bytes).digest('hex') }],
+    );
   });
 });

@@ -5,8 +5,8 @@ import { VenuesController } from './venues.controller';
 import { VenuesService } from './venues.service';
 
 describe('venue document review', () => {
-  const legal = { upsert: jest.fn(), updateMany: jest.fn() };
-  const businessProfile = { upsert: jest.fn() };
+  const legal = { upsert: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn() };
+  const businessProfile = { upsert: jest.fn().mockResolvedValue({}) };
   const venue = {
     partner_id: 'owner', partners: { id: 'owner' }, review_status: VenueStatus.APPROVED,
   };
@@ -15,11 +15,29 @@ describe('venue document review', () => {
       venues: { findUnique: jest.fn().mockResolvedValue(venue) },
       partner_venue_legal_documents: legal,
       partner_business_profiles: businessProfile,
-      $transaction: async () => [null, {}],
+      $transaction: async (work: Function) => work({
+        $queryRaw: jest.fn(),
+        partner_venue_legal_documents: legal,
+        partner_business_profiles: businessProfile,
+      }),
     },
   }) as VenuesService;
 
   beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    [{ panCardUrl: '/pan.pdf' }, 'Enter the PAN number for the PAN card.'],
+    [{ panNumber: 'ABCDE1234F' }, 'Upload a PAN card for the PAN number.'],
+  ] as const)('rejects an incomplete PAN pair', async (data, message) => {
+    await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
+    expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it('allows a replacement using the saved PAN number', async () => {
+    legal.findUnique.mockResolvedValueOnce({ pan_number: 'ABCDE1234F' });
+    await service.saveLegalInfo('venue', 'owner', { panCardUrl: '/pan.pdf' });
+    expect(legal.upsert.mock.calls[0][0].update).toMatchObject({ pan_card_url: '/pan.pdf' });
+  });
 
   it('clears the PAN card and number from both records on removal', async () => {
     const controller = Object.assign(Object.create(VenuesController.prototype), {

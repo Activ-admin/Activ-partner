@@ -129,6 +129,36 @@ it('uses one service editor to save details, upload a batch and remove a saved p
   client.clear();
 });
 
+it('requires the PAN number and card together', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved', partner: { id: 'owner' },
+  } } } as any);
+  vi.mocked(venuesApi.updateLegal).mockResolvedValue({} as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit KYC documents' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit KYC documents' }));
+  const save = () => fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  const number = dialog.getByLabelText('PAN number');
+
+  fireEvent.change(number, { target: { value: 'ABCDE1234F' } });
+  save();
+  await dialog.findByText('Upload a PAN card for the PAN number.');
+  fireEvent.change(number, { target: { value: '' } });
+  const file = new File(['card'], 'pan.png', { type: 'image/png' });
+  fireEvent.change(dialog.getByLabelText('PAN card'), { target: { files: [file] } });
+  save();
+  await dialog.findByText('Enter the PAN number for the PAN card.');
+  expect(venuesApi.updateLegal).not.toHaveBeenCalled();
+
+  fireEvent.change(number, { target: { value: 'ABCDE1234F' } });
+  save();
+  await waitFor(() => expect(venuesApi.updateLegal).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(venuesApi.updateLegal).mock.calls[0];
+  expect(payload.get('panCard')).toEqual(file);
+  expect(payload.get('panNumber')).toBe('ABCDE1234F');
+  client.clear();
+});
+
 it('stages KYC removals and lets admins discard a selected replacement', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved',
