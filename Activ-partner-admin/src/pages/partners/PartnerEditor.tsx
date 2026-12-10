@@ -434,7 +434,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                   const err = key === 'confirmAccountNumber' && val && val !== bank.accountNumber
                     ? 'Account numbers must match.' : validateBankField(key, val);
                   const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
-                  const isInvalid = Boolean(err && (val || attemptedSubmit || key === 'accountNumber'));
+                  const isInvalid = Boolean(err && (val || attemptedSubmit || (bank !== draftBank && key === 'accountNumber')));
                   return (
                     <div key={key}>
                       <label className="block text-sm text-gray-600 space-y-1">
@@ -504,7 +504,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
             </fieldset>)}
             <button type="button" className="btn-secondary"
               disabled={Boolean(draftBank || Object.keys(changes).length)}
-              onClick={() => setDraftBank({ accountHolderName: '', bankName: '', accountNumber: '', confirmAccountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: false, rejectionReason: '' })}>Add bank account</button>
+              onClick={() => {
+                setAttemptedSubmit(false);
+                setDraftBank({ accountHolderName: '', bankName: '', accountNumber: '', confirmAccountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: false, rejectionReason: '' });
+              }}>Add bank account</button>
           </section>}
         </fieldset>
         {hasUnsupportedBankEdits && (

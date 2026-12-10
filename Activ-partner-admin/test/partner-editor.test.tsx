@@ -237,10 +237,10 @@ it('displays human-readable formatted status labels for bank status and account 
   expect(bankStatusButton.textContent).toContain('Approved');
 });
 
-it('shows required and format errors for a new account number', async () => {
+it('keeps a new account number neutral until input or submission', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Add bank account' }));
-  expect(screen.getByText('Account number is required')).toBeTruthy();
+  expect(screen.queryByText('Account number is required')).toBeNull();
   const number = screen.getAllByLabelText('Account number', { exact: true }).at(-1)! as HTMLInputElement;
   fireEvent.change(number, { target: { value: 'iui87i98o' } });
   expect(number.value).toBe('8798');
