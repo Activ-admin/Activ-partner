@@ -15,7 +15,7 @@ import { AdminNotificationsService } from "../admin-notifications/admin-notifica
 import { AdminNotificationType } from "../../common/domain-types";
 import { PartnerEmailService } from "../mail/partner-email.service";
 import { ConfigService } from "@nestjs/config";
-import { encryptBankAccountNumber } from "../../common/security/bank-data-crypto";
+import { decryptBankAccountNumber, encryptBankAccountNumber } from "../../common/security/bank-data-crypto";
 import {
   normalizeBankAccountType,
   validateRazorpaySettlementEligibility,
@@ -341,6 +341,37 @@ export class BankAccountsService {
           })
         : null;
     return this.map(record, reviewer?.name?.trim() || null, !partnerId);
+  }
+
+  async revealAccountNumber(id: string, adminId: string): Promise<string> {
+    const record = await this.prisma.partner_bank_accounts.findUnique({
+      where: { id },
+      select: { account_number: true, account_number_ciphertext: true },
+    });
+    if (!record) throw new NotFoundException("Bank account record not found");
+
+    let accountNumber = record.account_number;
+    if (record.account_number_ciphertext) {
+      try {
+        accountNumber = decryptBankAccountNumber(record.account_number_ciphertext, [
+          this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY"),
+          this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY_PREVIOUS"),
+        ]);
+      } catch {
+        throw new ServiceUnavailableException("The saved account number could not be decrypted.");
+      }
+    }
+    if (!accountNumber) throw new NotFoundException("No account number is saved.");
+    await this.prisma.audit_events.create({
+      data: {
+        id: randomUUID(),
+        actor_id: adminId,
+        action: "BANK_ACCOUNT_NUMBER_VIEWED",
+        entity_type: "PARTNER_BANK_ACCOUNT",
+        entity_id: id,
+      },
+    });
+    return accountNumber;
   }
 
   async markVerifiedScreenSeen(id: string, partnerId: string) {

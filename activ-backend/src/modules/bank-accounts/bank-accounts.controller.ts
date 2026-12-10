@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  Header,
   UploadedFile,
   UseInterceptors,
   BadRequestException,
@@ -217,6 +218,18 @@ export class BankAccountsController {
   async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     const data = await this.bankAccountsService.findOne(id, user.role === UserRole.ADMIN ? undefined : user.id);
     return { message: 'Bank account fetched successfully', data };
+  }
+
+  @Get(':id/account-number')
+  @Roles(UserRole.ADMIN)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Reveal a bank account number (Admin only)' })
+  async revealAccountNumber(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() admin: any,
+  ) {
+    const accountNumber = await this.bankAccountsService.revealAccountNumber(id, admin.id);
+    return { data: { accountNumber } };
   }
 
   @Patch(':id/review')

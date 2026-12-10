@@ -3,6 +3,7 @@ import { BankAccountStatus } from "../../common/domain-types";
 import { SUPPORTED_BANK_ACCOUNT_TYPES } from "./dto/submit-bank-account.dto";
 import { BankAccountsController } from "./bank-accounts.controller";
 import { UserRole } from "../../common/enums/user-role.enum";
+import { encryptBankAccountNumber } from "../../common/security/bank-data-crypto";
 
 describe("bank account persistence", () => {
   const dto = {
@@ -71,6 +72,26 @@ describe("bank account persistence", () => {
       { send: jest.fn().mockResolvedValue(true) } as any,
       { get: jest.fn(() => Buffer.alloc(32, 1).toString("base64")) } as any,
     );
+  });
+
+  it("reveals the encrypted account number to admins and audits without recording the number", async () => {
+    const controller = new BankAccountsController(service, {} as any);
+    const encrypted = encryptBankAccountNumber(dto.accountNumber, Buffer.alloc(32, 1).toString("base64"));
+    prisma.partner_bank_accounts.findUnique.mockResolvedValue({
+      account_number: null, account_number_ciphertext: encrypted,
+    });
+    expect(Reflect.getMetadata("roles", controller.revealAccountNumber)).toEqual([UserRole.ADMIN]);
+    await expect(controller.revealAccountNumber("account", { id: "admin" })).resolves.toEqual({
+      data: { accountNumber: dto.accountNumber },
+    });
+    expect(prisma.audit_events.create).toHaveBeenCalledWith({
+      data: {
+        id: expect.any(String), actor_id: "admin", action: "BANK_ACCOUNT_NUMBER_VIEWED",
+        entity_type: "PARTNER_BANK_ACCOUNT", entity_id: "account",
+      },
+    });
+    prisma.audit_events.create.mockRejectedValueOnce(new Error("Audit unavailable"));
+    await expect(controller.revealAccountNumber("account", { id: "admin" })).rejects.toThrow("Audit unavailable");
   });
 
   it("reads earnings from canonical ledger and settlement records without folding in manual payouts", async () => {

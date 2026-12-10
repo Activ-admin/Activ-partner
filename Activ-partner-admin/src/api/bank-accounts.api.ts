@@ -37,6 +37,9 @@ export const bankAccountsApi = {
 
   getById: (id: string) => api.get(`/bank-accounts/${id}`),
 
+  revealAccountNumber: (id: string) =>
+    api.get<{ data: { accountNumber: string } }>(`/bank-accounts/${id}/account-number`),
+
   review: (id: string, data: { status: 'approved' | 'rejected'; rejectionReason?: string }) =>
     api.patch(`/bank-accounts/${id}/review`, data),
 };

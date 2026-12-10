@@ -13,6 +13,8 @@ vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), upd
 vi.mock('../src/api/bank-accounts.api', () => ({
   bankAccountsApi: {
     submitForPartner: vi.fn(),
+    getById: vi.fn().mockResolvedValue({ data: { data: {} } }),
+    revealAccountNumber: vi.fn(),
     lookupIfsc: vi.fn().mockResolvedValue({ data: { data: { bank: 'HDFC Bank', branch: 'Kormangala' } } }),
   },
 }));
@@ -87,14 +89,40 @@ it('keeps the form open with edits after a failed save', async () => {
   expect((screen.getByLabelText('Login email') as HTMLInputElement).value).toBe('used@example.com');
 });
 
-it('shows only the last four digits of an encrypted saved account', async () => {
+it('masks the saved number until an admin reveals it and can hide it again', async () => {
   vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
     id: 'partner', bankAccounts: [{ id: 'bank', accountNumber: null, accountNumberLast4: '7890' }],
   } } } as any);
+  vi.mocked(bankAccountsApi.revealAccountNumber).mockResolvedValue({
+    data: { data: { accountNumber: '1234567890' } },
+  } as any);
   show();
   const number = await screen.findByLabelText('Account number') as HTMLInputElement;
   expect(number.value).toBe('•••• 7890');
   expect(number.readOnly).toBe(true);
+  expect(screen.queryByText('Account number is unavailable in this form.')).toBeNull();
+  expect(bankAccountsApi.revealAccountNumber).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Show full number' }));
+  await screen.findAllByDisplayValue('1234567890');
+  const confirmation = screen.getByLabelText('Confirm account number') as HTMLInputElement;
+  expect(confirmation.value).toBe('1234567890');
+  expect(confirmation.readOnly).toBe(true);
+  expect(bankAccountsApi.revealAccountNumber).toHaveBeenCalledWith('bank');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide full number' }));
+  expect(number.value).toBe('•••• 7890');
+  expect(confirmation.value).toBe('•••• 7890');
+});
+
+it('looks up the masked number when older partner data omits it', async () => {
+  vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
+    id: 'partner', bankAccounts: [{ id: 'bank', accountNumber: null }],
+  } } } as any);
+  vi.mocked(bankAccountsApi.getById).mockResolvedValueOnce({ data: { data: {
+    accountNumber: 'XXXX XXXX 7890',
+  } } } as any);
+  show();
+  expect(await screen.findAllByDisplayValue('•••• 7890')).toHaveLength(2);
+  expect(bankAccountsApi.getById).toHaveBeenCalledWith('bank');
   expect(screen.queryByText('Account number is unavailable in this form.')).toBeNull();
 });
 

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Eye, EyeOff } from 'lucide-react';
 import { PartnerDocumentUpload } from './PartnerDocumentUpload';
 import { FilePicker } from '../../components/ui/FilePicker';
 import { partnersApi, type PartnerDocumentKind } from '../../api/partners.api';
@@ -150,11 +151,26 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const { success, error } = useToast();
   const [changes, setChanges] = useState<Record<string, string>>({});
   const [banks, setBanks] = useState<Bank[] | null>(null);
+  const [revealedNumber, setRevealedNumber] = useState<{ id: string; value: string } | null>(null);
+  const [revealingId, setRevealingId] = useState<string | null>(null);
   const [draftBank, setDraftBank] = useState<Bank | null>(null);
   const [cheque, setCheque] = useState<File | null>(null);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const query = useQuery({ queryKey: ['partner', id], queryFn: () => partnersApi.getById(id) });
   const partner = query.data?.data?.data;
+  const missingNumberIds = section === 'profile' ? [] : ((partner?.bankAccounts ?? []) as Bank[])
+    .filter(bank => bank.id && !bank.accountNumber && !bank.accountNumberLast4)
+    .map(bank => bank.id!);
+  const numberQueries = useQueries({
+    queries: missingNumberIds.map(bankId => ({
+      queryKey: ['bank-account-last4', bankId],
+      queryFn: async () => {
+        const { data } = await bankAccountsApi.getById(bankId);
+        return String(data.data?.accountNumber ?? '').match(/\d{4}$/)?.[0] ?? null;
+      },
+    })),
+  });
+  const bankNumbers = new Map(missingNumberIds.map((bankId, index) => [bankId, numberQueries[index]]));
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -288,6 +304,20 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
 
   const close = () => { if (!mutation.isPending && !uploadingRef.current) onClose(); };
 
+  const toggleAccountNumber = async (bankId: string) => {
+    setRevealedNumber(null);
+    if (revealedNumber?.id === bankId) return;
+    setRevealingId(bankId);
+    try {
+      const { data } = await bankAccountsApi.revealAccountNumber(bankId);
+      setRevealedNumber({ id: bankId, value: data.data.accountNumber });
+    } catch {
+      error('Unable to show the full account number.');
+    } finally {
+      setRevealingId(null);
+    }
+  };
+
   const documentFields: Record<string, { kind: PartnerDocumentKind; label: string }> = {
     avatarUrl: { kind: 'avatar', label: 'profile photo' },
     panCardUrl: { kind: 'pan', label: 'PAN document' },
@@ -399,6 +429,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                       return;
                     }
                     const remaining = accounts.filter((_, i) => i !== index);
+                    if (revealedNumber?.id === bank.id) setRevealedNumber(null);
                     if (bank.isPrimary && remaining.length > 0 && !remaining.some(b => b.isPrimary)) {
                       remaining[0] = { ...remaining[0], isPrimary: true };
                     }
@@ -431,41 +462,55 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                     );
                   }
                   const val = bank[key] ?? '';
+                  const bankNumber = bank.id ? bankNumbers.get(bank.id) : undefined;
+                  const lastFour = bank.accountNumberLast4 || bankNumber?.data;
+                  const fullNumber = revealedNumber && revealedNumber.id === bank.id ? revealedNumber.value : null;
                   const showMaskedNumber = bank !== draftBank && !bank.accountNumber &&
-                    Boolean(bank.accountNumberLast4) && (key === 'accountNumber' || key === 'confirmAccountNumber');
+                    (key === 'accountNumber' || key === 'confirmAccountNumber') && Boolean(lastFour || fullNumber || bankNumber?.isPending);
                   const err = showMaskedNumber ? null : key === 'confirmAccountNumber' && val && val !== bank.accountNumber
                     ? 'Account numbers must match.' : validateBankField(key, val);
                   const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
                   const isInvalid = Boolean(err && (val || attemptedSubmit || (bank !== draftBank && key === 'accountNumber')));
+                  const canReveal = key === 'accountNumber' && bank.id && !bank.accountNumber && (lastFour || fullNumber);
                   return (
                     <div key={key}>
-                      <label className="block text-sm text-gray-600 space-y-1">
-                        <span>{label}</span>
-                        <input
-                          className={`input w-full ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
-                          value={showMaskedNumber && key === 'accountNumber' ? `•••• ${bank.accountNumberLast4}` : val}
-                          readOnly={showMaskedNumber}
-                          aria-invalid={isInvalid || undefined}
-                          disabled={bank === draftBank && key === 'cancelledChequeUrl'}
-                          maxLength={maxLength}
-                          inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
-                          required={bank === draftBank && ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
-                          placeholder={
-                            showMaskedNumber ? '' : key === 'accountHolderName'
-                              ? 'Rahul Sharma'
-                              : key === 'bankName'
-                              ? 'HDFC Bank'
-                              : key === 'accountNumber' || key === 'confirmAccountNumber'
-                              ? '1234567890'
-                              : key === 'ifscCode'
-                              ? 'HDFC0001234'
-                              : key === 'branchName'
-                              ? 'Kormangala, Bengaluru'
-                              : undefined
-                          }
-                          onChange={event => handleBankInputChange(index, key, event.target.value)}
-                        />
-                      </label>
+                      <div className="relative">
+                        <label className="block text-sm text-gray-600 space-y-1">
+                          <span>{label}</span>
+                          <input
+                            className={`input w-full ${canReveal ? 'pr-12' : ''} ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
+                            value={showMaskedNumber ? fullNumber ?? (lastFour ? `•••• ${lastFour}` : '') : val}
+                            readOnly={showMaskedNumber}
+                            aria-invalid={isInvalid || undefined}
+                            disabled={bank === draftBank && key === 'cancelledChequeUrl'}
+                            maxLength={maxLength}
+                            inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
+                            required={bank === draftBank && ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
+                            placeholder={
+                              showMaskedNumber ? (key === 'accountNumber' && bankNumber?.isPending ? 'Loading saved number…' : '') : key === 'accountHolderName'
+                                ? 'Rahul Sharma'
+                                : key === 'bankName'
+                                ? 'HDFC Bank'
+                                : key === 'accountNumber' || key === 'confirmAccountNumber'
+                                ? '1234567890'
+                                : key === 'ifscCode'
+                                ? 'HDFC0001234'
+                                : key === 'branchName'
+                                ? 'Kormangala, Bengaluru'
+                                : undefined
+                            }
+                            onChange={event => handleBankInputChange(index, key, event.target.value)}
+                          />
+                        </label>
+                        {canReveal && (
+                          <button type="button" className="absolute bottom-0 right-1 inline-flex h-10 w-10 items-center justify-center rounded-md text-gray-500 hover:text-primary-700 focus-visible:outline focus-visible:outline-primary-600 disabled:opacity-50"
+                            aria-label={fullNumber ? 'Hide full number' : 'Show full number'}
+                            aria-busy={revealingId === bank.id || undefined}
+                            disabled={revealingId !== null} onClick={() => void toggleAccountNumber(bank.id!)}>
+                            {fullNumber ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                          </button>
+                        )}
+                      </div>
                       {isInvalid && <p role="alert" className="text-xs text-red-600 mt-1">
                         {key === 'accountNumber' && !val && bank !== draftBank
                           ? 'Account number is unavailable in this form.' : err}
