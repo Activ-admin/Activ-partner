@@ -865,19 +865,30 @@ export const VenueDetail: React.FC = () => {
           
           {/* Bank Details */}
           <div className="bg-white rounded-xl border border-gray-100 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                <Landmark size={16} className="text-gray-400" /> Bank Details
-              </h3>
-              {bankAccount?.status ? (
-                <Badge status={bankAccount.status} />
-              ) : (
-                <span className="text-xs text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full font-medium">
-                  Not Submitted
-                </span>
-              )}
-              {partnerId && <button type="button" className="btn-secondary inline-flex items-center gap-1.5"
-                onClick={() => setPartnerEditorSection('bank')}>Review bank accounts</button>}
+            <div className="space-y-2 mb-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2 whitespace-nowrap">
+                  <Landmark size={16} className="text-gray-400 shrink-0" /> Bank Details
+                </h3>
+                {partnerId && (
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap"
+                    onClick={() => setPartnerEditorSection('bank')}
+                  >
+                    Review bank accounts
+                  </button>
+                )}
+              </div>
+              <div>
+                {bankAccount?.status ? (
+                  <Badge status={bankAccount.status} />
+                ) : (
+                  <span className="inline-block text-xs text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full font-medium whitespace-nowrap">
+                    Not Submitted
+                  </span>
+                )}
+              </div>
             </div>
             {bankAccount ? (
               <div className="space-y-3">

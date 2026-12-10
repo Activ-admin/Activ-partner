@@ -33,6 +33,7 @@ import {
   FileInterceptor,
   FileFieldsInterceptor,
 } from "@nestjs/platform-express";
+import { createHash } from "crypto";
 import { memoryStorage } from "multer";
 import { createHash } from "crypto";
 import { plainToInstance } from "class-transformer";
@@ -1465,6 +1466,37 @@ export class VenuesController {
     @UploadedFiles() files: Express.Multer.File[],
   ) {
     if (!files?.length) throw new BadRequestException("Please select at least one image");
+    const uploadedHashes = files.map((f) =>
+      createHash("sha256").update(f.buffer).digest("hex"),
+    );
+    if (new Set(uploadedHashes).size !== uploadedHashes.length) {
+      throw new BadRequestException("Upload different image.");
+    }
+    const venue = await this.venuesService.findOne(id);
+    const existingUrls: string[] = (venue?.images ?? [])
+      .map((img: any) => img.imageUrl)
+      .filter(Boolean);
+    if (existingUrls.length > 0) {
+      const existingHashes = new Set(
+        (
+          await Promise.all(
+            existingUrls.map(async (url) => {
+              try {
+                const res = await fetch(url);
+                if (!res.ok) return null;
+                const buf = Buffer.from(await res.arrayBuffer());
+                return createHash("sha256").update(buf).digest("hex");
+              } catch {
+                return null;
+              }
+            }),
+          )
+        ).filter(Boolean),
+      );
+      if (uploadedHashes.some((h) => existingHashes.has(h))) {
+        throw new BadRequestException("Upload different image.");
+      }
+    }
     const urls = await this.cloudinaryService.uploadFiles(files, "activ/venues", "image");
     return { data: await this.venuesService.addImages(id, urls, user.id, true) };
   }
