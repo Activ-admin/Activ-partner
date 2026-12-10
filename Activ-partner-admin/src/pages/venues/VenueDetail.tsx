@@ -865,7 +865,6 @@ export const VenueDetail: React.FC = () => {
           
           {/* Bank Details */}
           <div className="bg-white rounded-xl border border-gray-100 p-5">
-<<<<<<< Updated upstream
             <div className="space-y-2 mb-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2 whitespace-nowrap">
@@ -890,21 +889,6 @@ export const VenueDetail: React.FC = () => {
                   </span>
                 )}
               </div>
-=======
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                <Landmark size={16} className="text-gray-400" /> Bank Details
-              </h3>
-              {bankAccount?.status ? (
-                <Badge status={bankAccount.status} />
-              ) : (
-                <span className="text-xs text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full font-medium">
-                  Not Submitted
-                </span>
-              )}
-              {partnerId && <button type="button" className="btn-secondary inline-flex items-center gap-1.5"
-                aria-label="Edit bank details" onClick={() => setPartnerEditorSection('bank')}><Pencil size={14} /> Edit</button>}
->>>>>>> Stashed changes
             </div>
             {bankAccount ? (
               <div className="space-y-3">
