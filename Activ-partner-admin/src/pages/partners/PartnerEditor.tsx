@@ -315,7 +315,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
     : hasGroupErrors;
   const hasUnsupportedBankEdits = banks !== null && !draftBank;
 
-  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={id}>
+  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={section === 'bank' ? undefined : id}>
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
       <form className="space-y-6" onSubmit={event => {
         event.preventDefault();
@@ -503,15 +503,18 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="cursor-pointer disabled:cursor-not-allowed" checked={bank.isPrimary} disabled={Boolean(draftBank)} onChange={event => updateBank(index, 'isPrimary', event.target.checked)} />Primary account</label>
             </fieldset>)}
             <button type="button" className="btn-secondary"
-              disabled={Boolean(draftBank || banks || Object.keys(changes).length)}
+              disabled={Boolean(draftBank || Object.keys(changes).length)}
               onClick={() => setDraftBank({ accountHolderName: '', bankName: '', accountNumber: '', confirmAccountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: false, rejectionReason: '' })}>Add bank account</button>
           </section>}
         </fieldset>
         {hasUnsupportedBankEdits && (
           <p role="alert" className="text-sm text-amber-800">
             Use <a href="/bank-accounts" className="font-medium underline">Bank Approvals</a> to approve or reject an existing account.
-            To submit different bank details or a replacement cheque, reopen this form and choose Add bank account.
+            Choose Add bank account to submit a new account for review.
           </p>
+        )}
+        {draftBank && banks !== null && (
+          <p className="text-sm text-gray-600">Saving submits the new account for review. Changes to existing accounts in this form are discarded.</p>
         )}
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !draftBank) || hasValidationErrors || hasUnsupportedBankEdits}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}

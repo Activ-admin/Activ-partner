@@ -30,11 +30,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); });
 const show = () => render(<QueryClientProvider client={client}><PartnerEditor id="partner" onClose={close} /></QueryClientProvider>);
 
-it('adds a bank account through the admin submission endpoint', async () => {
+it('adds a bank account after removing an existing row from the bank editor', async () => {
   vi.mocked(bankAccountsApi.submitForPartner).mockResolvedValue({} as any);
-  show();
+  render(<QueryClientProvider client={client}><PartnerEditor id="partner" section="bank" onClose={close} /></QueryClientProvider>);
+  expect(screen.queryByText('partner', { exact: true })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove', exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: 'Add bank account' }));
-  expect(screen.getByRole('dialog', { name: 'Partner details' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Edit bank details' })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Add bank account' })).toBeNull();
   for (const [label, value] of [
     ['Account holder', 'Test Holder'], ['Bank name', 'Test Bank'],
