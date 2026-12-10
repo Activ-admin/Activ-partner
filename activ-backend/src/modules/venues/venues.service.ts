@@ -78,7 +78,8 @@ const missingLiveDetails = (profile: any, legal: any, bank: any) =>
     !legal?.aadhaar_card_url && "Aadhaar document",
     !legal?.pan_number && "PAN number",
     !legal?.pan_card_url && "PAN document",
-    !(bank?.account_holder_name && bank?.bank_name && bank?.account_number && bank?.ifsc_code) &&
+    !(bank?.account_holder_name && bank?.bank_name && bank?.ifsc_code &&
+      (bank?.account_number_ciphertext || bank?.account_number)) &&
       "approved bank account",
   ].filter((value): value is string => Boolean(value));
 

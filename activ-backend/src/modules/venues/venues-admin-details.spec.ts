@@ -39,6 +39,7 @@ describe('admin venue detail access', () => {
     service = Object.assign(Object.create(VenuesService.prototype), {
       prisma: {
         venues: { findUnique: jest.fn(async ({ where }) => reviews[where.id] ?? null) },
+        partner_venue_services: { findUnique: jest.fn().mockResolvedValue(null) },
         users: { findUnique: jest.fn(async () => ({ name: 'Test Admin' })) },
         partner_venue_answers: { updateMany: jest.fn(async () => ({ count: 1 })) },
         partner_bank_accounts: { findFirst: jest.fn(async () => ({ id: 'bank-1', partner_id: 'partner', account_holder_name: 'Test Holder', bank_name: 'HDFC Bank', account_number: '1234567890', ifsc_code: 'HDFC0001234', account_type: 'SAVINGS', branch_name: 'Indore', cancelled_cheque_url: '/cheque.jpg', status: 'APPROVED', is_primary: true })) },
@@ -157,6 +158,17 @@ describe('admin venue detail access', () => {
       orderBy: [{ is_primary: 'desc' }, { created_at: 'desc' }],
     });
     expect(venue.liveMissing.includes('approved bank account')).toBe(!hasApprovedAccount);
+  });
+
+  it.each([true, false])('checks protected bank accounts for live readiness (encrypted number exists: %s)', async (hasEncryptedNumber) => {
+    jest.mocked(service['prisma'].partner_bank_accounts.findFirst).mockResolvedValueOnce({
+      status: 'APPROVED', account_holder_name: 'Test Holder',
+      bank_name: 'HDFC Bank', ifsc_code: 'HDFC0001234',
+      account_number: null, account_number_last4: '7890',
+      account_number_ciphertext: hasEncryptedNumber ? 'v1:fixture' : null,
+    } as any);
+    const venue = await service.findAdminVenue(approvedId);
+    expect(venue.liveMissing.includes('approved bank account')).toBe(!hasEncryptedNumber);
   });
 
   it('returns rejected and suspended venues for admin review', async () => {
