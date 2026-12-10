@@ -167,6 +167,16 @@ export const VenueDetail: React.FC = () => {
   const venue: Venue | undefined = data?.data?.data;
   const isSuspending = venue?.status === 'approved';
 
+  const approveDocuments = useMutation({
+    mutationFn: (documentsUpdatedAt: string) =>
+      venuesApi.approveLegalDocuments(id!, documentsUpdatedAt),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['venue', id] });
+      success('Documents approved successfully.');
+    },
+    onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve documents'),
+  });
+
   const approveMutation = useMutation({
     mutationFn: () => venuesApi.approve(id!),
     onSuccess: () => {
@@ -510,12 +520,12 @@ export const VenueDetail: React.FC = () => {
                 {bankAccount?.status === 'under_review'
                   ? 'Bank details are saved and awaiting approval.'
                   : bankAccount?.status === 'rejected'
-                    ? 'The bank account was rejected. Correct the details and review the account again.'
-                    : 'Complete the bank details and set the account status to Approved after verifying them.'}
+                    ? 'The partner can correct and resubmit the rejected bank account.'
+                    : 'The partner must submit a bank account for review.'}
               </p>
               {partnerId && (
                 <button type="button" onClick={() => setPartnerEditorSection('bank')} className="mt-1 font-medium underline">
-                  Edit partner bank details
+                  Review partner bank accounts
                 </button>
               )}
             </div>
@@ -824,14 +834,29 @@ export const VenueDetail: React.FC = () => {
                 <InfoRow label="Aadhar Name" value={partner.aadhaarName} />
                 <InfoRow label="Aadhar No." value={partner.aadhaarNumber} />
                 <KycDocImage label="Aadhar Card" src={partner.aadhaarCardUrl} />
+                {partner.aadhaarPendingReview && <Badge status="pending" />}
 
                 {/* ── PAN ── */}
                 <InfoRow label="PAN No." value={partner.panNumber} />
                 <KycDocImage label="PAN Card" src={partner.panCardUrl} />
+                {partner.panPendingReview && <Badge status="pending" />}
 
                 {/* ── GST ── */}
                 <InfoRow label="GST No." value={partner.gstNumber} />
                 <KycDocImage label="GST Certificate" src={partner.gstinDocUrl} />
+                {partner.gstPendingReview && <Badge status="pending" />}
+
+                {partner.documentsUpdatedAt &&
+                  (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview) && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={approveDocuments.isPending || isFetching}
+                      onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
+                    >
+                      {approveDocuments.isPending ? 'Approving…' : 'Approve Pending Documents'}
+                    </button>
+                  )}
 
               </div>
             </div>
@@ -852,7 +877,7 @@ export const VenueDetail: React.FC = () => {
                 </span>
               )}
               {partnerId && <button type="button" className="btn-secondary inline-flex items-center gap-1.5"
-                aria-label="Edit bank details" onClick={() => setPartnerEditorSection('bank')}><Pencil size={14} /> Edit</button>}
+                onClick={() => setPartnerEditorSection('bank')}>Review bank accounts</button>}
             </div>
             {bankAccount ? (
               <div className="space-y-3">

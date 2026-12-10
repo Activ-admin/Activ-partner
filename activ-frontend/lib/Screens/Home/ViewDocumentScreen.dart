@@ -43,12 +43,18 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
   PlatformFile? _certificate;
   PlatformFile? _identityDocument;
   String? _expandedIdentityType;
+  String? _documentVenueId;
   bool _loading = true, _submitting = false;
   bool _identityUploading = false;
   bool _gstExpanded = false;
   String? _error, _gstError;
 
   bool get _verified => _partner['isVerified'] == true;
+  bool get _identityVerified =>
+      _verified &&
+      _partner['aadhaarPendingReview'] != true &&
+      _partner['panPendingReview'] != true;
+  bool get _gstDocumentUnderReview => _partner['gstPendingReview'] == true;
   bool get _gstVerified =>
       _partner['gstVerifiedAt'] != null ||
       _partner['gstIsVerified'] == true ||
@@ -84,6 +90,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       _loading = true;
       _error = null;
       _gstError = null;
+      _documentVenueId = null;
     });
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
@@ -93,12 +100,19 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       }
       final data = jsonDecode(response.body)['data'];
       _partner = Map<String, dynamic>.from(data['partner'] ?? data);
-      final selectedVenueId = await SharedPreference.readStr('venue_id');
+      final storedVenueId = (await SharedPreference.readStr('venue_id'))?.trim();
       final documents = _partner['legalDocuments'];
+      final records =
+          documents is List ? documents.whereType<Map>().toList() : <Map>[];
+      final selectedVenueId = storedVenueId?.isNotEmpty == true
+          ? storedVenueId
+          : records.length == 1
+              ? records.single['venueId']?.toString().trim()
+              : null;
+      _documentVenueId = selectedVenueId;
       var hasSelectedVenueDocuments =
           documents is List && selectedVenueId?.isNotEmpty == true;
       if (documents is List) {
-        final records = documents.whereType<Map>().toList();
         final matching = records.where(
             (record) => record['venueId']?.toString() == selectedVenueId);
         final available = records.where((record) => [
@@ -221,7 +235,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
       final replacingApprovedDocument = _gstVerified && _gstDocumentMissing;
       final venueId = replacingApprovedDocument
-          ? await SharedPreference.readStr('venue_id')
+          ? _documentVenueId
           : null;
       if (replacingApprovedDocument &&
           (venueId == null || venueId.trim().isEmpty)) {
@@ -387,13 +401,13 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                   _businessBanner(),
                                   const SizedBox(height: 24),
                                   Text(
-                                      _verified
+                                      _identityVerified
                                           ? 'Verified Documents'
                                           : 'Identity Documents',
                                       style: _text(18, bold: true)),
                                   const SizedBox(height: 6),
                                   Text(
-                                      _verified
+                                      _identityVerified
                                           ? 'Your identity documents are verified and locked for security.'
                                           : 'Your identity documents will be locked once verified.',
                                       style: _text(14)),
@@ -411,9 +425,11 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                       style: _text(18, bold: true)),
                                   const SizedBox(height: 6),
                                   Text(
-                                      _gstVerified && !_gstDocumentMissing
-                                          ? 'Your GST details are verified and locked for security.'
-                                          : 'Add your GST details for invoicing and tax compliance.',
+                                      _gstDocumentUnderReview
+                                          ? 'Your GST certificate is awaiting verification.'
+                                          : _gstVerified && !_gstDocumentMissing
+                                              ? 'Your GST details are verified and locked for security.'
+                                              : 'Add your GST details for invoicing and tax compliance.',
                                       style: _text(14)),
                                   const SizedBox(height: 18),
                                   if ((_partner['gstinDocUrl'] ?? '')
@@ -423,7 +439,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                           _gstVerified)
                                     _documentCard('GST Certificate',
                                         'gstinDocUrl', 'gstVerifiedAt'),
-                                  if (!_gstVerified || _gstDocumentMissing)
+                                  if (!_gstDocumentUnderReview &&
+                                      (!_gstVerified || _gstDocumentMissing))
                                     _gstExpanded
                                         ? _gstForm()
                                         : _gstPending
@@ -470,7 +487,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     style: _text(16, bold: true, color: _mutedPurple)),
                 const SizedBox(height: 6),
                 Text(
-                    _verified
+                    _identityVerified
                         ? 'Your identity documents have been verified by ACTIV.'
                         : 'Your identity documents are awaiting verification by ACTIV.',
                     style: _text(12, color: _mutedPurple)),
@@ -480,7 +497,9 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
 
   Widget _documentCard(String label, String urlKey, String dateKey) {
     final url = (_partner[urlKey] ?? '').toString();
+    final reviewKey = dateKey.replaceFirst('VerifiedAt', 'PendingReview');
     final verified = url.isNotEmpty &&
+        _partner[reviewKey] != true &&
         (_partner[dateKey] != null ||
             (dateKey == 'gstVerifiedAt' ? _gstVerified : _verified));
     // The API exposes verification timestamps; do not invent upload dates.
@@ -852,10 +871,13 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     setState(() => _identityUploading = true);
     final client = widget.client ?? http.Client();
     try {
-      final venueId = await SharedPreference.readStr('venue_id');
+      final venueId = _documentVenueId;
       final token = await SharedPreference.readStr('jwt_token') ?? '';
-      if (venueId == null || venueId.trim().isEmpty || token.isEmpty) {
-        throw Exception('Venue session expired. Please sign in again.');
+      if (token.isEmpty) {
+        throw Exception('Please sign in again to upload your document.');
+      }
+      if (venueId == null || venueId.trim().isEmpty) {
+        throw Exception('Select a venue before uploading its $documentLabel.');
       }
       final request = http.MultipartRequest(
         'PATCH',

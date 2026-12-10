@@ -61,6 +61,32 @@ void main() {
     await expectLater(initializeApiBaseUrl(), throwsStateError);
   });
 
+  test('localhost web uses the local API even when Render is configured',
+      () async {
+    dotenv.loadFromString(envString:
+        'LOCAL_API_URL=http://localhost:3000/api/v1/\nAPI_URL=https://backend.example.test/api/v1/');
+
+    await initializeApiBaseUrl(
+      browserLocation: Uri.parse('http://localhost:8080'),
+      client: MockClient((_) async {
+        fail('Local web startup should select its configured API directly');
+      }),
+    );
+
+    expect(BASE_URL, 'http://localhost:3000/api/v1');
+  });
+
+  test('hosted web uses the deployed API even when localhost is configured',
+      () async {
+    dotenv.loadFromString(envString:
+        'LOCAL_API_URL=http://localhost:3000/api/v1\nAPI_URL=https://backend.example.test/api/v1');
+
+    await initializeApiBaseUrl(
+        browserLocation: Uri.parse('https://partner.example.test'));
+
+    expect(BASE_URL, 'https://backend.example.test/api/v1');
+  });
+
   test('debug startup uses the local API when both hosts are configured',
       () async {
     dotenv.loadFromString(

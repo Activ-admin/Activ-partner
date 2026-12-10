@@ -537,11 +537,14 @@ export class PartnersService {
               update: {
                 ...(rawAadhaar !== undefined ? { aadhaar_number: rawAadhaar } : {}),
                 ...(rawAadhaarUrl !== undefined ? { aadhaar_card_url: rawAadhaarUrl } : {}),
+                ...(rawAadhaarUrl === null && { aadhaar_pending_review: false }),
                 ...(rawAadhaarName !== undefined ? { aadhaar_name: rawAadhaarName } : {}),
                 ...(updatePartnerDto.panNumber !== undefined ? { pan_number: updatePartnerDto.panNumber.trim() || null } : {}),
                 ...(updatePartnerDto.gstNumber !== undefined ? { gst_number: updatePartnerDto.gstNumber.trim() || null } : {}),
                 ...(updatePartnerDto.panCardUrl !== undefined ? { pan_card_url: updatePartnerDto.panCardUrl.trim() || null } : {}),
                 ...(updatePartnerDto.gstinDocUrl !== undefined ? { gstin_doc_url: updatePartnerDto.gstinDocUrl.trim() || null } : {}),
+                ...(updatePartnerDto.panCardUrl?.trim() === "" && { pan_pending_review: false }),
+                ...(updatePartnerDto.gstinDocUrl?.trim() === "" && { gst_pending_review: false }),
                 updated_at: now,
               },
             });

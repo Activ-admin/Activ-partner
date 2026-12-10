@@ -576,6 +576,22 @@ export class VenuesService {
 
     const partnerId = venue.partner_id;
     const now = new Date();
+    const requiresDocumentReview = !isAdmin &&
+      (venue.review_status === VenueStatus.APPROVED ||
+        (!venue.review_status && venue.status === "PUBLISHED"));
+    const documentData = {
+      ...this.legalDocumentFields(legalData),
+      ...(legalData.aadhaarCardUrl !== undefined && {
+        aadhaar_pending_review: requiresDocumentReview && Boolean(legalData.aadhaarCardUrl),
+      }),
+      ...(legalData.panCardUrl !== undefined && {
+        pan_pending_review: requiresDocumentReview && Boolean(legalData.panCardUrl),
+      }),
+      ...(legalData.gstinDocUrl !== undefined && {
+        gst_pending_review: requiresDocumentReview && Boolean(legalData.gstinDocUrl),
+      }),
+      updated_at: now,
+    };
     const profileData = {
       ...(legalData.panNumber !== undefined && {
         pan_number: legalData.panNumber,
@@ -597,10 +613,9 @@ export class VenuesService {
         where: { venue_id: venueId },
         create: {
           venue_id: venueId,
-          ...this.legalDocumentFields(legalData),
-          updated_at: now,
+          ...documentData,
         },
-        update: { ...this.legalDocumentFields(legalData), updated_at: now },
+        update: documentData,
       }),
       this.prisma.partner_business_profiles.upsert({
         where: { partner_id: partnerId },
@@ -623,6 +638,32 @@ export class VenuesService {
       ...legalData,
       updatedAt: profile.updated_at,
     };
+  }
+
+  async approveLegalDocuments(venueId: string, reviewedVersion: unknown) {
+    const updatedAt = typeof reviewedVersion === "string" ? new Date(reviewedVersion) : null;
+    if (!updatedAt || Number.isNaN(updatedAt.getTime())) {
+      throw new BadRequestException("A valid document review version is required");
+    }
+    const result = await this.prisma.partner_venue_legal_documents.updateMany({
+      where: {
+        venue_id: venueId,
+        updated_at: updatedAt,
+        OR: [
+          { aadhaar_pending_review: true },
+          { pan_pending_review: true },
+          { gst_pending_review: true },
+        ],
+      },
+      data: {
+        aadhaar_pending_review: false,
+        pan_pending_review: false,
+        gst_pending_review: false,
+      },
+    });
+    if (!result.count) {
+      throw new ConflictException("Documents changed. Reload and review the current files.");
+    }
   }
 
   // Partner accepts terms and provides electronic signature
@@ -1335,6 +1376,10 @@ export class VenuesService {
         gstNumber: legal?.gst_number ?? null,
         gstName: legal?.gst_name ?? null,
         gstinDocUrl: legal?.gstin_doc_url ?? null,
+        documentsUpdatedAt: legal?.updated_at ?? null,
+        aadhaarPendingReview: legal?.aadhaar_pending_review ?? false,
+        panPendingReview: legal?.pan_pending_review ?? false,
+        gstPendingReview: legal?.gst_pending_review ?? false,
         bankAccountNumber: bankAccount?.account_number ?? null,
         bankIfscCode: bankAccount?.ifsc_code ?? null,
         bankAccountHolderName: bankAccount?.account_holder_name ?? null,

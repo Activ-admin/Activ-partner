@@ -3,17 +3,13 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { PartnerEditor } from '../src/pages/partners/PartnerEditor';
 import { partnersApi } from '../src/api/partners.api';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('../src/hooks/useToast', () => ({ useToast: () => toast }));
 vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), update: vi.fn(), uploadDocument: vi.fn() } }));
-vi.mock('../src/api/bank-accounts.api', () => ({
-  bankAccountsApi: {
-    lookupIfsc: vi.fn().mockResolvedValue({ data: { data: { bank: 'HDFC Bank', branch: 'Kormangala' } } }),
-  },
-}));
 let client: QueryClient;
 const close = vi.fn();
 beforeEach(() => {
@@ -26,7 +22,7 @@ beforeEach(() => {
   vi.mocked(partnersApi.update).mockResolvedValue({ data: {} } as any);
 });
 afterEach(() => { cleanup(); client.clear(); });
-const show = () => render(<QueryClientProvider client={client}><PartnerEditor id="partner" onClose={close} /></QueryClientProvider>);
+const show = () => render(<QueryClientProvider client={client}><MemoryRouter><PartnerEditor id="partner" onClose={close} /></MemoryRouter></QueryClientProvider>);
 
 it('loads full details and sends only edited profile fields', async () => {
   show();
@@ -50,11 +46,13 @@ it('keeps the form open with edits after a failed save', async () => {
   expect((screen.getByLabelText('Login email') as HTMLInputElement).value).toBe('used@example.com');
 });
 
-it('saves bank edits with their existing account ID', async () => {
+it('links bank accounts to the review workflow without submitting bank details', async () => {
   show();
-  fireEvent.change(await screen.findByLabelText('Account number'), { target: { value: '987654' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { bankAccounts: [expect.objectContaining({ id: 'bank', accountNumber: '987654' })] }));
+  const review = await screen.findByRole('link', { name: 'Review bank account' });
+  expect(review.getAttribute('href')).toBe('/bank-accounts/bank');
+  expect(screen.queryByLabelText('Account number')).toBeNull();
+  expect(screen.getByText(/under.review/i)).toBeTruthy();
+  expect(partnersApi.update).not.toHaveBeenCalled();
 });
 
 it('prevents duplicate submissions while saving', async () => {
@@ -79,16 +77,6 @@ for (const [label, kind, field] of [['PAN document', 'pan', 'panCardUrl'], ['GST
     await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { [field]: 'https://example.com/uploaded.png' }));
   });
 }
-
-it('uploads a cancelled cheque into the correct bank account', async () => {
-  vi.mocked(partnersApi.uploadDocument).mockResolvedValueOnce({ data: { data: { url: 'https://example.com/cheque.pdf' } } } as any);
-  show();
-  const file = new File(['%PDF-1.7'], 'cheque.pdf', { type: 'application/pdf' });
-  fireEvent.change(await screen.findByLabelText('Upload cancelled cheque for account 1'), { target: { files: [file] } });
-  await screen.findByText('cheque.pdf uploaded. Save changes to apply it.');
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { bankAccounts: [expect.objectContaining({ id: 'bank', cancelledChequeUrl: 'https://example.com/cheque.pdf' })] }));
-});
 
 it('preserves the current document on upload failure and allows retry', async () => {
   vi.mocked(partnersApi.uploadDocument).mockRejectedValueOnce({ response: { data: { message: 'Upload unavailable' } } });
@@ -167,62 +155,6 @@ it('displays and formats Aadhaar number, validates 12 digits, and sends unhyphen
 
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { aadhaarNumber: '987654321098' }));
-});
-
-it('displays human-readable formatted status labels for bank status and account status', async () => {
-  show();
-  const bankStatusButton = await screen.findByRole('button', { name: 'Status' });
-  expect(bankStatusButton.textContent).toContain('Under Review');
-
-  fireEvent.click(bankStatusButton);
-  expect(screen.getByRole('option', { name: 'Under Review' })).toBeDefined();
-  expect(screen.getByRole('option', { name: 'Approved' })).toBeDefined();
-  expect(screen.getByRole('option', { name: 'Rejected' })).toBeDefined();
-
-  fireEvent.click(screen.getByRole('option', { name: 'Approved' }));
-  expect(bankStatusButton.textContent).toContain('Approved');
-});
-
-it('validates bank account fields, filters invalid characters, and prevents save on invalid format', async () => {
-  show();
-  const holderInput = (await screen.findByLabelText('Account holder')) as HTMLInputElement;
-  const numInput = (await screen.findByLabelText('Account number')) as HTMLInputElement;
-  const ifscInput = (await screen.findByLabelText('IFSC code')) as HTMLInputElement;
-
-  // Account holder: numbers stripped out
-  fireEvent.change(holderInput, { target: { value: 'uj68' } });
-  expect(holderInput.value).toBe('uj');
-
-  // Account number: non-digits stripped out, validation error for < 6 digits
-  fireEvent.change(numInput, { target: { value: 'iui87i98o' } });
-  expect(numInput.value).toBe('8798');
-  expect(await screen.findByText('Account number must be 6 to 20 digits')).toBeDefined();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  // Fix account number to valid digits
-  fireEvent.change(numInput, { target: { value: '1234567890' } });
-  expect(screen.queryByText('Account number must be 6 to 20 digits')).toBeNull();
-
-  // IFSC code: auto-uppercased, non-alphanumeric filtered, max 11 chars
-  fireEvent.change(ifscInput, { target: { value: 'jyyj7f4y8u78jtjgtyhugt' } });
-  expect(ifscInput.value).toBe('JYYJ7F4Y8U7');
-  expect(await screen.findByText('IFSC code must be 11 characters (e.g. HDFC0001234)')).toBeDefined();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  // Fix IFSC code to valid format
-  fireEvent.change(ifscInput, { target: { value: 'HDFC0001234' } });
-  expect(screen.queryByText('IFSC code must be 11 characters (e.g. HDFC0001234)')).toBeNull();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false);
-
-  // UPI ID validation
-  const upiInput = (await screen.findByLabelText('UPI ID')) as HTMLInputElement;
-  fireEvent.change(upiInput, { target: { value: 'invalid_upi' } });
-  expect(await screen.findByText('Enter a valid UPI ID (e.g. name@bank)')).toBeDefined();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  fireEvent.change(upiInput, { target: { value: 'partner@okhdfcbank' } });
-  expect(screen.queryByText('Enter a valid UPI ID (e.g. name@bank)')).toBeNull();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('displays formatted Title Case for Account status and Verification status with status indicator dots', async () => {

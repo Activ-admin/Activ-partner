@@ -58,6 +58,24 @@ describe('partner profile documents', () => {
     });
   });
 
+  it('keeps a replacement pending on an approved venue until document approval', async () => {
+    const legal = { ...document, aadhaar_pending_review: true };
+    const { service, partner } = fixture([
+      { id: 'venue-1', status: 'PUBLISHED', review_status: 'approved', approved_at: reviewedAt,
+        partner_venue_legal_documents: legal },
+    ]);
+    const pending = await service.getPartnerAuthProfile(partner as any);
+    expect(pending.partner.legalDocuments[0]).toMatchObject({
+      aadhaarPendingReview: true, aadhaarVerifiedAt: null, panVerifiedAt: reviewedAt,
+    });
+
+    legal.aadhaar_pending_review = false;
+    const approved = await service.getPartnerAuthProfile(partner as any);
+    expect(approved.partner.legalDocuments[0]).toMatchObject({
+      aadhaarPendingReview: false, aadhaarVerifiedAt: reviewedAt,
+    });
+  });
+
   it('keeps venues separate and supports business profile documents', async () => {
     const { service, partner } = fixture([
       { id: 'venue-1', status: 'DRAFT', partner_venue_legal_documents: document },

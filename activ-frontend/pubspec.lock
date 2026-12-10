@@ -281,14 +281,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
-  external_path:
-    dependency: "direct main"
-    description:
-      name: external_path
-      sha256: "27395e2729d90fcaa5c693eb4273a54cb13e98943ef44dc628abb1cc59c6fb22"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.0"
   fake_async:
     dependency: transitive
     description:
@@ -1659,5 +1651,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.5 <4.0.0"
-  flutter: ">=3.47.6"
+  dart: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"

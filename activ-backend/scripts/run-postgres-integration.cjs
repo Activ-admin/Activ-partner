@@ -147,6 +147,7 @@ async function main() {
     .replace(/(enum PaymentStatus \{[\s\S]*?)^\s*PARTIALLY_REFUNDED\s*$/m, "$1")
     .replace(/(enum RefundStatus \{[\s\S]*?)^\s*PROCESSING\s*$/m, "$1")
     .replace(/^\s*payout_limit_paise\s+BigInt\?\s*$/m, "")
+    .replace(/^\s*(aadhaar|pan|gst)_pending_review\s+Boolean[^\n]*$/gm, "")
     .replace(/^\s*(captured_at|gateway_settled_at)\s+DateTime\?\s*$/gm, "")
     .replace(/^\s*gateway_settlement_(id|utr|evidence)\s+[^\n]+$/gm, "")
     .replace(/^\s*(discount_funding|partner_funding_bps)\s+[^\n]+$/gm, "")
@@ -237,6 +238,7 @@ async function main() {
     "20261207180000_financial_remediation",
     "20261208120000_add_partner_policy_scope_enum",
     "20261208121000_add_partner_policy_scope",
+    "20261210120000_venue_document_review",
   ];
   for (const name of history.filter((name) => !additions.includes(name))) {
     await prisma(["migrate", "resolve", "--applied", name]);

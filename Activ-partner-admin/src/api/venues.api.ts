@@ -54,6 +54,8 @@ export const venuesApi = {
   updateLegal: (id: string, data: FormData) => api.patch(`/venues/${id}/legal`, data, {
     headers: { 'Content-Type': 'multipart/form-data' },
   }),
+  approveLegalDocuments: (id: string, documentsUpdatedAt: string) =>
+    api.patch(`/venues/admin/${id}/legal/approve`, { documentsUpdatedAt }),
   processApproval: (id: string, data: { status: string; reason?: string }) =>
     api.patch(`/venues/admin/${id}/approval`, data),
   approve: (id: string) =>

@@ -14,12 +14,12 @@ vi.mock('../src/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), e
 vi.mock('../src/api/venues.api', () => ({ venuesApi: {
   getById: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
   removePhoto: vi.fn(), updateService: vi.fn(), updateAnswer: vi.fn(),
-  updateCategories: vi.fn(), getActiveAmenities: vi.fn(),
+  updateCategories: vi.fn(), getActiveAmenities: vi.fn(), updateLegal: vi.fn(),
 } }));
 vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), update: vi.fn() } }));
 vi.mock('../src/api/categories.api', () => ({ categoriesApi: { getAllActive: vi.fn() } }));
 vi.mock('../src/api/questions.api', () => ({ questionsApi: { getByCategory: vi.fn() } }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); localStorage.clear(); });
 
 function renderVenue() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -35,7 +35,7 @@ function renderVenue() {
   return client;
 }
 
-it('shows each missing live requirement once and opens the editor for bank details awaiting approval', async () => {
+it('shows each missing live requirement once and opens bank accounts awaiting approval', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved', partnerId: 'owner-partner',
     bankAccount: { id: 'bank', status: 'under_review' },
@@ -51,9 +51,9 @@ it('shows each missing live requirement once and opens the editor for bank detai
   const client = renderVenue();
   expect(await screen.findByText('approved bank account, PAN document')).toBeTruthy();
   expect(screen.getByText('Bank details are saved and awaiting approval.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit partner bank details' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review partner bank accounts' }));
   await waitFor(() => expect(partnersApi.getById).toHaveBeenCalledWith('owner-partner'));
-  expect(screen.getByRole('dialog', { name: 'Edit bank details' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Review bank accounts' })).toBeTruthy();
   expect(screen.queryByLabelText('First name')).toBeNull();
   client.clear();
 });
@@ -77,6 +77,7 @@ it('saves only changed venue information and refreshes the detail', async () => 
 
 it('uses one service editor to save details, upload a batch and remove a saved photo', async () => {
   let images = [{ id: 'photo', imageUrl: '/photo.jpg', venueServiceId: 'service', caption: 'Court photo' }];
+  localStorage.setItem('uploaded-photo-names:venue:service', JSON.stringify(['photo.jpg']));
   vi.mocked(venuesApi.getById).mockImplementation(async () => ({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved',
     services: [{ id: 'service', name: 'Basketball', status: 'approved' }],
@@ -97,8 +98,11 @@ it('uses one service editor to save details, upload a batch and remove a saved p
   expect(dialog.getByRole('img', { name: 'Court photo' })).toBeTruthy();
   const files = ['court.jpg', 'seats.jpg', 'entrance.jpg'].map(name => new File([name], name, { type: 'image/jpeg' }));
   const picker = dialog.getByLabelText('Add photos');
+  const savedPhoto = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
   expect(dialog.getByText('Choose File')).toBeTruthy();
   expect(dialog.getByText('No file chosen')).toBeTruthy();
+  fireEvent.change(picker, { target: { files: [savedPhoto] } });
+  expect(dialog.getByRole('alert').textContent).toBe('Upload different image.');
   fireEvent.change(picker, { target: { files: files.slice(0, 2) } });
   fireEvent.change(picker, { target: { files: files.slice(2) } });
   fireEvent.click(dialog.getByRole('button', { name: 'Remove selected photo seats.jpg' }));
@@ -113,9 +117,48 @@ it('uses one service editor to save details, upload a batch and remove a saved p
   expect(venuesApi.removePhoto).toHaveBeenCalledWith('photo');
   expect(venuesApi.updateService).not.toHaveBeenCalled();
 
+  fireEvent.change(picker, { target: { files: [savedPhoto] } });
+  expect(dialog.queryByText('Upload different image.')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'Upload photos (1)' }));
+  await waitFor(() => expect(venuesApi.uploadPhotos).toHaveBeenLastCalledWith('venue', 'service', [savedPhoto]));
+  await waitFor(() => expect(dialog.queryByRole('button', { name: 'Remove selected photo photo.jpg' })).toBeNull());
+
   fireEvent.change(dialog.getByLabelText('Service name'), { target: { value: 'Basketball court' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(venuesApi.updateService).toHaveBeenCalledWith('service', { name: 'Basketball court' }));
+  client.clear();
+});
+
+it('stages KYC removals and lets admins discard a selected replacement', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    partner: { aadhaarCardUrl: '/aadhaar.png', panCardUrl: '/pan.png' },
+  } } } as any);
+  vi.mocked(venuesApi.updateLegal).mockResolvedValue({} as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit KYC documents' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit KYC documents' }));
+
+  expect(dialog.queryByRole('checkbox')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'Remove Aadhaar card' }));
+  expect(dialog.getByText('Will be removed when saved')).toBeTruthy();
+  expect(venuesApi.updateLegal).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: 'Undo removal of Aadhaar card' }));
+  expect(dialog.getByText('Current Aadhaar card')).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: 'Remove Aadhaar card' }));
+
+  const file = new File(['replacement'], 'replacement.png', { type: 'image/png' });
+  fireEvent.change(dialog.getByLabelText('PAN card'), { target: { files: [file] } });
+  const removePan = dialog.getByRole('button', { name: 'Remove PAN card' });
+  expect(removePan.parentElement?.textContent).toContain('replacement.png');
+  fireEvent.click(removePan);
+  expect(dialog.getByText('Current PAN card')).toBeTruthy();
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(venuesApi.updateLegal).toHaveBeenCalledTimes(1));
+  const [venueId, payload] = vi.mocked(venuesApi.updateLegal).mock.calls[0];
+  expect(venueId).toBe('venue');
+  expect([...payload.entries()]).toEqual([['clearAadhaarCard', 'true']]);
   client.clear();
 });
 
