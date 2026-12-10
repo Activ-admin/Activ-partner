@@ -87,6 +87,17 @@ it('keeps the form open with edits after a failed save', async () => {
   expect((screen.getByLabelText('Login email') as HTMLInputElement).value).toBe('used@example.com');
 });
 
+it('shows only the last four digits of an encrypted saved account', async () => {
+  vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
+    id: 'partner', bankAccounts: [{ id: 'bank', accountNumber: null, accountNumberLast4: '7890' }],
+  } } } as any);
+  show();
+  const number = await screen.findByLabelText('Account number') as HTMLInputElement;
+  expect(number.value).toBe('•••• 7890');
+  expect(number.readOnly).toBe(true);
+  expect(screen.queryByText('Account number is unavailable in this form.')).toBeNull();
+});
+
 it('shows existing account validation and blocks an unsupported bank update', async () => {
   vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
     id: 'partner', bankAccounts: [{ id: 'bank', status: 'UNDER_REVIEW' }],

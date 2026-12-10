@@ -9,7 +9,7 @@ import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useToast } from '../../hooks/useToast';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
-type Bank = { id?: string; accountHolderName: string; bankName: string; accountNumber: string; confirmAccountNumber?: string; ifscCode: string; accountType: string; branchName: string; cancelledChequeUrl: string; upiId: string; status: string; isPrimary: boolean; rejectionReason: string };
+type Bank = { id?: string; accountHolderName: string; bankName: string; accountNumber: string; accountNumberLast4?: string | null; confirmAccountNumber?: string; ifscCode: string; accountType: string; branchName: string; cancelledChequeUrl: string; upiId: string; status: string; isPrimary: boolean; rejectionReason: string };
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
@@ -431,7 +431,9 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                     );
                   }
                   const val = bank[key] ?? '';
-                  const err = key === 'confirmAccountNumber' && val && val !== bank.accountNumber
+                  const showMaskedNumber = bank !== draftBank && !bank.accountNumber &&
+                    Boolean(bank.accountNumberLast4) && (key === 'accountNumber' || key === 'confirmAccountNumber');
+                  const err = showMaskedNumber ? null : key === 'confirmAccountNumber' && val && val !== bank.accountNumber
                     ? 'Account numbers must match.' : validateBankField(key, val);
                   const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
                   const isInvalid = Boolean(err && (val || attemptedSubmit || (bank !== draftBank && key === 'accountNumber')));
@@ -441,14 +443,15 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                         <span>{label}</span>
                         <input
                           className={`input w-full ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
-                          value={val}
+                          value={showMaskedNumber && key === 'accountNumber' ? `•••• ${bank.accountNumberLast4}` : val}
+                          readOnly={showMaskedNumber}
                           aria-invalid={isInvalid || undefined}
                           disabled={bank === draftBank && key === 'cancelledChequeUrl'}
                           maxLength={maxLength}
                           inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
                           required={bank === draftBank && ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
                           placeholder={
-                            key === 'accountHolderName'
+                            showMaskedNumber ? '' : key === 'accountHolderName'
                               ? 'Rahul Sharma'
                               : key === 'bankName'
                               ? 'HDFC Bank'

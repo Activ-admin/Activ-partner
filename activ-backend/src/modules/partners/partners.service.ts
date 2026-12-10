@@ -315,6 +315,7 @@ export class PartnersService {
       bankAccounts: (partner.partner_bank_accounts ?? []).map((bank: any) => ({
         id: bank.id, accountHolderName: bank.account_holder_name, bankName: bank.bank_name,
         accountNumber: bank.account_number, ifscCode: bank.ifsc_code, accountType: bank.account_type,
+        accountNumberLast4: bank.account_number_last4 ?? null,
         branchName: bank.branch_name, cancelledChequeUrl: bank.cancelled_cheque_url, upiId: bank.upi_id,
         status: bank.status, isPrimary: bank.is_primary, rejectionReason: bank.rejection_reason,
       })),
