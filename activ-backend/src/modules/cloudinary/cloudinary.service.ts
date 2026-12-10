@@ -55,16 +55,16 @@ export class CloudinaryService {
 
     const uploadResourceType = this.resourceTypeForFile(file, resourceType);
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    const signature = this.sign({ folder, timestamp });
+    const params = { folder, timestamp, ...(deliveryType === 'authenticated' && { type: deliveryType }) };
+    const signature = this.sign(params);
     const form = new (globalThis as any).FormData();
     form.append('file', new Blob([file.buffer], { type: file.mimetype }), file.originalname);
-    form.append('folder', folder);
-    form.append('timestamp', timestamp);
+    for (const [key, value] of Object.entries(params)) form.append(key, value);
     form.append('api_key', this.apiKey);
     form.append('signature', signature);
 
     const response = await (globalThis as any).fetch(
-      `https://api.cloudinary.com/v1_1/${this.cloudName}/${uploadResourceType}/${deliveryType}`,
+      `https://api.cloudinary.com/v1_1/${this.cloudName}/${uploadResourceType}/upload`,
       { method: 'POST', body: form },
     );
 

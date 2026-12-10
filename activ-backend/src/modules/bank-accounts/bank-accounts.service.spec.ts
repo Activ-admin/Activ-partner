@@ -1,6 +1,9 @@
 import { BankAccountsService } from "./bank-accounts.service";
 import { BankAccountStatus } from "../../common/domain-types";
 import { SUPPORTED_BANK_ACCOUNT_TYPES } from "./dto/submit-bank-account.dto";
+import { BankAccountsController } from "./bank-accounts.controller";
+import { UserRole } from "../../common/enums/user-role.enum";
+import { encryptBankAccountNumber } from "../../common/security/bank-data-crypto";
 
 describe("bank account persistence", () => {
   const dto = {
@@ -35,6 +38,7 @@ describe("bank account persistence", () => {
         .mockResolvedValue({ BANK: "HDFC Bank", BRANCH: "Test Branch" }),
     }) as any;
     prisma = {
+      partners: { findUnique: jest.fn().mockResolvedValue({ id: "partner" }) },
       users: {
         findUnique: jest.fn().mockResolvedValue({ name: " Super Admin " }),
       },
@@ -68,6 +72,26 @@ describe("bank account persistence", () => {
       { send: jest.fn().mockResolvedValue(true) } as any,
       { get: jest.fn(() => Buffer.alloc(32, 1).toString("base64")) } as any,
     );
+  });
+
+  it("reveals the encrypted account number to admins and audits without recording the number", async () => {
+    const controller = new BankAccountsController(service, {} as any);
+    const encrypted = encryptBankAccountNumber(dto.accountNumber, Buffer.alloc(32, 1).toString("base64"));
+    prisma.partner_bank_accounts.findUnique.mockResolvedValue({
+      account_number: null, account_number_ciphertext: encrypted,
+    });
+    expect(Reflect.getMetadata("roles", controller.revealAccountNumber)).toEqual([UserRole.ADMIN]);
+    await expect(controller.revealAccountNumber("account", { id: "admin" })).resolves.toEqual({
+      data: { accountNumber: dto.accountNumber },
+    });
+    expect(prisma.audit_events.create).toHaveBeenCalledWith({
+      data: {
+        id: expect.any(String), actor_id: "admin", action: "BANK_ACCOUNT_NUMBER_VIEWED",
+        entity_type: "PARTNER_BANK_ACCOUNT", entity_id: "account",
+      },
+    });
+    prisma.audit_events.create.mockRejectedValueOnce(new Error("Audit unavailable"));
+    await expect(controller.revealAccountNumber("account", { id: "admin" })).rejects.toThrow("Audit unavailable");
   });
 
   it("reads earnings from canonical ledger and settlement records without folding in manual payouts", async () => {
@@ -105,6 +129,36 @@ describe("bank account persistence", () => {
     });
     expect(prisma.bookings.aggregate).not.toHaveBeenCalled();
     expect(prisma.partner_payouts.aggregate).not.toHaveBeenCalled();
+  });
+
+  it("submits an admin-created account for review with an audit entry", async () => {
+    const upload = jest.fn().mockResolvedValue("/private/cheque.pdf");
+    const controller = new BankAccountsController(service, { uploadAuthenticatedFile: upload } as any);
+    const file = { mimetype: "application/pdf", buffer: Buffer.from("%PDF-1.7") } as Express.Multer.File;
+    expect(Reflect.getMetadata("roles", controller.submitAsAdmin)).toEqual([UserRole.ADMIN]);
+    const result = await controller.submitAsAdmin("partner", { id: "admin" }, dto, file);
+    expect(result.data.status).toBe("under_review");
+    expect(upload).toHaveBeenCalledWith(file, "activ/bank-docs", "auto");
+    expect(prisma.partner_bank_accounts.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        partner_id: "partner", status: "UNDER_REVIEW", account_number: null,
+      }),
+    });
+    expect(prisma.audit_events.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actor_id: "admin", action: "BANK_ACCOUNT_SUBMITTED_BY_ADMIN",
+        after_json: { partnerId: "partner", status: "UNDER_REVIEW" },
+      }),
+    });
+    upload.mockClear();
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ status: 404 });
+    await expect(controller.submitAsAdmin("partner", { id: "admin" }, dto, file))
+      .rejects.toThrow("Invalid IFSC code");
+    expect(upload).not.toHaveBeenCalled();
+    prisma.partners.findUnique.mockResolvedValueOnce(null);
+    await expect(controller.submitAsAdmin("missing", { id: "admin" }, dto, file))
+      .rejects.toThrow("Partner not found");
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("writes submitted details to the normalized database table with authenticated partner ownership", async () => {

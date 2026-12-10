@@ -1,6 +1,11 @@
 import api from './axios';
 
 export const bankAccountsApi = {
+  submitForPartner: (partnerId: string, data: FormData) =>
+    api.post(`/bank-accounts/admin/partners/${partnerId}`, data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
   submit: (data: {
     accountHolderName: string;
     bankName: string;
@@ -31,6 +36,9 @@ export const bankAccountsApi = {
     api.get('/bank-accounts', { params }),
 
   getById: (id: string) => api.get(`/bank-accounts/${id}`),
+
+  revealAccountNumber: (id: string) =>
+    api.get<{ data: { accountNumber: string } }>(`/bank-accounts/${id}/account-number`),
 
   review: (id: string, data: { status: 'approved' | 'rejected'; rejectionReason?: string }) =>
     api.patch(`/bank-accounts/${id}/review`, data),

@@ -16,8 +16,12 @@ describe('CloudinaryService PDF delivery', () => {
   afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
 
   it('uploads sensitive documents with authenticated delivery', async () => {
-    global.fetch = jest.fn().mockImplementation(async (target: string) => {
-      expect(target).toBe('https://api.cloudinary.com/v1_1/test-cloud/raw/authenticated');
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    global.fetch = jest.fn().mockImplementation(async (target: string, { body }: { body: FormData }) => {
+      expect(target).toBe('https://api.cloudinary.com/v1_1/test-cloud/raw/upload');
+      expect(body.get('type')).toBe('authenticated');
+      expect(body.get('signature')).toBe(createHash('sha1')
+        .update('folder=activ/bank-docs&timestamp=1800000000&type=authenticatedsecret').digest('hex'));
       return new Response(JSON.stringify({ secure_url: 'https://res.cloudinary.com/test-cloud/raw/authenticated/v1/activ/bank-docs/cheque.pdf' }), {
         status: 200, headers: { 'content-type': 'application/json' },
       });

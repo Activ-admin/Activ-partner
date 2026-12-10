@@ -78,7 +78,7 @@ describe('real PostgreSQL venue approval', () => {
     const f = await fixture();
     await f.approve();
     await f.service.saveLegalInfo(f.venue, f.admin, {
-      aadhaarCardUrl: '/original.png', panCardUrl: '/pan.pdf',
+      aadhaarCardUrl: '/original.png', panCardUrl: '/pan.pdf', panNumber: 'ABCDE1234F',
     }, true);
     await f.service.saveLegalInfo(f.venue, f.admin, { aadhaarCardUrl: null }, true);
     await f.service.saveLegalInfo(f.venue, f.partner, { aadhaarCardUrl: '/replacement.png' });

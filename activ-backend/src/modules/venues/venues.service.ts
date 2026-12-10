@@ -78,7 +78,8 @@ const missingLiveDetails = (profile: any, legal: any, bank: any) =>
     !legal?.aadhaar_card_url && "Aadhaar document",
     !legal?.pan_number && "PAN number",
     !legal?.pan_card_url && "PAN document",
-    !(bank?.account_holder_name && bank?.bank_name && bank?.account_number && bank?.ifsc_code) &&
+    !(bank?.account_holder_name && bank?.bank_name && bank?.ifsc_code &&
+      (bank?.account_number_ciphertext || bank?.account_number)) &&
       "approved bank account",
   ].filter((value): value is string => Boolean(value));
 
@@ -552,7 +553,7 @@ export class VenuesService {
     legalData: {
       aadhaarName?: string;
       aadhaarNumber?: string;
-      panNumber?: string;
+      panNumber?: string | null;
       panCardUrl?: string | null;
       aadhaarCardUrl?: string | null;
       gstNumber?: string;
@@ -608,16 +609,31 @@ export class VenuesService {
       updated_at: now,
     };
 
-    const [, profile] = await this.prisma.$transaction([
-      this.prisma.partner_venue_legal_documents.upsert({
+    const profile = await this.prisma.$transaction(async tx => {
+      if (legalData.panNumber !== undefined || legalData.panCardUrl !== undefined) {
+        await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
+        const current = await tx.partner_venue_legal_documents.findUnique({
+          where: { venue_id: venueId },
+          select: { pan_number: true, pan_card_url: true },
+        });
+        const panNumber = legalData.panNumber === undefined ? current?.pan_number : legalData.panNumber;
+        const panCard = legalData.panCardUrl === undefined ? current?.pan_card_url : legalData.panCardUrl;
+        if (panCard?.trim() && !panNumber?.trim()) {
+          throw new BadRequestException("Enter the PAN number for the PAN card.");
+        }
+        if (panNumber?.trim() && !panCard?.trim()) {
+          throw new BadRequestException("Upload a PAN card for the PAN number.");
+        }
+      }
+      await tx.partner_venue_legal_documents.upsert({
         where: { venue_id: venueId },
         create: {
           venue_id: venueId,
           ...documentData,
         },
         update: documentData,
-      }),
-      this.prisma.partner_business_profiles.upsert({
+      });
+      return tx.partner_business_profiles.upsert({
         where: { partner_id: partnerId },
         update: profileData,
         create: {
@@ -625,8 +641,8 @@ export class VenuesService {
           partner_id: partnerId,
           ...profileData,
         },
-      }),
-    ]);
+      });
+    });
 
     return {
       id: venue.partners.id,
@@ -4492,12 +4508,21 @@ export class VenuesService {
     partnerId: string,
     incomingFiles: Array<{ originalName: string; contentHash: string }>,
     isAdmin = false,
+    replaceImages = false,
+    readLegacyHash?: (url: string) => Promise<string | undefined>,
   ) {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
-    this.assertActivityImageFilesUnique(
-      service.partner_venue_images,
-      incomingFiles,
-    );
+    const existing = replaceImages ? [] : service.partner_venue_images;
+    this.assertActivityImageFilesUnique(existing, incomingFiles);
+    if (!readLegacyHash) return;
+    const incomingHashes = new Set(incomingFiles.map(file => file.contentHash));
+    for (const image of existing) {
+      if (this.asRecord(image.metadata).contentHash) continue;
+      const hash = await readLegacyHash(image.url);
+      if (hash && incomingHashes.has(hash)) {
+        throw new BadRequestException("Upload different image.");
+      }
+    }
   }
 
   async uploadActivityImages(

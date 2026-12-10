@@ -520,12 +520,12 @@ export const VenueDetail: React.FC = () => {
                 {bankAccount?.status === 'under_review'
                   ? 'Bank details are saved and awaiting approval.'
                   : bankAccount?.status === 'rejected'
-                    ? 'The partner can correct and resubmit the rejected bank account.'
-                    : 'The partner must submit a bank account for review.'}
+                    ? 'The bank account was rejected. Correct the details and review the account again.'
+                    : 'Complete the bank details and set the account status to Approved after verifying them.'}
               </p>
               {partnerId && (
                 <button type="button" onClick={() => setPartnerEditorSection('bank')} className="mt-1 font-medium underline">
-                  Review partner bank accounts
+                  Edit partner bank details
                 </button>
               )}
             </div>
@@ -848,14 +848,17 @@ export const VenueDetail: React.FC = () => {
 
                 {partner.documentsUpdatedAt &&
                   (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview) && (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={approveDocuments.isPending || isFetching}
-                      onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
-                    >
-                      {approveDocuments.isPending ? 'Approving…' : 'Approve Pending Documents'}
-                    </button>
+                    <div className="flex justify-end border-t border-gray-100 pt-4">
+                      <button
+                        type="button"
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+                        disabled={approveDocuments.isPending || isFetching}
+                        onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
+                      >
+                        <ShieldCheck size={16} className="shrink-0" aria-hidden="true" />
+                        {approveDocuments.isPending ? 'Approving…' : 'Approve pending documents'}
+                      </button>
+                    </div>
                   )}
 
               </div>
@@ -873,10 +876,11 @@ export const VenueDetail: React.FC = () => {
                 {partnerId && (
                   <button
                     type="button"
-                    className="btn-secondary text-xs px-3 py-1.5 whitespace-nowrap"
+                    className="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5"
+                    aria-label="Edit bank details"
                     onClick={() => setPartnerEditorSection('bank')}
                   >
-                    Review bank accounts
+                    <Pencil size={14} /> Edit
                   </button>
                 )}
               </div>

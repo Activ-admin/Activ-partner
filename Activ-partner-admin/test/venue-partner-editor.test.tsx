@@ -35,7 +35,7 @@ function renderVenue() {
   return client;
 }
 
-it('shows each missing live requirement once and opens bank accounts awaiting approval', async () => {
+it('shows each missing live requirement once and opens the editor for bank details awaiting approval', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved', partnerId: 'owner-partner',
     bankAccount: { id: 'bank', status: 'under_review' },
@@ -51,9 +51,9 @@ it('shows each missing live requirement once and opens bank accounts awaiting ap
   const client = renderVenue();
   expect(await screen.findByText('approved bank account, PAN document')).toBeTruthy();
   expect(screen.getByText('Bank details are saved and awaiting approval.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Review partner bank accounts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit partner bank details' }));
   await waitFor(() => expect(partnersApi.getById).toHaveBeenCalledWith('owner-partner'));
-  expect(screen.getByRole('dialog', { name: 'Review bank accounts' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Edit bank details' })).toBeTruthy();
   expect(screen.queryByLabelText('First name')).toBeNull();
   client.clear();
 });
@@ -129,10 +129,40 @@ it('uses one service editor to save details, upload a batch and remove a saved p
   client.clear();
 });
 
+it('requires the PAN number and card together', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved', partner: { id: 'owner' },
+  } } } as any);
+  vi.mocked(venuesApi.updateLegal).mockResolvedValue({} as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit KYC documents' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit KYC documents' }));
+  const save = () => fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  const number = dialog.getByLabelText('PAN number');
+
+  fireEvent.change(number, { target: { value: 'ABCDE1234F' } });
+  save();
+  await dialog.findByText('Upload a PAN card for the PAN number.');
+  fireEvent.change(number, { target: { value: '' } });
+  const file = new File(['card'], 'pan.png', { type: 'image/png' });
+  fireEvent.change(dialog.getByLabelText('PAN card'), { target: { files: [file] } });
+  save();
+  await dialog.findByText('Enter the PAN number for the PAN card.');
+  expect(venuesApi.updateLegal).not.toHaveBeenCalled();
+
+  fireEvent.change(number, { target: { value: 'ABCDE1234F' } });
+  save();
+  await waitFor(() => expect(venuesApi.updateLegal).toHaveBeenCalledTimes(1));
+  const [, payload] = vi.mocked(venuesApi.updateLegal).mock.calls[0];
+  expect(payload.get('panCard')).toEqual(file);
+  expect(payload.get('panNumber')).toBe('ABCDE1234F');
+  client.clear();
+});
+
 it('stages KYC removals and lets admins discard a selected replacement', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved',
-    partner: { aadhaarCardUrl: '/aadhaar.png', panCardUrl: '/pan.png' },
+    partner: { aadhaarCardUrl: '/aadhaar.png', panNumber: 'ABCDE1234F' },
   } } } as any);
   vi.mocked(venuesApi.updateLegal).mockResolvedValue({} as any);
   const client = renderVenue();
@@ -152,13 +182,14 @@ it('stages KYC removals and lets admins discard a selected replacement', async (
   const removePan = dialog.getByRole('button', { name: 'Remove PAN card' });
   expect(removePan.parentElement?.textContent).toContain('replacement.png');
   fireEvent.click(removePan);
-  expect(dialog.getByText('Current PAN card')).toBeTruthy();
+  expect(dialog.getByText('Current PAN number')).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: 'Remove PAN card' }));
 
   fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(venuesApi.updateLegal).toHaveBeenCalledTimes(1));
   const [venueId, payload] = vi.mocked(venuesApi.updateLegal).mock.calls[0];
   expect(venueId).toBe('venue');
-  expect([...payload.entries()]).toEqual([['clearAadhaarCard', 'true']]);
+  expect([...payload.entries()]).toEqual([['clearAadhaarCard', 'true'], ['clearPanCard', 'true']]);
   client.clear();
 });
 
