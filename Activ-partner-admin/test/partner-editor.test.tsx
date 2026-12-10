@@ -5,12 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PartnerEditor } from '../src/pages/partners/PartnerEditor';
 import { partnersApi } from '../src/api/partners.api';
+import { bankAccountsApi } from '../src/api/bank-accounts.api';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('../src/hooks/useToast', () => ({ useToast: () => toast }));
 vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), update: vi.fn(), uploadDocument: vi.fn() } }));
 vi.mock('../src/api/bank-accounts.api', () => ({
   bankAccountsApi: {
+    submitForPartner: vi.fn(),
     lookupIfsc: vi.fn().mockResolvedValue({ data: { data: { bank: 'HDFC Bank', branch: 'Kormangala' } } }),
   },
 }));
@@ -27,6 +29,39 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); client.clear(); });
 const show = () => render(<QueryClientProvider client={client}><PartnerEditor id="partner" onClose={close} /></QueryClientProvider>);
+
+it('adds a bank account through the admin submission endpoint', async () => {
+  vi.mocked(bankAccountsApi.submitForPartner).mockResolvedValue({} as any);
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add bank account' }));
+  expect(screen.getByRole('dialog', { name: 'Partner details' })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: 'Add bank account' })).toBeNull();
+  for (const [label, value] of [
+    ['Account holder', 'Test Holder'], ['Bank name', 'Test Bank'],
+    ['Account number', '1234567890'], ['Confirm account number', '1234567890'],
+    ['IFSC code', 'hdfc0001234'],
+  ]) {
+    fireEvent.change(screen.getAllByLabelText(label, { exact: true }).at(-1)!, { target: { value } });
+  }
+  expect((screen.getByLabelText('Cancelled cheque') as HTMLInputElement).required).toBe(true);
+  const file = new File(['%PDF-1.7'], 'cheque.pdf', { type: 'application/pdf' });
+  fireEvent.change(screen.getByLabelText('Cancelled cheque'), { target: { files: [file] } });
+  const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Remove selected cancelled cheque' }));
+  expect(save.disabled).toBe(true);
+  expect(bankAccountsApi.submitForPartner).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Cancelled cheque'), { target: { files: [file] } });
+  expect(save.disabled).toBe(false);
+  fireEvent.submit(save.form!);
+  await waitFor(() => expect(bankAccountsApi.submitForPartner).toHaveBeenCalledTimes(1));
+  const [id, data] = vi.mocked(bankAccountsApi.submitForPartner).mock.calls[0];
+  expect(id).toBe('partner');
+  expect(data.get('ifscCode')).toBe('HDFC0001234');
+  expect(data.get('cancelledCheque')).toEqual(file);
+  expect(data.has('status')).toBe(false);
+  expect(partnersApi.update).not.toHaveBeenCalled();
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+});
 
 it('loads full details and sends only edited profile fields', async () => {
   show();
@@ -81,10 +116,17 @@ for (const [label, kind, field] of [['PAN document', 'pan', 'panCardUrl'], ['GST
 }
 
 it('uploads a cancelled cheque into the correct bank account', async () => {
-  vi.mocked(partnersApi.uploadDocument).mockResolvedValueOnce({ data: { data: { url: 'https://example.com/cheque.pdf' } } } as any);
+  vi.mocked(partnersApi.uploadDocument).mockResolvedValue({ data: { data: { url: 'https://example.com/cheque.pdf' } } } as any);
   show();
   const file = new File(['%PDF-1.7'], 'cheque.pdf', { type: 'application/pdf' });
-  fireEvent.change(await screen.findByLabelText('Upload cancelled cheque for account 1'), { target: { files: [file] } });
+  const picker = await screen.findByLabelText('Upload cancelled cheque for account 1');
+  fireEvent.change(picker, { target: { files: [file] } });
+  await screen.findByText('cheque.pdf uploaded. Save changes to apply it.');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove uploaded cancelled cheque for account 1' }));
+  expect(screen.queryByText('cheque.pdf uploaded. Save changes to apply it.')).toBeNull();
+  expect((screen.getByLabelText('Cancelled cheque URL') as HTMLInputElement).value).toBe('');
+  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(picker, { target: { files: [file] } });
   await screen.findByText('cheque.pdf uploaded. Save changes to apply it.');
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { bankAccounts: [expect.objectContaining({ id: 'bank', cancelledChequeUrl: 'https://example.com/cheque.pdf' })] }));

@@ -44,6 +44,17 @@ function validateBankDocument(file: Express.Multer.File | undefined) {
   if (!valid) throw new BadRequestException('Cancelled cheque content does not match an allowed PDF, PNG or JPEG file.');
 }
 
+const CancelledChequeUpload = FileInterceptor('cancelledCheque', {
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['.jpg', '.jpeg', '.png', '.pdf'];
+    cb(allowed.includes(extname(file.originalname).toLowerCase())
+      ? null : new BadRequestException('Only JPG, JPEG, PNG and PDF files are allowed'),
+      allowed.includes(extname(file.originalname).toLowerCase()));
+  },
+  storage: memoryStorage(),
+});
+
 @ApiTags('Bank Accounts')
 @ApiBearerAuth()
 @Controller('bank-accounts')
@@ -90,25 +101,42 @@ export class BankAccountsController {
       },
     },
   })
-  @UseInterceptors(FileInterceptor('cancelledCheque', {
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => {
-      const allowed = ['.jpg', '.jpeg', '.png', '.pdf'];
-      cb(allowed.includes(extname(file.originalname).toLowerCase())
-        ? null : new BadRequestException('Only JPG, JPEG, PNG and PDF files are allowed'),
-        allowed.includes(extname(file.originalname).toLowerCase()));
-    },
-    storage: memoryStorage(),
-  }))
+  @UseInterceptors(CancelledChequeUpload)
   async submit(
     @CurrentUser() user: any,
     @Body() dto: SubmitBankAccountDto,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    validateBankDocument(file);
-    const cancelledChequeUrl = await this.cloudinaryService.uploadAuthenticatedFile(file, 'activ/bank-docs', 'auto');
+    return this.submitForPartner(user.id, dto, file);
+  }
 
-    const data = await this.bankAccountsService.submit(user.id, dto, cancelledChequeUrl);
+  @Post('admin/partners/:partnerId')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Submit a bank account for a partner for verification' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(CancelledChequeUpload)
+  async submitAsAdmin(
+    @Param('partnerId', ParseUUIDPipe) partnerId: string,
+    @CurrentUser() admin: any,
+    @Body() dto: SubmitBankAccountDto,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    await this.bankAccountsService.assertPartnerExists(partnerId);
+    return this.submitForPartner(partnerId, dto, file, admin.id);
+  }
+
+  private async submitForPartner(
+    partnerId: string,
+    dto: SubmitBankAccountDto,
+    file: Express.Multer.File,
+    adminId?: string,
+  ) {
+    validateBankDocument(file);
+    const data = await this.bankAccountsService.submit(
+      partnerId, dto,
+      () => this.cloudinaryService.uploadAuthenticatedFile(file, 'activ/bank-docs', 'auto'),
+      adminId,
+    );
     return { message: 'Bank account submitted for verification', data };
   }
 
@@ -124,16 +152,7 @@ export class BankAccountsController {
   @Roles(UserRole.PARTNER)
   @ApiOperation({ summary: 'Update a rejected bank account and resubmit it for verification' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('cancelledCheque', {
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => {
-      const allowed = ['.jpg', '.jpeg', '.png', '.pdf'];
-      cb(allowed.includes(extname(file.originalname).toLowerCase())
-        ? null : new BadRequestException('Only JPG, JPEG, PNG and PDF files are allowed'),
-        allowed.includes(extname(file.originalname).toLowerCase()));
-    },
-    storage: memoryStorage(),
-  }))
+  @UseInterceptors(CancelledChequeUpload)
   async updateRejected(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: any,

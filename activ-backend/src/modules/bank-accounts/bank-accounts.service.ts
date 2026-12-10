@@ -130,10 +130,18 @@ export class BankAccountsService {
     };
   }
 
+  async assertPartnerExists(partnerId: string) {
+    const partner = await this.prisma.partners.findUnique({
+      where: { id: partnerId }, select: { id: true },
+    });
+    if (!partner) throw new NotFoundException("Partner not found");
+  }
+
   async submit(
     partnerId: string,
     dto: SubmitBankAccountDto,
-    cancelledChequeUrl?: string,
+    cancelledCheque?: string | (() => Promise<string | undefined>),
+    adminId?: string,
   ) {
     const ifscData = await this.lookupIfsc(dto.ifscCode);
     validateRazorpaySettlementEligibility({
@@ -149,28 +157,45 @@ export class BankAccountsService {
       throw new BadRequestException(
         "You already have a bank account submission under review. Please wait for admin approval.",
       );
+    const cancelledChequeUrl = typeof cancelledCheque === "function"
+      ? await cancelledCheque()
+      : cancelledCheque;
     if (!cancelledChequeUrl)
       throw new BadRequestException("Please upload a cancelled cheque.");
     try {
-      const record = await this.prisma.partner_bank_accounts.create({
-        data: {
-          id: randomUUID(),
-          partner_id: partnerId,
-          account_holder_name: dto.accountHolderName.trim(),
-          bank_name: dto.bankName.trim(),
-          ...this.protectedAccountNumber(dto.accountNumber),
-          ifsc_code: dto.ifscCode,
-          account_type: normalizedAccountType,
-          branch_name: dto.branchName?.trim() || null,
-          cancelled_cheque_url: cancelledChequeUrl,
-          status: "UNDER_REVIEW",
-          updated_at: new Date(),
-        },
-      });
+      const data = {
+        id: randomUUID(),
+        partner_id: partnerId,
+        account_holder_name: dto.accountHolderName.trim(),
+        bank_name: dto.bankName.trim(),
+        ...this.protectedAccountNumber(dto.accountNumber),
+        ifsc_code: dto.ifscCode,
+        account_type: normalizedAccountType,
+        branch_name: dto.branchName?.trim() || null,
+        cancelled_cheque_url: cancelledChequeUrl,
+        status: "UNDER_REVIEW" as const,
+        updated_at: new Date(),
+      };
+      const record = adminId
+        ? await this.prisma.$transaction(async (tx) => {
+          const account = await tx.partner_bank_accounts.create({ data });
+          await tx.audit_events.create({
+            data: {
+              id: randomUUID(),
+              actor_id: adminId,
+              action: "BANK_ACCOUNT_SUBMITTED_BY_ADMIN",
+              entity_type: "PARTNER_BANK_ACCOUNT",
+              entity_id: account.id,
+              after_json: { partnerId, status: account.status },
+            },
+          });
+          return account;
+        })
+        : await this.prisma.partner_bank_accounts.create({ data });
       await this.adminNotificationsService.notify(
         AdminNotificationType.BANK_ACCOUNT_SUBMITTED,
         "Bank account submitted",
-        "A partner submitted bank account details for review.",
+        adminId ? "An admin submitted bank account details for a partner." : "A partner submitted bank account details for review.",
         { partnerId, bankAccountId: record.id },
       );
       await this.partnerEmailService?.send(partnerId, "bank_submitted", {

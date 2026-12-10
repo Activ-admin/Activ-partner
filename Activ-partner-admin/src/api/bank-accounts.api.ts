@@ -1,6 +1,11 @@
 import api from './axios';
 
 export const bankAccountsApi = {
+  submitForPartner: (partnerId: string, data: FormData) =>
+    api.post(`/bank-accounts/admin/partners/${partnerId}`, data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
   submit: (data: {
     accountHolderName: string;
     bankName: string;

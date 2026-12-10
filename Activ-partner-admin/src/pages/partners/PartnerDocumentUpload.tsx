@@ -6,8 +6,9 @@ export const PartnerDocumentUpload: React.FC<{
   kind: PartnerDocumentKind;
   label: string;
   onUploaded: (url: string) => void;
+  onRemove?: () => void;
   onBusyChange: (busy: boolean) => void;
-}> = ({ partnerId, kind, label, onUploaded, onBusyChange }) => {
+}> = ({ partnerId, kind, label, onUploaded, onRemove, onBusyChange }) => {
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +23,8 @@ export const PartnerDocumentUpload: React.FC<{
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file || inFlight.current) return;
-          setError(''); setMessage('');
+          setError('');
+          if (!onRemove) setMessage('');
           const extension = file.name.split('.').pop()?.toLowerCase();
           if (!extension || !(imageOnly ? ['jpg', 'jpeg', 'png', 'webp'] : ['jpg', 'jpeg', 'png', 'webp', 'pdf']).includes(extension)) {
             setError(imageOnly ? 'Choose a JPG, PNG or WebP image.' : 'Choose a JPG, PNG, WebP image or PDF.'); return;
@@ -44,7 +46,11 @@ export const PartnerDocumentUpload: React.FC<{
     </label>
     <p className="text-xs text-gray-400">{imageOnly ? 'JPG, PNG or WebP' : 'JPG, PNG, WebP or PDF'}; up to 10 MB.</p>
     {uploading && <p role="status" className="text-xs text-primary-600">Uploading {label}...</p>}
-    {message && <p role="status" className="text-xs text-emerald-700">{message}</p>}
+    {message && <div className="flex items-center justify-between gap-2">
+      <p role="status" className="min-w-0 break-all text-xs text-emerald-700">{message}</p>
+      {onRemove && <button type="button" className="shrink-0 text-sm text-red-700" aria-label={`Remove uploaded ${label}`}
+        disabled={uploading} onClick={() => { onRemove(); setMessage(''); setError(''); }}>Remove</button>}
+    </div>}
     {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
   </div>;
 };
