@@ -5133,7 +5133,9 @@ export class VenuesService {
     if (service.venues.partner_id !== partnerId)
       throw new ForbiddenException("Access denied");
     if (!service.venues.booking_accept)
-      throw new BadRequestException("Bookings are paused for this venue");
+      throw new BadRequestException(
+        "Venue is not live yet. Slots can be booked once the venue is live.",
+      );
     if (service.status !== "APPROVED")
       throw new BadRequestException(
         "Activity must be approved to manage walk-in slots",
@@ -5441,7 +5443,9 @@ export class VenuesService {
     if (service.venues.partner_id !== partnerId)
       throw new ForbiddenException("Access denied");
     if (!service.venues.booking_accept)
-      throw new BadRequestException("Bookings are paused for this venue");
+      throw new BadRequestException(
+        "Venue is not live yet. Slots can be booked once the venue is live.",
+      );
     if (service.status !== "APPROVED")
       throw new BadRequestException("Activity must be approved");
 

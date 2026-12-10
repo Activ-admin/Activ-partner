@@ -25,33 +25,41 @@ class ActivityResumeNavigator {
     http.Client? client,
   ) async {
     final id = checkpoint.activityId;
-    final categoryId = checkpoint.data['categoryId']?.toString() ?? '';
-    final activityName = checkpoint.data['activityName']?.toString() ?? '';
+    var categoryId = checkpoint.data['categoryId']?.toString() ?? '';
+    var activityName = checkpoint.data['activityName']?.toString() ?? '';
     await SharedPreference.addStringToSF('activity_current_draft_id', id);
-    if (categoryId.isNotEmpty) {
-      await SharedPreference.addStringToSF(
-        'operate_value',
-        jsonEncode({'id': categoryId, 'title': activityName}),
-      );
-    }
     var images = await ActivityImageDraftStore.read(id);
-    if (images.isEmpty) {
+    if (images.isEmpty || categoryId.isEmpty) {
       final api = ActivitySetupApi(client: client);
       try {
         final activity = await api.activity(id);
-        images = (activity['imageUrls'] as List? ?? const [])
-            .map((url) => url.toString())
-            .where((url) => url.isNotEmpty)
-            .map((url) => XFile(url, name: Uri.parse(url).pathSegments.last))
-            .toList();
-        if (images.isNotEmpty) {
-          await ActivityImageDraftStore.save(id, images);
+        if (categoryId.isEmpty) {
+          categoryId = activity['categoryId']?.toString() ?? '';
+        }
+        if (activityName.isEmpty) {
+          activityName = activity['name']?.toString() ?? '';
+        }
+        if (images.isEmpty) {
+          images = (activity['imageUrls'] as List? ?? const [])
+              .map((url) => url.toString())
+              .where((url) => url.isNotEmpty)
+              .map((url) => XFile(url, name: Uri.parse(url).pathSegments.last))
+              .toList();
+          if (images.isNotEmpty) {
+            await ActivityImageDraftStore.save(id, images);
+          }
         }
       } catch (_) {
         // The activity screens still provide their normal retry states.
       } finally {
         api.dispose();
       }
+    }
+    if (categoryId.isNotEmpty) {
+      await SharedPreference.addStringToSF(
+        'operate_value',
+        jsonEncode({'id': categoryId, 'title': activityName}),
+      );
     }
     final pages = <Widget>[
       // The draft/result route remains underneath the restored wizard, so

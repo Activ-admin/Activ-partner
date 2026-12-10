@@ -344,9 +344,18 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                 value={answerId}
                 placeholder="Select a question"
                 disabled={mutation.isPending}
-                options={venue.answers
-                  .filter(item => answerSection(item) === answerSectionFilter)
-                  .map(item => ({ value: item.id, label: answerLabel(item) }))}
+                options={Array.from(
+                  venue.answers
+                    .filter(item => answerSection(item) === answerSectionFilter)
+                    .reduce((map, item) => {
+                      const label = answerLabel(item);
+                      if (!map.has(label) || item.id === answerId) {
+                        map.set(label, { value: item.id, label });
+                      }
+                      return map;
+                    }, new Map<string, { value: string; label: string }>())
+                    .values()
+                )}
                 onChange={id => {
                   if (id === answerId) return;
                   setAnswerId(id);

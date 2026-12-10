@@ -443,7 +443,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                       (!_gstVerified || _gstDocumentMissing))
                                     _gstExpanded
                                         ? _gstForm()
-                                        : _gstPending
+                                        : (!_gstDocumentMissing && _gstPending)
                                             ? _gstPendingSummary()
                                             : _gstUploadPrompt(),
                                   const SizedBox(height: 20),
@@ -1003,7 +1003,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         padding: const EdgeInsets.all(18),
         child: Form(
             key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            autovalidateMode: AutovalidateMode.disabled,
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -1101,17 +1101,21 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                   (_gstRequest?['gstDocUrl'] ?? '').toString().isNotEmpty)
                 Center(
                     child: TextButton(
-                        onPressed: () =>
-                            _viewDocument(
-                              _gstRequest!['gstDocUrl'].toString(),
-                              'gstinDocUrl',
-                              'gstVerifiedAt',
-                            ),
-                        child: const Text('View Certificate'))),
+                        onPressed: _gstDocumentMissing
+                            ? _browse
+                            : () => _viewDocument(
+                                  _gstRequest!['gstDocUrl'].toString(),
+                                  'gstinDocUrl',
+                                  'gstVerifiedAt',
+                                ),
+                        child: Text(
+                            _gstDocumentMissing
+                                ? 'Upload Certificate'
+                                : 'View Certificate'))),
               const SizedBox(height: 18),
               Center(
                   child: Text(
-                      _gstPending
+                      (!_gstDocumentMissing && _gstPending)
                           ? 'Your GST certificate is under review'
                           : 'Upload your GST Certificate',
                       style: _text(16, bold: true),
@@ -1126,12 +1130,16 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
               SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                      onPressed: _gstPending || _submitting || _gstError != null
+                      onPressed: (!_gstDocumentMissing && _gstPending) ||
+                              _submitting ||
+                              _gstError != null
                           ? null
                           : _submitGst,
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.black,
                           foregroundColor: const Color(0xFFD8F34A),
+                          disabledBackgroundColor: const Color(0xFF2B2B2B),
+                          disabledForegroundColor: Colors.white70,
                           minimumSize: const Size(0, 58),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12))),
@@ -1142,13 +1150,15 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: Color(0xFFD8F34A)))
                           : Text(
-                              _gstPending
+                              (!_gstDocumentMissing && _gstPending)
                                   ? 'Verification Pending'
                                   : 'Submit for Verification',
                               textAlign: TextAlign.center,
                               style: _text(18,
                                   bold: true,
-                                  color: const Color(0xFFD8F34A))))),
+                                  color: (!_gstDocumentMissing && _gstPending)
+                                      ? Colors.white70
+                                      : const Color(0xFFD8F34A))))),
               const SizedBox(height: 14),
               Row(children: [
                 const Icon(Icons.info_outline, color: Color(0xFF646464)),

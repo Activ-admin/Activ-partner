@@ -169,11 +169,13 @@ class _AddActivitySubmissionResultScreenState
         }
       }
       if (!mounted) return;
+      final targetStep =
+          (checkpoint?.step.isNotEmpty ?? false) ? checkpoint!.step : 'photoUpload';
       await ActivityResumeNavigator.open(
         context,
         ActivityFlowCheckpoint(
           activityId: id,
-          step: 'photoUpload',
+          step: targetStep,
           data: data,
           interrupted: false,
           updatedAt: DateTime.now(),
