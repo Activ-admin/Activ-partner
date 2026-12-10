@@ -2,12 +2,13 @@ import React, { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { PartnerDocumentUpload } from './PartnerDocumentUpload';
 import { partnersApi, type PartnerDocumentKind } from '../../api/partners.api';
-import { Link } from 'react-router-dom';
-import { Badge } from '../../components/ui/Badge';
+import { bankAccountsApi } from '../../api/bank-accounts.api';
 import { Modal } from '../../components/ui/Modal';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { useToast } from '../../hooks/useToast';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
+
+type Bank = { id?: string; accountHolderName: string; bankName: string; accountNumber: string; confirmAccountNumber?: string; ifscCode: string; accountType: string; branchName: string; cancelledChequeUrl: string; upiId: string; status: string; isPrimary: boolean; rejectionReason: string };
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
@@ -26,6 +27,8 @@ const groups = [
   },
 ];
 
+const bankFields = [['accountHolderName', 'Account holder'], ['bankName', 'Bank name'], ['accountNumber', 'Account number'], ['confirmAccountNumber', 'Confirm account number'], ['ifscCode', 'IFSC code'], ['accountType', 'Account type'], ['branchName', 'Branch'], ['cancelledChequeUrl', 'Cancelled cheque URL']] as const;
+
 const accountStatusOptions = [
   { value: 'PENDING', label: 'Pending', color: 'amber' },
   { value: 'ACTIVE', label: 'Active', color: 'emerald' },
@@ -38,8 +41,25 @@ const kycStatusOptions = [
   { value: 'REJECTED', label: 'Rejected', color: 'red' },
 ];
 
+const bankStatusOptions = [
+  { value: 'UNDER_REVIEW', label: 'Under Review', color: 'amber' },
+  { value: 'APPROVED', label: 'Approved', color: 'emerald' },
+  { value: 'REJECTED', label: 'Rejected', color: 'red' },
+];
+
+export const accountTypeOptions = [
+  { value: 'Savings Account', label: 'Savings Account' },
+  { value: 'Current Account', label: 'Current Account' },
+  { value: 'Salary Account', label: 'Salary Account' },
+  { value: 'Zero Balance Account / BSBDA', label: 'Zero Balance Account / BSBDA' },
+];
+
 export const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 export const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+export const BANK_HOLDER_REGEX = /^[\p{L}\p{M}\s.'-]+$/u;
+export const BANK_ACCOUNT_REGEX = /^[0-9]{6,20}$/;
+export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 export const PHONE_REGEX = /^\+?[0-9]{10,15}$/;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -83,6 +103,43 @@ export const validateField = (key: string, val: string): string | null => {
   return null;
 };
 
+export const validateBankField = (key: string, val: string | undefined): string | null => {
+  const trimmed = (val ?? '').trim();
+  if (!trimmed) {
+    if (['accountHolderName', 'bankName', 'accountNumber', 'ifscCode'].includes(key)) {
+      const labels: Record<string, string> = {
+        accountHolderName: 'Account holder',
+        bankName: 'Bank name',
+        accountNumber: 'Account number',
+        ifscCode: 'IFSC code',
+      };
+      return `${labels[key]} is required`;
+    }
+    return null;
+  }
+  if (key === 'accountHolderName') {
+    if (!BANK_HOLDER_REGEX.test(trimmed) || (trimmed.match(/\p{L}/gu) || []).length < 2) {
+      return 'Account holder name must contain only letters and at least 2 characters';
+    }
+    if (trimmed.length > 100) {
+      return 'Account holder name cannot exceed 100 characters';
+    }
+  } else if (key === 'accountNumber') {
+    if (!BANK_ACCOUNT_REGEX.test(trimmed)) {
+      return 'Account number must be 6 to 20 digits';
+    }
+  } else if (key === 'ifscCode') {
+    if (!IFSC_REGEX.test(trimmed.toUpperCase())) {
+      return 'IFSC code must be 11 characters (e.g. HDFC0001234)';
+    }
+  } else if (key === 'upiId') {
+    if (!UPI_REGEX.test(trimmed)) {
+      return 'Enter a valid UPI ID (e.g. name@bank)';
+    }
+  }
+  return null;
+};
+
 export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?: 'profile' | 'bank'; venueDefaults?: Record<string, string | undefined> }> = ({ id, onClose, section, venueDefaults }) => {
   const submitting = useRef(false);
   const uploadingRef = useRef(false);
@@ -91,6 +148,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const queryClient = useQueryClient();
   const { success, error } = useToast();
   const [changes, setChanges] = useState<Record<string, string>>({});
+  const [banks, setBanks] = useState<Bank[] | null>(null);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const query = useQuery({ queryKey: ['partner', id], queryFn: () => partnersApi.getById(id) });
   const partner = query.data?.data?.data;
 
@@ -100,7 +159,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
       if (payload.aadhaarNumber !== undefined) {
         payload.aadhaarNumber = payload.aadhaarNumber ? payload.aadhaarNumber.replace(/\D/g, '') : '';
       }
-      return partnersApi.update(id, payload);
+      const sanitizedBanks = banks?.map(({ confirmAccountNumber: _confirm, ...rest }) => rest);
+      return partnersApi.update(id, { ...payload, ...(sanitizedBanks ? { bankAccounts: sanitizedBanks } : {}) });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['partners'] });
@@ -140,6 +200,54 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
     setChanges(previous => ({ ...previous, [key]: nextVal }));
   };
 
+  const accounts: Bank[] = (banks ?? partner?.bankAccounts ?? []).map((b: Bank) => ({
+    ...b,
+    confirmAccountNumber: b.confirmAccountNumber ?? b.accountNumber ?? '',
+  }));
+  const updateBank = (index: number, field: string, value: string | boolean) => {
+    setBanks(accounts.map((bank, i) => ({ ...bank, ...(i === index ? { [field]: value } : field === 'isPrimary' && value ? { isPrimary: false } : {}) })));
+  };
+
+  const lookupIfsc = async (index: number, code: string) => {
+    if (!IFSC_REGEX.test(code)) return;
+    try {
+      const res = await bankAccountsApi.lookupIfsc(code);
+      const data = res.data?.data || res.data;
+      if (data && (data.bank || data.BANK)) {
+        setBanks(prev => {
+          const current: Bank[] = prev ?? partner?.bankAccounts ?? [];
+          return current.map((b: Bank, i: number) => {
+            if (i !== index) return b;
+            return {
+              ...b,
+              bankName: String(data.bank || data.BANK || b.bankName),
+              branchName: String(data.branch || data.BRANCH || b.branchName),
+            };
+          });
+        });
+      }
+    } catch {
+      // Ignore background lookup failure so user can enter manually
+    }
+  };
+
+  const handleBankInputChange = (index: number, key: string, rawVal: string) => {
+    let nextVal = rawVal;
+    if (key === 'accountNumber') {
+      nextVal = rawVal.replace(/\D/g, '').slice(0, 20);
+    } else if (key === 'ifscCode') {
+      nextVal = rawVal.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+      if (nextVal.length === 11 && IFSC_REGEX.test(nextVal)) {
+        lookupIfsc(index, nextVal);
+      }
+    } else if (key === 'accountHolderName') {
+      nextVal = rawVal.replace(/[0-9]/g, '').slice(0, 100);
+    } else if (key === 'upiId') {
+      nextVal = rawVal.trim().slice(0, 100);
+    }
+    updateBank(index, key, nextVal);
+  };
+
   const close = () => { if (!mutation.isPending && !uploadingRef.current) onClose(); };
 
   const documentFields: Record<string, { kind: PartnerDocumentKind; label: string }> = {
@@ -154,12 +262,25 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
     group.fields.some(([key]) => Boolean(validateField(key, value(key))))
   );
 
-  return <Modal open onClose={close} title={section === 'bank' ? 'Review bank accounts' : 'Partner details'} size="xl" subtitle={id}>
+  const bankHasError = (bank: Bank) => {
+    return Boolean(
+      validateBankField('accountHolderName', bank.accountHolderName) ||
+      validateBankField('bankName', bank.bankName) ||
+      validateBankField('accountNumber', bank.accountNumber) ||
+      validateBankField('ifscCode', bank.ifscCode) ||
+      validateBankField('upiId', bank.upiId)
+    );
+  };
+  const hasBankErrors = section !== 'profile' && accounts.some(bankHasError);
+  const hasValidationErrors = Boolean(hasGroupErrors || hasBankErrors);
+
+  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={id}>
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
       <form className="space-y-6" onSubmit={event => {
         event.preventDefault();
-        if (section === 'bank' || submitting.current || uploadingRef.current) return;
-        if (hasGroupErrors) {
+        setAttemptedSubmit(true);
+        if (submitting.current || uploadingRef.current) return;
+        if (hasValidationErrors) {
           error('Please resolve validation errors before saving');
           return;
         }
@@ -218,30 +339,101 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
               </label>
             ))}
           </div>}
-          {section !== 'profile' && <section className="space-y-3">
-            <h4 className="font-semibold text-gray-900">Bank accounts</h4>
-            <p className="text-sm text-gray-600">Review submitted accounts here. Partners submit corrections through the partner app.</p>
-            {(partner.bankAccounts ?? []).map((bank: { id: string; bankName?: string; status?: string }) => (
-              <div key={bank.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span>{bank.bankName || 'Bank account'}</span>
-                  {bank.status && <Badge status={bank.status.toLowerCase()} />}
-                </div>
-                <Link to={`/bank-accounts/${bank.id}`} className="text-sm font-medium text-primary-700">Review bank account</Link>
+          {section !== 'profile' && <section className="space-y-3"><h4 className="font-semibold text-gray-900">Bank accounts</h4>
+            {accounts.length === 0 && <p className="text-sm text-gray-500">No bank accounts added.</p>}
+            {accounts.map((bank, index) => <div key={bank.id ?? index} className="border rounded-lg p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h5 className="text-sm font-medium">Account {index + 1}</h5>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-red-600 hover:text-red-700"
+                  disabled={mutation.isPending || uploading}
+                  onClick={() => {
+                    const remaining = accounts.filter((_, i) => i !== index);
+                    if (bank.isPrimary && remaining.length > 0 && !remaining.some(b => b.isPrimary)) {
+                      remaining[0] = { ...remaining[0], isPrimary: true };
+                    }
+                    setBanks(remaining);
+                  }}
+                >
+                  Remove
+                </button>
               </div>
-            ))}
-            {!partner.bankAccounts?.length && <p className="text-sm text-gray-500">No bank accounts submitted.</p>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {bankFields.map(([key, label]) => {
+                  if (key === 'accountType') {
+                    const typeOptions = [...accountTypeOptions];
+                    if (bank.accountType && !typeOptions.some(o => o.value.toLowerCase() === bank.accountType.toLowerCase())) {
+                      typeOptions.push({ value: bank.accountType, label: bank.accountType });
+                    }
+                    const matchedValue = typeOptions.find(o => o.value.toLowerCase() === (bank.accountType || '').toLowerCase())?.value || bank.accountType || '';
+                    return (
+                      <label key={key} className="text-sm text-gray-600 space-y-1 block">
+                        <span>{label}</span>
+                        <SelectMenu
+                          ariaLabel={label}
+                          value={matchedValue}
+                          placeholder="Select account type"
+                          options={typeOptions}
+                          onChange={val => updateBank(index, 'accountType', val)}
+                          disabled={mutation.isPending || uploading}
+                        />
+                      </label>
+                    );
+                  }
+                  const val = bank[key] ?? '';
+                  const err = validateBankField(key, val);
+                  const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
+                  const isInvalid = Boolean(err && (val || attemptedSubmit));
+                  return (
+                    <div key={key}>
+                      <label className="block text-sm text-gray-600 space-y-1">
+                        <span>{label}</span>
+                        <input
+                          className={`input w-full ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
+                          value={val}
+                          maxLength={maxLength}
+                          inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
+                          required={['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
+                          placeholder={
+                            key === 'accountHolderName'
+                              ? 'Rahul Sharma'
+                              : key === 'bankName'
+                              ? 'HDFC Bank'
+                              : key === 'accountNumber' || key === 'confirmAccountNumber'
+                              ? '1234567890'
+                              : key === 'ifscCode'
+                              ? 'HDFC0001234'
+                              : key === 'branchName'
+                              ? 'Kormangala, Bengaluru'
+                              : undefined
+                          }
+                          onChange={event => handleBankInputChange(index, key, event.target.value)}
+                        />
+                      </label>
+                      {isInvalid && <p role="alert" className="text-xs text-red-600 mt-1">{err}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              <PartnerDocumentUpload partnerId={id} kind="cancelled-cheque" label={`cancelled cheque for account ${index + 1}`} onBusyChange={onUploadBusyChange} onUploaded={url => updateBank(index, 'cancelledChequeUrl', url)} />
+              <label className="block text-sm text-gray-600 space-y-1">
+                <span>Status</span>
+                <SelectMenu
+                  ariaLabel="Status"
+                  value={bank.status}
+                  placeholder="Select status"
+                  options={bankStatusOptions}
+                  onChange={val => updateBank(index, 'status', val)}
+                  disabled={mutation.isPending || uploading}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="cursor-pointer disabled:cursor-not-allowed" checked={bank.isPrimary} onChange={event => updateBank(index, 'isPrimary', event.target.checked)} />Primary account</label>
+            </div>)}
+            <button type="button" className="btn-secondary" onClick={() => setBanks([...accounts, { accountHolderName: '', bankName: '', accountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: accounts.length === 0, rejectionReason: '' }])}>Add bank account</button>
           </section>}
         </fieldset>
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>
-            {section === 'bank' ? 'Close' : 'Cancel'}
-          </button>
-          {section !== 'bank' && <button type="submit" className="btn-primary"
-            disabled={mutation.isPending || uploading || !Object.keys(changes).length || hasGroupErrors}>
-            {mutation.isPending ? 'Saving...' : 'Save changes'}
-          </button>}
-        </div>
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !banks) || hasValidationErrors}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}
   </Modal>;
 };

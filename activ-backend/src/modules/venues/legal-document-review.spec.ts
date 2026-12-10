@@ -6,6 +6,7 @@ import { VenuesService } from './venues.service';
 
 describe('venue document review', () => {
   const legal = { upsert: jest.fn(), updateMany: jest.fn() };
+  const businessProfile = { upsert: jest.fn() };
   const venue = {
     partner_id: 'owner', partners: { id: 'owner' }, review_status: VenueStatus.APPROVED,
   };
@@ -13,12 +14,26 @@ describe('venue document review', () => {
     prisma: {
       venues: { findUnique: jest.fn().mockResolvedValue(venue) },
       partner_venue_legal_documents: legal,
-      partner_business_profiles: { upsert: jest.fn() },
+      partner_business_profiles: businessProfile,
       $transaction: async () => [null, {}],
     },
   }) as VenuesService;
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('clears the PAN card and number from both records on removal', async () => {
+    const controller = Object.assign(Object.create(VenuesController.prototype), {
+      venuesService: service,
+    }) as VenuesController;
+    await controller.saveLegalInfo('venue', { id: 'admin', role: UserRole.ADMIN },
+      { clearPanCard: 'true', panNumber: 'ABCDE1234F' }, {});
+    expect(legal.upsert.mock.calls[0][0].update).toMatchObject({
+      pan_card_url: null, pan_number: null, pan_pending_review: false,
+    });
+    expect(businessProfile.upsert.mock.calls[0][0].update).toMatchObject({
+      pan_document_url: null, pan_number: null,
+    });
+  });
 
   it('marks only the replacement pending when the owner uploads it', async () => {
     await service.saveLegalInfo('venue', 'owner', { aadhaarCardUrl: '/replacement.png' });

@@ -239,7 +239,6 @@ export class VenuesController {
       legalData.gstNumber = body.gstNumber.trim().toUpperCase();
     }
     if (body.gstName !== undefined) legalData.gstName = body.gstName;
-    if (body.clearPanCard === "true") legalData.panCardUrl = null;
     if (body.clearAadhaarCard === "true") legalData.aadhaarCardUrl = null;
     if (body.clearGstinDoc === "true") legalData.gstinDocUrl = null;
 
@@ -249,6 +248,10 @@ export class VenuesController {
         "activ/legal",
         "auto",
       );
+    else if (body.clearPanCard === "true") {
+      legalData.panCardUrl = null;
+      legalData.panNumber = null;
+    }
     if (files?.aadhaarCard?.[0])
       legalData.aadhaarCardUrl = await this.cloudinaryService.uploadFile(
         files.aadhaarCard[0],

@@ -552,7 +552,7 @@ export class VenuesService {
     legalData: {
       aadhaarName?: string;
       aadhaarNumber?: string;
-      panNumber?: string;
+      panNumber?: string | null;
       panCardUrl?: string | null;
       aadhaarCardUrl?: string | null;
       gstNumber?: string;

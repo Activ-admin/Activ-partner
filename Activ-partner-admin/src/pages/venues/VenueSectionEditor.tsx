@@ -388,6 +388,7 @@ export function VenueSectionEditor({ venue, section, onClose }: {
           {documents.map(([fileKey, label, urlKey]) => {
             const change = documentChanges[fileKey];
             const hasSavedDocument = Boolean(fieldValue(partner, urlKey));
+            const hasPanNumber = fileKey === 'panCard' && Boolean(fieldValue(partner, 'panNumber'));
             return (
               <div key={fileKey} className="space-y-2 rounded-lg border p-3">
                 <label><span className="label">{label}</span>
@@ -397,9 +398,9 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                     event.currentTarget.value = '';
                   }} />
                 </label>
-                {(change || (change === undefined && hasSavedDocument)) && (
+                {(change || (change === undefined && (hasSavedDocument || hasPanNumber))) && (
                   <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0 break-all">{change?.name ?? `Current ${label}`}</span>
+                    <span className="min-w-0 break-all">{change?.name ?? (hasSavedDocument ? `Current ${label}` : 'Current PAN number')}</span>
                     <button type="button" aria-label={`Remove ${label}`} className="text-red-700"
                       onClick={() => setDocumentChanges(previous => ({ ...previous, [fileKey]: change ? undefined : null }))}>Remove</button>
                   </div>
