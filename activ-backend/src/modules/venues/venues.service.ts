@@ -3761,7 +3761,15 @@ export class VenuesService {
     ]);
     const coachingAvailable = answerFor(["Coaching Available", "Coaching"]);
     const recommendedFor = answerFor(["Recommended For"]);
-    const facilityId = service.facility_id;
+    const facilityId =
+      service.facility_id ??
+      (
+        await this.prisma.partner_venue_services.findFirst({
+          where: { venue_id: service.venue_id, facility_id: { not: null } },
+          select: { facility_id: true },
+        })
+      )?.facility_id ??
+      null;
     const where = { slots: { facility_id: facilityId! } };
     const [count, revenue, bookings, reviews, occupancy] = facilityId
       ? await Promise.all([
