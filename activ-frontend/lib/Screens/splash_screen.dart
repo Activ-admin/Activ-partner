@@ -91,7 +91,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: ScaleTransition(
                       scale: _logoScale,
                       child: Image.asset(
-                        'assets/logo.png',
+                        'assets/logo/logo.png',
                         width: MediaQuery.of(context).size.width * 0.45,
                         fit: BoxFit.contain,
                       ),

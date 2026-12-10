@@ -77,6 +77,8 @@ dependencies:
   carousel_slider: ^5.1.1
   path: ^1.9.1
   web: ^1.1.2
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: ^23.0.4
 
 
 dev_dependencies:

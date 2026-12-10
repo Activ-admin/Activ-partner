@@ -33,6 +33,7 @@ class _Booking {
     required this.commission,
     required this.paymentMode,
     required _BookingStatus status,
+    this.startsAt,
     this.endsAt,
     this.checkedIn = false,
   }) : _status = status;
@@ -50,6 +51,7 @@ class _Booking {
   final double totalAmount;
   final double commission;
   final String paymentMode;
+  final DateTime? startsAt;
   final DateTime? endsAt;
   bool checkedIn;
   _BookingStatus _status;
@@ -132,6 +134,7 @@ class _Booking {
       totalAmount: total,
       commission: total * .15,
       paymentMode: json['paymentMode']?.toString() ?? 'Not available',
+      startsAt: DateTime.tryParse(json['startsAt']?.toString() ?? ''),
       endsAt: DateTime.tryParse(json['endsAt']?.toString() ?? ''),
       checkedIn: json['checkedIn'] == true,
       status: _statusFromApi(json['status']?.toString()),
@@ -846,8 +849,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
             children: List.generate(_tabs.length, (index) {
           final selected = index == _selectedTab;
           return Expanded(
-              child: InkWell(
-                  borderRadius: BorderRadius.circular(9),
+              child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _selectedTab = index),
                   child: Container(
                       alignment: Alignment.center,
@@ -1165,17 +1168,23 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         const SizedBox(width: 12),
       ],
       Expanded(
-          child: ElevatedButton(
-              onPressed: _saving
-                  ? null
-                  : () => _patchBooking(
-                      booking, isUpcoming ? 'check-in' : 'complete'),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF9D38EB),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  elevation: 0),
+          child: Builder(builder: (context) {
+        final canCheckIn = !isUpcoming ||
+            booking.startsAt == null ||
+            !DateTime.now().isBefore(
+                booking.startsAt!.subtract(const Duration(minutes: 15)));
+        return ElevatedButton(
+            onPressed: (_saving || !canCheckIn)
+                ? null
+                : () => _patchBooking(
+                    booking, isUpcoming ? 'check-in' : 'complete'),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9D38EB),
+                disabledBackgroundColor: const Color(0xFFE0E0E0),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                elevation: 0),
               child: _saving && _bookingAction.value != 'no-show'
                   ? const SizedBox(
                       width: 16,
@@ -1189,7 +1198,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                           fontSize: 13,
                           fontFamily: 'Satoshi',
                           fontWeight: FontWeight.w700,
-                          color: Colors.white)))),
+                          color: Colors.white)));
+      })),
     ]);
   }
 
