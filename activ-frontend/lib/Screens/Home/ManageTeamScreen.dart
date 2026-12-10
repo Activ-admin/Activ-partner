@@ -700,50 +700,13 @@ class _TeamMemberDialogState extends State<_TeamMemberDialog> {
               const Divider(height: 1, color: _ManageTeamScreenState._line),
               const SizedBox(height: 20),
               const Text(
-                'Permissions',
+                'This team member can review the booking',
                 style: TextStyle(
-                  color: _ManageTeamScreenState._ink,
+                  color: _ManageTeamScreenState._muted,
                   fontFamily: 'Satoshi',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Booking management', style: TextStyle(
-                          color: _ManageTeamScreenState._ink,
-                          fontFamily: 'Satoshi', fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        )),
-                        SizedBox(height: 3),
-                        Text('Allow managing customer bookings', style: TextStyle(
-                          color: _ManageTeamScreenState._muted,
-                          fontFamily: 'Satoshi', fontSize: 11,
-                        )),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 36,
-                    height: 32,
-                    child: FittedBox(
-                      child: Switch(
-                        value: _bookingManagement,
-                        activeTrackColor: AppColors.purple,
-                        activeThumbColor: Colors.white,
-                        inactiveThumbColor: Colors.white,
-                        inactiveTrackColor: const Color(0xFFE7E7E7),
-                        onChanged: (value) =>
-                            setState(() => _bookingManagement = value),
-                      ),
-                    ),
-                  ),
-                ],
               ),
               if (_isEdit) ...[
                 const SizedBox(height: 26),

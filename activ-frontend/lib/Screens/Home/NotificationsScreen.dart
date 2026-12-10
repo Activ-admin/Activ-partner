@@ -8,13 +8,20 @@ import '../../Utills/common_utilities.dart';
 import '../../Utills/india_time.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
+import 'Activities/VenueActivityListScreen.dart';
+import 'BankAccountScreen.dart';
+import 'ManageBookingsScreen.dart';
+import 'PayoutHistoryScreen.dart';
+import 'VenueInfoScreen.dart';
+import 'ViewDocumentScreen.dart';
 
 const _notificationBackground = Color(0xFFF0F7D2);
 const _notificationPurple = Color(0xFFA536E5);
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.client});
+  const NotificationsScreen({super.key, this.client, this.managerOnly = false});
   final http.Client? client;
+  final bool managerOnly;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -82,12 +89,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return 'Admin';
   }
 
-  List<Map<String, dynamic>> get _filtered => _selectedTab == 0
-      ? _items
-      : _items
-          .where((item) =>
-              _category(item['type']?.toString() ?? '') == _tabs[_selectedTab])
-          .toList();
+  List<Map<String, dynamic>> get _filtered {
+    final base = widget.managerOnly
+        ? _items.where((item) {
+            final text = '${item['type'] ?? ''} ${item['category'] ?? ''} '
+                    '${item['title'] ?? ''} ${item['body'] ?? ''}'
+                .toLowerCase();
+            return text.contains('booking');
+          }).toList()
+        : _items;
+    return _selectedTab == 0
+        ? base
+        : base
+            .where((item) =>
+                _category(item['type']?.toString() ?? '') == _tabs[_selectedTab])
+            .toList();
+  }
 
   IconData _icon(String type) {
     if (type.contains('booking')) return Icons.calendar_month_outlined;
@@ -147,6 +164,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       } catch (_) {}
     }
     if (!mounted) return;
+    final raw = '${item['type'] ?? ''} ${item['category'] ?? ''} '
+            '${item['title'] ?? ''} ${item['body'] ?? ''}'
+        .toLowerCase();
+    Widget? target;
+    if (raw.contains('booking')) {
+      target = const ManageBookingsScreen();
+    } else if (raw.contains('payout') || raw.contains('payment')) {
+      target = const PayoutHistoryScreen();
+    } else if (raw.contains('bank')) {
+      target = const BankAccountScreen();
+    } else if (raw.contains('activity')) {
+      target = const VenueActivityListScreen();
+    } else if (raw.contains('gst') ||
+        raw.contains('kyc') ||
+        raw.contains('pan') ||
+        raw.contains('aadhaar') ||
+        raw.contains('document')) {
+      target = const ViewDocumentScreen();
+    } else if (raw.contains('venue')) {
+      target = const VenueInfoScreen();
+    }
+    if (target != null) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => target!),
+      );
+      return;
+    }
     await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(

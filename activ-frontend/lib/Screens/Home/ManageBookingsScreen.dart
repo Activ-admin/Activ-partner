@@ -621,7 +621,7 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
 
   Widget _buildManagerHeader() {
     return SizedBox(
-      height: 42,
+      height: 60,
       child: Row(
         children: [
           InkWell(
@@ -648,15 +648,16 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
             ),
           ),
           const Spacer(),
-          Image.asset('assets/logo.png',
-              width: 70, height: 36, fit: BoxFit.contain),
+          Image.asset('assets/logo/logo.png',
+              width: 105, height: 60, fit: BoxFit.contain),
           const Spacer(),
           InkWell(
             onTap: () async {
               await Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => NotificationsScreen(client: _client),
+                  builder: (_) =>
+                      NotificationsScreen(client: _client, managerOnly: true),
                 ),
               );
               if (mounted) _fetchUnreadNotificationCount();
@@ -1074,31 +1075,16 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         for (var i = 0; i < items.length; i += 2)
           Padding(
               padding: EdgeInsets.only(bottom: i + 2 < items.length ? 18 : 0),
-              child: LayoutBuilder(builder: (context, constraints) {
-                final bookingId = items[i].$1 == 'Booking ID';
-                if (bookingId && constraints.maxWidth < 400) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _detailItem(items[i].$1, items[i].$2),
-                      if (i + 1 < items.length) ...[
-                        const SizedBox(height: 18),
-                        _detailItem(items[i + 1].$1, items[i + 1].$2),
-                      ],
-                    ],
-                  );
-                }
-                return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _detailItem(items[i].$1, items[i].$2)),
-                      const SizedBox(width: 28),
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _detailItem(items[i].$1, items[i].$2)),
+                    const SizedBox(width: 28),
                       Expanded(
                           child: i + 1 < items.length
                               ? _detailItem(items[i + 1].$1, items[i + 1].$2)
                               : const SizedBox.shrink()),
-                    ]);
-              })),
+                    ])),
       ]);
 
   Widget _detailItem(String label, String value) {
@@ -1122,20 +1108,19 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF1F1F1F))),
           ),
-          if (label == 'Booking ID')
-            IconButton(
-              tooltip: 'Copy booking ID',
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              icon: const Icon(Icons.copy_outlined, size: 15),
-              onPressed: () async {
+          if (label == 'Booking ID') ...[
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: () async {
                 await Clipboard.setData(ClipboardData(text: value));
                 if (mounted) {
                   CommonUtilities.createSnackBar(context, 'Booking ID copied');
                 }
               },
+              child: const Icon(Icons.copy_outlined, size: 15),
             ),
+          ],
         ],
       ),
     ]);
@@ -1145,7 +1130,10 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
     if (booking.status == _BookingStatus.canceled ||
         booking.status == _BookingStatus.noShow ||
         booking.status == _BookingStatus.completed) {
-      return _statusBadge(booking.status);
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _statusBadge(booking.status),
+      );
     }
     final isUpcoming = booking.status == _BookingStatus.upcoming ||
         booking.status == _BookingStatus.pending;

@@ -445,7 +445,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                         ? _gstForm()
                                         : (!_gstDocumentMissing && _gstPending)
                                             ? _gstPendingSummary()
-                                            : _gstUploadPrompt(),
+                                            : const SizedBox.shrink(),
                                   const SizedBox(height: 20),
                                   _supportNotice(),
                                 ])),
@@ -1014,7 +1014,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                       Text(
-                          _gstPending
+                          (!_gstDocumentMissing && _gstPending)
                               ? 'GST Verification Pending'
                               : 'Add GSTIN',
                           style: _text(18, bold: true)),
@@ -1078,7 +1078,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     return null;
                   }),
               const SizedBox(height: 24),
-              if (!_gstPending)
+              if (!_gstPending || _gstDocumentMissing)
                 Center(
                     child: SizedBox(
                         width: 200,
@@ -1089,7 +1089,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                 side: const BorderSide(color: _purple),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12))),
-                            child: Text('Upload Document',
+                            child: Text('Browse',
                                 style:
                                     _text(16, bold: true, color: _purple))))),
               if (_certificate != null)
@@ -1098,20 +1098,16 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     child: Text(_certificate!.name,
                         style: _text(14), textAlign: TextAlign.center)),
               if (_gstPending &&
+                  !_gstDocumentMissing &&
                   (_gstRequest?['gstDocUrl'] ?? '').toString().isNotEmpty)
                 Center(
                     child: TextButton(
-                        onPressed: _gstDocumentMissing
-                            ? _browse
-                            : () => _viewDocument(
-                                  _gstRequest!['gstDocUrl'].toString(),
-                                  'gstinDocUrl',
-                                  'gstVerifiedAt',
-                                ),
-                        child: Text(
-                            _gstDocumentMissing
-                                ? 'Upload Certificate'
-                                : 'View Certificate'))),
+                        onPressed: () => _viewDocument(
+                              _gstRequest!['gstDocUrl'].toString(),
+                              'gstinDocUrl',
+                              'gstVerifiedAt',
+                            ),
+                        child: const Text('View Certificate'))),
               const SizedBox(height: 18),
               Center(
                   child: Text(

@@ -18,6 +18,19 @@ const _purple = Color(0xFFA536F5);
 const _border = Color(0xFFDCE2E5);
 const _lime = Color(0xFFD8F34A);
 
+PageRoute<T> _slideRoute<T>({required WidgetBuilder builder}) => PageRouteBuilder<T>(
+      pageBuilder: (context, _, __) => builder(context),
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 200),
+      transitionsBuilder: (_, animation, __, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+        child: child,
+      ),
+    );
+
 class DirectBookSlotScreen extends StatefulWidget {
   const DirectBookSlotScreen({
     super.key,
@@ -516,7 +529,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
 
     final bookAnother = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      _slideRoute(
         builder: (_) => _WalkInParticipantScreen(
           venueName: widget.venueName,
           date: _selectedDate,
@@ -699,7 +712,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
   Future<_SlotSelection?> _openSlotSelection() =>
       Navigator.push<_SlotSelection>(
         context,
-        MaterialPageRoute<_SlotSelection>(
+        _slideRoute<_SlotSelection>(
           builder: (_) => _WalkInSlotSelectionScreen(
             date: _selectedDate,
             slots: _slots,
@@ -826,11 +839,15 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
                         Material(
                           color: Colors.white,
                           shape: const CircleBorder(),
-                          elevation: 2,
+                          elevation: 0,
                           child: IconButton(
                             tooltip: 'Back',
-                            onPressed:
-                                _saving ? null : () => Navigator.pop(context),
+                            onPressed: _saving
+                                ? null
+                                : () {
+                                    FocusScope.of(context).unfocus();
+                                    Navigator.pop(context);
+                                  },
                             icon: const Icon(Icons.arrow_back, size: 24),
                           ),
                         ),
@@ -1147,7 +1164,7 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
       if (!mounted) return;
       final bookAnother = await Navigator.push<bool>(
         context,
-        MaterialPageRoute(
+        _slideRoute(
           builder: (_) => WalkInBookingSuccessScreen(
             venueName: widget.venueName,
             date: DateFormat('dd MMMM yyyy, EEEE')
@@ -1189,7 +1206,7 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
                       Material(
                         color: Colors.white,
                         shape: const CircleBorder(),
-                        elevation: 2,
+                        elevation: 0,
                         child: IconButton(
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.arrow_back),
@@ -1409,8 +1426,12 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
                           width: 110,
                           height: 52,
                           child: OutlinedButton(
-                            onPressed:
-                                _saving ? null : () => Navigator.pop(context),
+                            onPressed: _saving
+                                ? null
+                                : () {
+                                    FocusScope.of(context).unfocus();
+                                    Navigator.pop(context);
+                                  },
                             style: OutlinedButton.styleFrom(
                               backgroundColor: const Color(0xFFFDF6DE),
                               foregroundColor: Colors.black,
@@ -1599,7 +1620,7 @@ class _WalkInSlotSelectionScreenState extends State<_WalkInSlotSelectionScreen>
   Future<void> _showWalkInDetails(_BookableSlot slot) async {
     final removed = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      _slideRoute(
         builder: (_) => _WalkInReservationDetailsScreen(
           venueId: widget.venueId ?? '',
           serviceId: widget.serviceId ?? '',
@@ -1704,7 +1725,7 @@ class _WalkInSlotSelectionScreenState extends State<_WalkInSlotSelectionScreen>
               Material(
                 color: Colors.white,
                 shape: const CircleBorder(),
-                elevation: 2,
+                elevation: 0,
                 child: IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.arrow_back)),
@@ -2196,7 +2217,7 @@ class _WalkInReservationDetailsScreenState
       widget.onReleased?.call();
       await Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
+        _slideRoute(
           builder: (_) => _SlotReleasedScreen(
             onBackToSlots: widget.onReleased,
           ),
@@ -2635,7 +2656,7 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
                 Material(
                     color: Colors.white,
                     shape: const CircleBorder(),
-                    elevation: 2,
+                    elevation: 0,
                     child: IconButton(
                         onPressed:
                             _confirming ? null : () => Navigator.pop(context),

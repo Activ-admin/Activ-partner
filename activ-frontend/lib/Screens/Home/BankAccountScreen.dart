@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pdfx/pdfx.dart';
@@ -895,7 +896,14 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
         })
         ..files.add(http.MultipartFile.fromBytes(
             'cancelledCheque', _cheque!.bytes!,
-            filename: _cheque!.name));
+            filename: _cheque!.name,
+            contentType: MediaType.parse(
+              _cheque!.name.toLowerCase().endsWith('.pdf')
+                  ? 'application/pdf'
+                  : _cheque!.name.toLowerCase().endsWith('.png')
+                      ? 'image/png'
+                      : 'image/jpeg',
+            )));
       final response = await http.Response.fromStream(
           await client.send(request).timeout(const Duration(seconds: 30)));
       if (!mounted) return;

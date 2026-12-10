@@ -754,7 +754,7 @@ class _State extends State<HomeScreen> {
             child: _buildHomeAvatar(),
           ),
           const Spacer(),
-          Image.asset('assets/logo.png',
+          Image.asset('assets/logo/logo.png',
               width: 105, height: 60, fit: BoxFit.contain),
           const Spacer(),
           InkWell(
