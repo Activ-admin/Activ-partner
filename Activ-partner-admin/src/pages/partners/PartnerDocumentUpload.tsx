@@ -35,7 +35,8 @@ export const PartnerDocumentUpload: React.FC<{
             const response = await partnersApi.uploadDocument(partnerId, kind, file);
             const url = response.data?.data?.url;
             if (!url) throw new Error('The upload did not return a document URL. Please retry.');
-            onUploaded(url); setMessage(file.name + ' uploaded. Save changes to apply it.');
+            onUploaded(url);
+            setMessage(file.name + (onRemove ? ' uploaded.' : ' uploaded. Save changes to apply it.'));
           } catch (err: any) {
             const message = err?.response?.data?.message ?? err?.message;
             setError(Array.isArray(message) ? message.join(', ') : message || 'Upload failed. Please try again.');

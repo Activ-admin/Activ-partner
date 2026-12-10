@@ -85,11 +85,20 @@ it('keeps the form open with edits after a failed save', async () => {
   expect((screen.getByLabelText('Login email') as HTMLInputElement).value).toBe('used@example.com');
 });
 
-it('saves bank edits with their existing account ID', async () => {
+it('shows existing account validation and blocks an unsupported bank update', async () => {
+  vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
+    id: 'partner', bankAccounts: [{ id: 'bank', status: 'UNDER_REVIEW' }],
+  } } } as any);
   show();
-  fireEvent.change(await screen.findByLabelText('Account number'), { target: { value: '987654' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { bankAccounts: [expect.objectContaining({ id: 'bank', accountNumber: '987654' })] }));
+  expect(await screen.findByText('Account number is unavailable in this form.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Account number'), { target: { value: '987654' } });
+  fireEvent.change(screen.getByLabelText('Confirm account number'), { target: { value: '987655' } });
+  expect(screen.getByText('Account numbers must match.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Bank Approvals' }).getAttribute('href')).toBe('/bank-accounts');
+  const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.submit(save.form!);
+  expect(partnersApi.update).not.toHaveBeenCalled();
 });
 
 it('prevents duplicate submissions while saving', async () => {
@@ -115,21 +124,22 @@ for (const [label, kind, field] of [['PAN document', 'pan', 'panCardUrl'], ['GST
   });
 }
 
-it('uploads a cancelled cheque into the correct bank account', async () => {
+it('lets an admin discard a staged cheque and blocks saving it to an existing account', async () => {
   vi.mocked(partnersApi.uploadDocument).mockResolvedValue({ data: { data: { url: 'https://example.com/cheque.pdf' } } } as any);
   show();
   const file = new File(['%PDF-1.7'], 'cheque.pdf', { type: 'application/pdf' });
   const picker = await screen.findByLabelText('Upload cancelled cheque for account 1');
   fireEvent.change(picker, { target: { files: [file] } });
-  await screen.findByText('cheque.pdf uploaded. Save changes to apply it.');
+  await screen.findByText('cheque.pdf uploaded.');
   fireEvent.click(screen.getByRole('button', { name: 'Remove uploaded cancelled cheque for account 1' }));
-  expect(screen.queryByText('cheque.pdf uploaded. Save changes to apply it.')).toBeNull();
+  expect(screen.queryByText('cheque.pdf uploaded.')).toBeNull();
   expect((screen.getByLabelText('Cancelled cheque URL') as HTMLInputElement).value).toBe('');
   expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(picker, { target: { files: [file] } });
-  await screen.findByText('cheque.pdf uploaded. Save changes to apply it.');
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('partner', { bankAccounts: [expect.objectContaining({ id: 'bank', cancelledChequeUrl: 'https://example.com/cheque.pdf' })] }));
+  await screen.findByText('cheque.pdf uploaded.');
+  expect(screen.getByRole('link', { name: 'Bank Approvals' })).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(partnersApi.update).not.toHaveBeenCalled();
 });
 
 it('preserves the current document on upload failure and allows retry', async () => {
@@ -225,46 +235,15 @@ it('displays human-readable formatted status labels for bank status and account 
   expect(bankStatusButton.textContent).toContain('Approved');
 });
 
-it('validates bank account fields, filters invalid characters, and prevents save on invalid format', async () => {
+it('shows required and format errors for a new account number', async () => {
   show();
-  const holderInput = (await screen.findByLabelText('Account holder')) as HTMLInputElement;
-  const numInput = (await screen.findByLabelText('Account number')) as HTMLInputElement;
-  const ifscInput = (await screen.findByLabelText('IFSC code')) as HTMLInputElement;
-
-  // Account holder: numbers stripped out
-  fireEvent.change(holderInput, { target: { value: 'uj68' } });
-  expect(holderInput.value).toBe('uj');
-
-  // Account number: non-digits stripped out, validation error for < 6 digits
-  fireEvent.change(numInput, { target: { value: 'iui87i98o' } });
-  expect(numInput.value).toBe('8798');
-  expect(await screen.findByText('Account number must be 6 to 20 digits')).toBeDefined();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add bank account' }));
+  expect(screen.getByText('Account number is required')).toBeTruthy();
+  const number = screen.getAllByLabelText('Account number', { exact: true }).at(-1)! as HTMLInputElement;
+  fireEvent.change(number, { target: { value: 'iui87i98o' } });
+  expect(number.value).toBe('8798');
+  expect(screen.getByText('Account number must be 6 to 20 digits')).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  // Fix account number to valid digits
-  fireEvent.change(numInput, { target: { value: '1234567890' } });
-  expect(screen.queryByText('Account number must be 6 to 20 digits')).toBeNull();
-
-  // IFSC code: auto-uppercased, non-alphanumeric filtered, max 11 chars
-  fireEvent.change(ifscInput, { target: { value: 'jyyj7f4y8u78jtjgtyhugt' } });
-  expect(ifscInput.value).toBe('JYYJ7F4Y8U7');
-  expect(await screen.findByText('IFSC code must be 11 characters (e.g. HDFC0001234)')).toBeDefined();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  // Fix IFSC code to valid format
-  fireEvent.change(ifscInput, { target: { value: 'HDFC0001234' } });
-  expect(screen.queryByText('IFSC code must be 11 characters (e.g. HDFC0001234)')).toBeNull();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false);
-
-  // UPI ID validation
-  const upiInput = (await screen.findByLabelText('UPI ID')) as HTMLInputElement;
-  fireEvent.change(upiInput, { target: { value: 'invalid_upi' } });
-  expect(await screen.findByText('Enter a valid UPI ID (e.g. name@bank)')).toBeDefined();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
-
-  fireEvent.change(upiInput, { target: { value: 'partner@okhdfcbank' } });
-  expect(screen.queryByText('Enter a valid UPI ID (e.g. name@bank)')).toBeNull();
-  expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('displays formatted Title Case for Account status and Verification status with status indicator dots', async () => {

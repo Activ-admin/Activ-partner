@@ -848,14 +848,17 @@ export const VenueDetail: React.FC = () => {
 
                 {partner.documentsUpdatedAt &&
                   (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview) && (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={approveDocuments.isPending || isFetching}
-                      onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
-                    >
-                      {approveDocuments.isPending ? 'Approving…' : 'Approve Pending Documents'}
-                    </button>
+                    <div className="flex justify-end border-t border-gray-100 pt-4">
+                      <button
+                        type="button"
+                        className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+                        disabled={approveDocuments.isPending || isFetching}
+                        onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
+                      >
+                        <ShieldCheck size={16} className="shrink-0" aria-hidden="true" />
+                        {approveDocuments.isPending ? 'Approving…' : 'Approve pending documents'}
+                      </button>
+                    </div>
                   )}
 
               </div>

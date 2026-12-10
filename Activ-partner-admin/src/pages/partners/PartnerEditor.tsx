@@ -170,8 +170,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
       if (payload.aadhaarNumber !== undefined) {
         payload.aadhaarNumber = payload.aadhaarNumber ? payload.aadhaarNumber.replace(/\D/g, '') : '';
       }
-      const sanitizedBanks = banks?.map(({ confirmAccountNumber: _confirm, ...rest }) => rest);
-      return partnersApi.update(id, { ...payload, ...(sanitizedBanks ? { bankAccounts: sanitizedBanks } : {}) });
+      return partnersApi.update(id, payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['partners'] });
@@ -313,7 +312,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const invalidCheque = cheque && (cheque.size === 0 || cheque.size > 5 * 1024 * 1024);
   const hasValidationErrors = draftBank
     ? bankHasError(draftBank) || draftBank.accountNumber !== draftBank.confirmAccountNumber || !cheque || Boolean(invalidCheque)
-    : hasGroupErrors || (section !== 'profile' && savedAccounts.some(bankHasError));
+    : hasGroupErrors;
+  const hasUnsupportedBankEdits = banks !== null && !draftBank;
 
   return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={id}>
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
@@ -321,6 +321,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
         event.preventDefault();
         setAttemptedSubmit(true);
         if (submitting.current || uploadingRef.current) return;
+        if (hasUnsupportedBankEdits) return;
         if (hasValidationErrors) {
           error('Please resolve validation errors before saving');
           return;
@@ -430,10 +431,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                     );
                   }
                   const val = bank[key] ?? '';
-                  const err = bank === draftBank && key === 'confirmAccountNumber' && val && val !== bank.accountNumber
+                  const err = key === 'confirmAccountNumber' && val && val !== bank.accountNumber
                     ? 'Account numbers must match.' : validateBankField(key, val);
                   const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
-                  const isInvalid = Boolean(err && (val || attemptedSubmit));
+                  const isInvalid = Boolean(err && (val || attemptedSubmit || key === 'accountNumber'));
                   return (
                     <div key={key}>
                       <label className="block text-sm text-gray-600 space-y-1">
@@ -441,10 +442,11 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                         <input
                           className={`input w-full ${isInvalid ? '!border-red-500 focus:!border-red-500 focus:!ring-red-200' : ''}`}
                           value={val}
+                          aria-invalid={isInvalid || undefined}
                           disabled={bank === draftBank && key === 'cancelledChequeUrl'}
                           maxLength={maxLength}
                           inputMode={key === 'accountNumber' || key === 'confirmAccountNumber' ? 'numeric' : undefined}
-                          required={['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
+                          required={bank === draftBank && ['accountHolderName', 'bankName', 'accountNumber', 'confirmAccountNumber', 'ifscCode'].includes(key)}
                           placeholder={
                             key === 'accountHolderName'
                               ? 'Rahul Sharma'
@@ -461,7 +463,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                           onChange={event => handleBankInputChange(index, key, event.target.value)}
                         />
                       </label>
-                      {isInvalid && <p role="alert" className="text-xs text-red-600 mt-1">{err}</p>}
+                      {isInvalid && <p role="alert" className="text-xs text-red-600 mt-1">
+                        {key === 'accountNumber' && !val && bank !== draftBank
+                          ? 'Account number is unavailable in this form.' : err}
+                      </p>}
                     </div>
                   );
                 })}
@@ -502,7 +507,13 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
               onClick={() => setDraftBank({ accountHolderName: '', bankName: '', accountNumber: '', confirmAccountNumber: '', ifscCode: '', accountType: 'Savings Account', branchName: '', cancelledChequeUrl: '', upiId: '', status: 'UNDER_REVIEW', isPrimary: false, rejectionReason: '' })}>Add bank account</button>
           </section>}
         </fieldset>
-        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !banks && !draftBank) || hasValidationErrors}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
+        {hasUnsupportedBankEdits && (
+          <p role="alert" className="text-sm text-amber-800">
+            Use <a href="/bank-accounts" className="font-medium underline">Bank Approvals</a> to approve or reject an existing account.
+            To submit different bank details or a replacement cheque, reopen this form and choose Add bank account.
+          </p>
+        )}
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !draftBank) || hasValidationErrors || hasUnsupportedBankEdits}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}
   </Modal>;
 };
