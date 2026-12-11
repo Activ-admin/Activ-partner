@@ -279,6 +279,7 @@ export class VenuesController {
     else if (body.clearGstinDoc === "true") {
       legalData.gstinDocUrl = null;
       legalData.gstNumber = null;
+      legalData.gstName = null;
     }
 
     const isAdmin = user.role === UserRole.ADMIN;

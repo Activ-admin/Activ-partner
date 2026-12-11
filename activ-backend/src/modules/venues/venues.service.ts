@@ -708,7 +708,7 @@ export class VenuesService {
       panCardUrl?: string | null;
       aadhaarCardUrl?: string | null;
       gstNumber?: string | null;
-      gstName?: string;
+      gstName?: string | null;
       gstinDocUrl?: string | null;
     },
     isAdmin = false,
@@ -825,6 +825,11 @@ export class VenuesService {
             "Upload a GST certificate for the GST number.",
           );
         }
+      }
+      if (legalData.gstinDocUrl === null && tx.partner_gst_verification_requests) {
+        await tx.partner_gst_verification_requests.deleteMany({
+          where: { partner_id: partnerId },
+        });
       }
       await tx.partner_venue_legal_documents.upsert({
         where: { venue_id: venueId },
@@ -1625,9 +1630,9 @@ export class VenuesService {
         aadhaarCardUrl: legal?.aadhaar_card_url ?? null,
         panNumber: legal?.pan_number ?? null,
         panCardUrl: legal?.pan_card_url ?? null,
-        gstNumber: legal?.gst_number ?? gstVerification?.gst_number ?? null,
-        gstName: legal?.gst_name ?? gstVerification?.legal_name ?? null,
-        gstinDocUrl: legal?.gstin_doc_url ?? gstVerification?.document_url ?? null,
+        gstNumber: legal?.gst_number || gstVerification?.gst_number || businessProfile?.gst_number || null,
+        gstName: legal?.gst_name || gstVerification?.legal_name || null,
+        gstinDocUrl: legal?.gstin_doc_url || gstVerification?.document_url || businessProfile?.gst_document_url || null,
         gstVerificationId: gstVerification?.id ?? null,
         gstVerificationStatus: gstVerification?.status
           ? String(gstVerification.status).toLowerCase()

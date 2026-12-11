@@ -7,6 +7,7 @@ import { VenuesService } from './venues.service';
 describe('venue document review', () => {
   const legal = { upsert: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn() };
   const businessProfile = { upsert: jest.fn().mockResolvedValue({}) };
+  const gstRequests = { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) };
   const venue = {
     partner_id: 'owner', partners: { id: 'owner' }, review_status: VenueStatus.APPROVED,
   };
@@ -19,6 +20,7 @@ describe('venue document review', () => {
         $queryRaw: jest.fn(),
         partner_venue_legal_documents: legal,
         partner_business_profiles: businessProfile,
+        partner_gst_verification_requests: gstRequests,
       }),
     },
   }) as VenuesService;
@@ -72,6 +74,21 @@ describe('venue document review', () => {
     expect(businessProfile.upsert.mock.calls[0][0].update).toMatchObject({
       pan_document_url: null, pan_number: null,
     });
+  });
+
+  it('clears GST number, name, document, and verification requests on removal', async () => {
+    const controller = Object.assign(Object.create(VenuesController.prototype), {
+      venuesService: service,
+    }) as VenuesController;
+    await controller.saveLegalInfo('venue', { id: 'admin', role: UserRole.ADMIN },
+      { clearGstinDoc: 'true', gstNumber: '27AAPFU0939F1ZV', gstName: 'Biz' }, {});
+    expect(legal.upsert.mock.calls[0][0].update).toMatchObject({
+      gstin_doc_url: null, gst_number: null, gst_name: null, gst_pending_review: false,
+    });
+    expect(businessProfile.upsert.mock.calls[0][0].update).toMatchObject({
+      gst_document_url: null, gst_number: null,
+    });
+    expect(gstRequests.deleteMany).toHaveBeenCalledWith({ where: { partner_id: 'owner' } });
   });
 
   it('marks only the replacement pending when the owner uploads it', async () => {
