@@ -169,24 +169,26 @@ export const VenueDetail: React.FC = () => {
   const isSuspending = venue?.status === 'approved';
 
   const approveDocuments = useMutation({
-    mutationFn: (documentsUpdatedAt: string) =>
-      venuesApi.approveLegalDocuments(id!, documentsUpdatedAt),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue', id] });
-      success('Documents approved successfully.');
+    mutationFn: async ({
+      documentsUpdatedAt,
+      gstVerificationId,
+    }: {
+      documentsUpdatedAt?: string | null;
+      gstVerificationId?: string | null;
+    }) => {
+      if (documentsUpdatedAt) {
+        await venuesApi.approveLegalDocuments(id!, documentsUpdatedAt);
+      }
+      if (gstVerificationId) {
+        await gstVerificationApi.approve(gstVerificationId);
+      }
     },
-    onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve documents'),
-  });
-
-  const approveGst = useMutation({
-    mutationFn: (gstVerificationId: string) =>
-      gstVerificationApi.approve(gstVerificationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['venue', id] });
       queryClient.invalidateQueries({ queryKey: ['gst-verifications'] });
-      success('GST approved');
+      success('Documents approved successfully.');
     },
-    onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve GST'),
+    onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve documents'),
   });
 
   const approveMutation = useMutation({
@@ -873,34 +875,35 @@ export const VenueDetail: React.FC = () => {
                 <KycDocImage label="GST Certificate" src={partner.gstinDocUrl} />
                 {(partner.gstPendingReview || partner.gstVerificationStatus === 'pending') && <Badge status="pending" />}
                 {!partner.gstPendingReview && partner.gstVerificationStatus === 'approved' && <Badge status="approved" />}
-                {partner.gstVerificationStatus === 'pending' && partner.gstVerificationId && (
-                  <div className="flex justify-end border-t border-gray-100 pt-4">
-                    <button
-                      type="button"
-                      className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
-                      disabled={approveGst.isPending || isFetching}
-                      onClick={() => approveGst.mutate(partner.gstVerificationId)}
-                    >
-                      <ShieldCheck size={16} className="shrink-0" aria-hidden="true" />
-                      {approveGst.isPending ? 'Approving…' : 'Approve GST'}
-                    </button>
-                  </div>
-                )}
 
-                {partner.documentsUpdatedAt &&
-                  (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview) && (
+                {(() => {
+                  const hasPendingLegalDocs = Boolean(
+                    partner.documentsUpdatedAt &&
+                      (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview),
+                  );
+                  const hasPendingGstVerification = Boolean(
+                    partner.gstVerificationStatus === 'pending' && partner.gstVerificationId,
+                  );
+                  if (!hasPendingLegalDocs && !hasPendingGstVerification) return null;
+                  return (
                     <div className="flex justify-end border-t border-gray-100 pt-4">
                       <button
                         type="button"
                         className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
                         disabled={approveDocuments.isPending || isFetching}
-                        onClick={() => approveDocuments.mutate(partner.documentsUpdatedAt)}
+                        onClick={() =>
+                          approveDocuments.mutate({
+                            documentsUpdatedAt: hasPendingLegalDocs ? partner.documentsUpdatedAt : null,
+                            gstVerificationId: hasPendingGstVerification ? partner.gstVerificationId : null,
+                          })
+                        }
                       >
                         <ShieldCheck size={16} className="shrink-0" aria-hidden="true" />
                         {approveDocuments.isPending ? 'Approving…' : 'Approve pending documents'}
                       </button>
                     </div>
-                  )}
+                  );
+                })()}
 
               </div>
             </div>

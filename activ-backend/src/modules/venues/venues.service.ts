@@ -702,7 +702,7 @@ export class VenuesService {
     venueId: string,
     callerId: string,
     legalData: {
-      aadhaarName?: string;
+      aadhaarName?: string | null;
       aadhaarNumber?: string | null;
       panNumber?: string | null;
       panCardUrl?: string | null;

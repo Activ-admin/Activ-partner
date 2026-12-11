@@ -161,7 +161,7 @@ const FileUploadZone: React.FC<{
         </p>
         <p className="text-xs text-gray-400 mt-0.5 mb-3">PDF, JPG, JPEG, PNG · Max 5 MB</p>
         {/* Visible label-wrapped input — most reliable cross-browser file trigger */}
-        <label className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-ink text-brand-lime text-sm font-medium rounded-xl cursor-pointer hover:bg-neutral-800 transition-colors select-none">
+        <label className="relative inline-flex items-center gap-1.5 px-4 py-2 bg-brand-ink text-brand-lime text-sm font-medium rounded-xl cursor-pointer hover:bg-neutral-800 transition-colors select-none">
           <input
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
@@ -1183,7 +1183,7 @@ export const CreateVenueModal: React.FC<Props> = ({ open, onClose }) => {
                     const selected = form.categoryIds.includes(cat.id);
                     return (
                       <label key={cat.id}
-                        className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors text-left cursor-pointer focus-within:ring-2 focus-within:ring-primary-500 ${
+                        className={`relative flex items-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors text-left cursor-pointer focus-within:ring-2 focus-within:ring-primary-500 ${
                           selected
                             ? 'border-primary-500 bg-primary-50 text-primary-700'
                             : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'

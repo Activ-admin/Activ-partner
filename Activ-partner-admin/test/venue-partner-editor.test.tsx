@@ -474,10 +474,37 @@ it('approves pending partner GST verification directly from the venue KYC card',
   });
 
   const client = renderVenue();
-  const approveButton = await screen.findByRole('button', { name: 'Approve GST' });
+  const approveButton = await screen.findByRole('button', { name: 'Approve pending documents' });
+  expect(screen.queryByRole('button', { name: 'Approve GST' })).toBeNull();
   fireEvent.click(approveButton);
   await waitFor(() => expect(gstVerificationApi.approve).toHaveBeenCalledWith('gst-req-1'));
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve GST' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve pending documents' })).toBeNull());
   expect(screen.getAllByText('approved')).toHaveLength(2);
+  client.clear();
+});
+
+it('shows the latest Q&A answer in the edit modal when older duplicate rows exist', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    answers: [
+      {
+        id: 'old-ans',
+        questionId: 'q-desc',
+        answer: 'Old description',
+        question: { id: 'q-desc', questionText: 'Activity Description', category: { name: 'Adventure Sports' } },
+      },
+      {
+        id: 'new-ans',
+        questionId: 'q-desc',
+        answer: 'Abc',
+        question: { id: 'q-desc', questionText: 'Activity Description', category: { name: 'Adventure Sports' } },
+      },
+    ],
+  } } } as any);
+
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Q&A responses' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Q&A responses' }));
+  expect((dialog.getByLabelText('Answer') as HTMLTextAreaElement).value).toBe('Abc');
   client.clear();
 });

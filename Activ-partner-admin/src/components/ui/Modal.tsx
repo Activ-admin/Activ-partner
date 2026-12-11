@@ -25,8 +25,9 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, si
   closeRef.current = onClose;
   const [viewport, setViewport] = useState({ height: window.innerHeight, top: 0 });
   useEffect(() => {
-    if (open && scrollResetKey !== undefined && bodyRef.current) {
-      bodyRef.current.scrollTop = 0;
+    if (open && scrollResetKey !== undefined) {
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      if (dialogRef.current) dialogRef.current.scrollTop = 0;
     }
   }, [open, scrollResetKey]);
   useEffect(() => {
@@ -72,7 +73,7 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, si
   return createPortal(
     <div className="fixed inset-x-0 z-50 flex items-center justify-center p-3 sm:p-5" style={{ top: viewport.top, height: viewport.height, paddingBottom: 'max(.75rem, env(safe-area-inset-bottom))' }}>
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onClose} />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`relative min-w-0 flex flex-col overflow-hidden bg-white rounded-xl shadow-[0_24px_70px_rgb(8_20_17/0.24)] ring-1 ring-black/5 w-full ${sizes[size]} max-h-full outline-none`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onScroll={() => { if (dialogRef.current) dialogRef.current.scrollTop = 0; }} className={`relative min-w-0 flex flex-col overflow-hidden bg-white rounded-xl shadow-[0_24px_70px_rgb(8_20_17/0.24)] ring-1 ring-black/5 w-full ${sizes[size]} max-h-full outline-none`}>
         <div className="flex shrink-0 items-center justify-between gap-2 p-4 sm:p-5 border-b border-gray-100">
           <div className="min-w-0"><h3 id={titleId} className="text-lg font-semibold text-gray-900 [overflow-wrap:anywhere]">{title}</h3>{subtitle && <p className="mt-1 text-xs text-gray-500 [overflow-wrap:anywhere]">{subtitle}</p>}</div>
           <button type="button" onClick={onClose} aria-label="Close dialog" className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-gray-100 transition-colors">
