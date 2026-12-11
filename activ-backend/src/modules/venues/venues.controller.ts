@@ -1540,7 +1540,9 @@ export class VenuesController {
     summary: "Create a new venue on behalf of a partner (Admin only)",
   })
   async adminCreate(@Body() dto: AdminCreateVenueDto) {
-    const data = await this.venuesService.create(dto, dto.partnerId);
+    const data = await this.venuesService.create(dto, dto.partnerId, {
+      rejectDuplicates: true,
+    });
     return { message: "Venue created successfully", data };
   }
 

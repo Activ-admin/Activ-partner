@@ -99,6 +99,26 @@ const liveProfile = (businessProfile: any, partner: any, venueProfile?: any, ven
     businessProfile?.postal_code || venueProfile?.postal_code || venue?.zipCode,
 });
 
+const phoneLookupVariants = (phone?: string | null): string[] => {
+  const trimmed = phone?.trim();
+  if (!trimmed) return [];
+  const digits = trimmed.replace(/\D/g, "");
+  const variants = new Set<string>([trimmed]);
+  if (digits.length === 10) {
+    variants.add(digits);
+    variants.add(`+91${digits}`);
+    variants.add(`91${digits}`);
+  } else if (digits.length === 12 && digits.startsWith("91")) {
+    variants.add(digits);
+    variants.add(`+${digits}`);
+    variants.add(digits.slice(2));
+  } else if (digits) {
+    variants.add(digits);
+    variants.add(`+${digits}`);
+  }
+  return Array.from(variants);
+};
+
 @Injectable()
 export class VenuesService {
   private readonly logger = new Logger(VenuesService.name);
@@ -116,6 +136,7 @@ export class VenuesService {
   async create(
     createVenueDto: CreateVenueDto,
     partnerId: string,
+    options?: { rejectDuplicates?: boolean },
   ): Promise<any> {
     const { services, answers, categoryIds, ...venueData } = createVenueDto;
 
@@ -124,7 +145,24 @@ export class VenuesService {
     }
 
     const [partner, categories] = await Promise.all([
-      this.prisma.partners.findUnique({ where: { id: partnerId } }),
+      this.prisma.partners.findUnique({
+        where: { id: partnerId },
+        ...(options?.rejectDuplicates
+          ? {
+              include: {
+                partner_business_profiles: {
+                  select: { email: true, phone_e164: true },
+                },
+                partner_users: {
+                  take: 1,
+                  include: {
+                    users: { select: { email: true, phone_e164: true } },
+                  },
+                },
+              },
+            }
+          : {}),
+      }),
       this.prisma.partner_service_categories.findMany({
         where: { id: { in: categoryIds }, status: "APPROVED" },
         orderBy: { sort_order: "asc" },
@@ -166,6 +204,76 @@ export class VenuesService {
     const existingVenue = await this.prisma.$transaction(async (tx) => {
       // Serialize creation per partner so simultaneous retries cannot both insert.
       await tx.$queryRaw`SELECT id FROM partners WHERE id = ${partnerId}::uuid FOR UPDATE`;
+
+      if (options?.rejectDuplicates) {
+        const contactVariants = phoneLookupVariants(contactPhone);
+        if (contactVariants.length > 0) {
+          const duplicatePhoneVenue = await tx.venues.findFirst({
+            where: {
+              status: { not: "ARCHIVED" },
+              partner_venue_profiles: {
+                OR: [
+                  { contact_phone_e164: { in: contactVariants } },
+                  { owner_phone_e164: { in: contactVariants } },
+                ],
+              },
+            },
+            select: { id: true },
+          });
+          if (duplicatePhoneVenue) {
+            throw new ConflictException(
+              "A venue with this phone number already exists",
+            );
+          }
+        }
+
+        const ownerUser = (partner as any).partner_users?.[0]?.users;
+        const partnerEmail = (
+          (partner as any).partner_business_profiles?.email ||
+          ownerUser?.email ||
+          ""
+        ).trim();
+        const partnerPhone =
+          (partner as any).partner_business_profiles?.phone_e164 ||
+          ownerUser?.phone_e164 ||
+          null;
+        const partnerPhoneVariants = phoneLookupVariants(partnerPhone);
+
+        if (partnerEmail && partnerPhoneVariants.length > 0) {
+          const duplicatePartnerVenue = await tx.venues.findFirst({
+            where: {
+              status: { not: "ARCHIVED" },
+              partners: {
+                OR: [
+                  {
+                    partner_business_profiles: {
+                      email: { equals: partnerEmail, mode: "insensitive" },
+                      phone_e164: { in: partnerPhoneVariants },
+                    },
+                  },
+                  {
+                    partner_users: {
+                      some: {
+                        users: {
+                          email: { equals: partnerEmail, mode: "insensitive" },
+                          phone_e164: { in: partnerPhoneVariants },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            select: { id: true },
+          });
+          if (duplicatePartnerVenue) {
+            throw new ConflictException(
+              "A venue with this email and phone number already exists",
+            );
+          }
+        }
+      }
+
       const matches = await tx.venues.findMany({
         where: {
           partner_id: partnerId,
@@ -186,7 +294,12 @@ export class VenuesService {
         matches.find((venue) => venue.status === "DRAFT") ??
         matches[0] ??
         null;
-      if (existing) return existing;
+      if (existing) {
+        if (options?.rejectDuplicates) {
+          throw new ConflictException("A venue with these details already exists");
+        }
+        return existing;
+      }
       await tx.venues.create({
         data: {
           id: venueId,
