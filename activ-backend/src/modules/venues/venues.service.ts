@@ -2685,7 +2685,7 @@ export class VenuesService {
           },
         });
         await tx.partner_venue_services.updateMany({
-          where: { venue_id: venue.id, status: { in: ["DRAFT", "PENDING"] } },
+          where: { venue_id: venue.id, status: "PENDING" },
           data: activityData,
         });
         if (isSuspension) await syncLegacyActivityVisibility(tx, venue.id);
