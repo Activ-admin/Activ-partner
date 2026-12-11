@@ -17,6 +17,7 @@ const targetLink = (log: ActivityLog): { label: string; path: string } | null =>
     venues: { label: 'View venue', path: `/venues/${id}` },
     support: { label: 'View request', path: `/support/callback/${id}` },
     'bank-accounts': { label: 'View bank account', path: `/bank-accounts/${id}` },
+    PARTNER_BANK_ACCOUNT: { label: 'View bank account', path: `/bank-accounts/${id}` },
     'gst-verification': { label: 'View GST request', path: `/gst-verification/${id}` },
     'venue-requests': { label: 'View venue request', path: `/venue-requests/${id}` },
   };
