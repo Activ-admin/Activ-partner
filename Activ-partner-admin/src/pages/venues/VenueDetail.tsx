@@ -325,9 +325,6 @@ export const VenueDetail: React.FC = () => {
     }
   }
   const amenityGroups = new Map<string, { name: string; amenities: Set<string> }>();
-  if (amenities.length) {
-    amenityGroups.set('venue-wide', { name: 'Venue-wide', amenities: new Set(amenities) });
-  }
   for (const service of venue.services ?? []) {
     if (service.status === 'archived' || !service.amenities?.length) continue;
     const categoryId = service.categoryId || service.category?.id;

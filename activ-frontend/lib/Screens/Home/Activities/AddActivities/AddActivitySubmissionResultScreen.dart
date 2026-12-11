@@ -169,8 +169,40 @@ class _AddActivitySubmissionResultScreenState
         }
       }
       if (!mounted) return;
-      final targetStep =
+      var targetStep =
           (checkpoint?.step.isNotEmpty ?? false) ? checkpoint!.step : 'photoUpload';
+      try {
+        final api = ActivitySetupApi(client: widget.client);
+        try {
+          final activity = await api.activity(id);
+          final hasImages = (activity['imageUrls'] as List? ?? const []).isNotEmpty;
+          final hasDetails = (activity['description']?.toString().trim().isNotEmpty ?? false) ||
+              (activity['numberOfCourt']?.toString().trim().isNotEmpty ?? false);
+          final hasAmenities = (activity['amenities'] as List? ?? const []).isNotEmpty;
+          final inferred = hasAmenities
+              ? 'timing'
+              : hasDetails
+                  ? 'amenities'
+                  : hasImages
+                      ? 'photoReview'
+                      : 'photoUpload';
+          const order = [
+            'activityType',
+            'photoUpload',
+            'photoReview',
+            'details',
+            'amenities',
+            'timing',
+            'configure',
+            'submitReview',
+          ];
+          if (order.indexOf(inferred) > order.indexOf(targetStep)) {
+            targetStep = inferred;
+          }
+        } finally {
+          api.dispose();
+        }
+      } catch (_) {}
       await ActivityResumeNavigator.open(
         context,
         ActivityFlowCheckpoint(

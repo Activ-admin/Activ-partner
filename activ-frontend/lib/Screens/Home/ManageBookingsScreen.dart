@@ -33,6 +33,7 @@ class _Booking {
     required this.commission,
     required this.paymentMode,
     required _BookingStatus status,
+    this.startsAt,
     this.endsAt,
     this.checkedIn = false,
   }) : _status = status;
@@ -50,6 +51,7 @@ class _Booking {
   final double totalAmount;
   final double commission;
   final String paymentMode;
+  final DateTime? startsAt;
   final DateTime? endsAt;
   bool checkedIn;
   _BookingStatus _status;
@@ -132,6 +134,7 @@ class _Booking {
       totalAmount: total,
       commission: total * .15,
       paymentMode: json['paymentMode']?.toString() ?? 'Not available',
+      startsAt: DateTime.tryParse(json['startsAt']?.toString() ?? ''),
       endsAt: DateTime.tryParse(json['endsAt']?.toString() ?? ''),
       checkedIn: json['checkedIn'] == true,
       status: _statusFromApi(json['status']?.toString()),
@@ -621,7 +624,7 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
 
   Widget _buildManagerHeader() {
     return SizedBox(
-      height: 42,
+      height: 60,
       child: Row(
         children: [
           InkWell(
@@ -648,15 +651,16 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
             ),
           ),
           const Spacer(),
-          Image.asset('assets/logo.png',
-              width: 70, height: 36, fit: BoxFit.contain),
+          Image.asset('assets/logo/logo.png',
+              width: 105, height: 60, fit: BoxFit.contain),
           const Spacer(),
           InkWell(
             onTap: () async {
               await Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => NotificationsScreen(client: _client),
+                  builder: (_) =>
+                      NotificationsScreen(client: _client, managerOnly: true),
                 ),
               );
               if (mounted) _fetchUnreadNotificationCount();
@@ -845,8 +849,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
             children: List.generate(_tabs.length, (index) {
           final selected = index == _selectedTab;
           return Expanded(
-              child: InkWell(
-                  borderRadius: BorderRadius.circular(9),
+              child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _selectedTab = index),
                   child: Container(
                       alignment: Alignment.center,
@@ -1074,31 +1078,16 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         for (var i = 0; i < items.length; i += 2)
           Padding(
               padding: EdgeInsets.only(bottom: i + 2 < items.length ? 18 : 0),
-              child: LayoutBuilder(builder: (context, constraints) {
-                final bookingId = items[i].$1 == 'Booking ID';
-                if (bookingId && constraints.maxWidth < 400) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _detailItem(items[i].$1, items[i].$2),
-                      if (i + 1 < items.length) ...[
-                        const SizedBox(height: 18),
-                        _detailItem(items[i + 1].$1, items[i + 1].$2),
-                      ],
-                    ],
-                  );
-                }
-                return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _detailItem(items[i].$1, items[i].$2)),
-                      const SizedBox(width: 28),
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _detailItem(items[i].$1, items[i].$2)),
+                    const SizedBox(width: 28),
                       Expanded(
                           child: i + 1 < items.length
                               ? _detailItem(items[i + 1].$1, items[i + 1].$2)
                               : const SizedBox.shrink()),
-                    ]);
-              })),
+                    ])),
       ]);
 
   Widget _detailItem(String label, String value) {
@@ -1122,20 +1111,19 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF1F1F1F))),
           ),
-          if (label == 'Booking ID')
-            IconButton(
-              tooltip: 'Copy booking ID',
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              icon: const Icon(Icons.copy_outlined, size: 15),
-              onPressed: () async {
+          if (label == 'Booking ID') ...[
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: () async {
                 await Clipboard.setData(ClipboardData(text: value));
                 if (mounted) {
                   CommonUtilities.createSnackBar(context, 'Booking ID copied');
                 }
               },
+              child: const Icon(Icons.copy_outlined, size: 15),
             ),
+          ],
         ],
       ),
     ]);
@@ -1145,7 +1133,10 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
     if (booking.status == _BookingStatus.canceled ||
         booking.status == _BookingStatus.noShow ||
         booking.status == _BookingStatus.completed) {
-      return _statusBadge(booking.status);
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _statusBadge(booking.status),
+      );
     }
     final isUpcoming = booking.status == _BookingStatus.upcoming ||
         booking.status == _BookingStatus.pending;
@@ -1177,17 +1168,23 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         const SizedBox(width: 12),
       ],
       Expanded(
-          child: ElevatedButton(
-              onPressed: _saving
-                  ? null
-                  : () => _patchBooking(
-                      booking, isUpcoming ? 'check-in' : 'complete'),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF9D38EB),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  elevation: 0),
+          child: Builder(builder: (context) {
+        final canCheckIn = !isUpcoming ||
+            booking.startsAt == null ||
+            !DateTime.now().isBefore(
+                booking.startsAt!.subtract(const Duration(minutes: 15)));
+        return ElevatedButton(
+            onPressed: (_saving || !canCheckIn)
+                ? null
+                : () => _patchBooking(
+                    booking, isUpcoming ? 'check-in' : 'complete'),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9D38EB),
+                disabledBackgroundColor: const Color(0xFFE0E0E0),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                elevation: 0),
               child: _saving && _bookingAction.value != 'no-show'
                   ? const SizedBox(
                       width: 16,
@@ -1201,7 +1198,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                           fontSize: 13,
                           fontFamily: 'Satoshi',
                           fontWeight: FontWeight.w700,
-                          color: Colors.white)))),
+                          color: Colors.white)));
+      })),
     ]);
   }
 

@@ -77,6 +77,8 @@ dependencies:
   carousel_slider: ^5.1.1
   path: ^1.9.1
   web: ^1.1.2
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: ^18.0.1
 
 
 dev_dependencies:
@@ -121,6 +123,7 @@ flutter:
     - assets/password_reset_success.png
     - assets/password_reset_confetti.png
     - assets/logo.png
+    - assets/logo/logo.png
     - assets/activ_partner_logo.png
     - assets/venue_approved_celebration.png
     - assets/activ_tm.svg

@@ -11,6 +11,7 @@ import 'Screens/splash_screen.dart';
 import 'Screens/session_navigation.dart';
 import 'Screens/team_session_guard.dart';
 import 'Style/app_colors.dart';
+import 'Utills/push_notification_service.dart';
 import 'api_calling/api_constant.dart';
 
 Future<void> main() async {
@@ -40,6 +41,7 @@ Future<void> main() async {
         ),
       );
     }
+    await PushNotificationService.init();
   }
 
   runApp(const MyApp());
