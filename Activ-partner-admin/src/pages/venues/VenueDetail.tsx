@@ -26,6 +26,7 @@ import {
 import { PartnerEditor } from '../partners/PartnerEditor';
 import { VenueSectionEditor, sectionTitles, type VenueEditSection } from './VenueSectionEditor';
 import { venuesApi } from '../../api/venues.api';
+import { gstVerificationApi } from '../../api/gst-verification.api';
 import { activityLogoUrl } from '../../utils/activityLogos';
 import { Badge } from '../../components/ui/Badge';
 import { formatIndiaDate } from '../../utils/indiaDate';
@@ -175,6 +176,17 @@ export const VenueDetail: React.FC = () => {
       success('Documents approved successfully.');
     },
     onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve documents'),
+  });
+
+  const approveGst = useMutation({
+    mutationFn: (gstVerificationId: string) =>
+      gstVerificationApi.approve(gstVerificationId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['venue', id] });
+      queryClient.invalidateQueries({ queryKey: ['gst-verifications'] });
+      success('GST approved');
+    },
+    onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve GST'),
   });
 
   const approveMutation = useMutation({
@@ -511,6 +523,23 @@ export const VenueDetail: React.FC = () => {
           <p className="mt-1 text-sm text-amber-700">
             {[...new Set(venue.liveMissing)].join(', ')}
           </p>
+          {venue.liveMissing.includes('partner verification') && (
+            <div className="mt-2 text-sm text-amber-800">
+              <p>
+                Partner verification is pending. Verify the partner before making this venue live.
+              </p>
+              {partnerId && (
+                <button type="button" onClick={() => setPartnerEditorSection('profile')} className="mt-1 font-medium underline">
+                  Verify partner
+                </button>
+              )}
+            </div>
+          )}
+          {venue.liveMissing.includes('availability slots') && (
+            <p className="mt-2 text-sm text-amber-800">
+              Add slots first: availability slots can only be added from the partner side.
+            </p>
+          )}
           {venue.liveMissing.includes('approved bank account') && (
             <div className="mt-2 text-sm text-amber-800">
               <p>
@@ -840,8 +869,23 @@ export const VenueDetail: React.FC = () => {
 
                 {/* ── GST ── */}
                 <InfoRow label="GST No." value={partner.gstNumber} />
+                <InfoRow label="GST Registered Name" value={partner.gstName} />
                 <KycDocImage label="GST Certificate" src={partner.gstinDocUrl} />
-                {partner.gstPendingReview && <Badge status="pending" />}
+                {(partner.gstPendingReview || partner.gstVerificationStatus === 'pending') && <Badge status="pending" />}
+                {!partner.gstPendingReview && partner.gstVerificationStatus === 'approved' && <Badge status="approved" />}
+                {partner.gstVerificationStatus === 'pending' && partner.gstVerificationId && (
+                  <div className="flex justify-end border-t border-gray-100 pt-4">
+                    <button
+                      type="button"
+                      className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
+                      disabled={approveGst.isPending || isFetching}
+                      onClick={() => approveGst.mutate(partner.gstVerificationId)}
+                    >
+                      <ShieldCheck size={16} className="shrink-0" aria-hidden="true" />
+                      {approveGst.isPending ? 'Approving…' : 'Approve GST'}
+                    </button>
+                  </div>
+                )}
 
                 {partner.documentsUpdatedAt &&
                   (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview) && (

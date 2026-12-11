@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { VenueDetail } from '../src/pages/venues/VenueDetail';
 import { venuesApi } from '../src/api/venues.api';
 import { partnersApi } from '../src/api/partners.api';
+import { gstVerificationApi } from '../src/api/gst-verification.api';
 import { categoriesApi } from '../src/api/categories.api';
 import { questionsApi } from '../src/api/questions.api';
 
@@ -17,6 +18,7 @@ vi.mock('../src/api/venues.api', () => ({ venuesApi: {
   updateCategories: vi.fn(), getActiveAmenities: vi.fn(), updateLegal: vi.fn(),
 } }));
 vi.mock('../src/api/partners.api', () => ({ partnersApi: { getById: vi.fn(), update: vi.fn() } }));
+vi.mock('../src/api/gst-verification.api', () => ({ gstVerificationApi: { approve: vi.fn() } }));
 vi.mock('../src/api/categories.api', () => ({ categoriesApi: { getAllActive: vi.fn() } }));
 vi.mock('../src/api/questions.api', () => ({ questionsApi: { getByCategory: vi.fn() } }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); localStorage.clear(); });
@@ -383,9 +385,9 @@ it('groups amenities and schedules by category and orders each schedule Monday t
     },
   } } } as any);
   const client = renderVenue();
-  const shared = within(await screen.findByRole('region', { name: 'Venue-wide amenities' }));
-  expect(shared.getByText('Free Parking')).toBeTruthy();
-  const basketballAmenities = within(screen.getByRole('region', { name: 'Basketball amenities' }));
+  const basketballAmenities = within(await screen.findByRole('region', { name: 'Basketball amenities' }));
+  expect(screen.queryByRole('region', { name: 'Venue-wide amenities' })).toBeNull();
+  expect(screen.queryByText('Free Parking')).toBeNull();
   expect(basketballAmenities.getByText('Changing Room')).toBeTruthy();
   expect(basketballAmenities.getAllByText('Water')).toHaveLength(1);
   expect(basketballAmenities.getByText('Benches')).toBeTruthy();
@@ -450,5 +452,32 @@ it('opens the correct partner from the venue page and refreshes the displayed de
   await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('owner-partner', { firstName: 'Updated' }));
   expect(await screen.findByText('Updated', { selector: 'span' })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Partner details' })).toBeNull();
+  client.clear();
+});
+
+it('approves pending partner GST verification directly from the venue KYC card', async () => {
+  let status = 'pending';
+  vi.mocked(venuesApi.getById).mockImplementation(async () => ({ data: { data: {
+    id: 'venue', name: 'Arena', partnerId: 'owner-partner', status: 'approved',
+    partner: {
+      id: 'owner-partner',
+      gstNumber: '33ABCCA3430E1ZD',
+      gstinDocUrl: '/gst.jpg',
+      gstVerificationId: 'gst-req-1',
+      gstVerificationStatus: status,
+    },
+    createdAt: '2026-11-02', updatedAt: '2026-11-02',
+  } } } as any));
+  vi.mocked(gstVerificationApi.approve).mockImplementation(async () => {
+    status = 'approved';
+    return { data: {} } as any;
+  });
+
+  const client = renderVenue();
+  const approveButton = await screen.findByRole('button', { name: 'Approve GST' });
+  fireEvent.click(approveButton);
+  await waitFor(() => expect(gstVerificationApi.approve).toHaveBeenCalledWith('gst-req-1'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve GST' })).toBeNull());
+  expect(screen.getAllByText('approved')).toHaveLength(2);
   client.clear();
 });

@@ -7,6 +7,7 @@ import { VenuesService } from './venues.service';
 describe('venue document review', () => {
   const legal = { upsert: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn() };
   const businessProfile = { upsert: jest.fn().mockResolvedValue({}) };
+  const gstRequests = { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) };
   const venue = {
     partner_id: 'owner', partners: { id: 'owner' }, review_status: VenueStatus.APPROVED,
   };
@@ -19,6 +20,7 @@ describe('venue document review', () => {
         $queryRaw: jest.fn(),
         partner_venue_legal_documents: legal,
         partner_business_profiles: businessProfile,
+        partner_gst_verification_requests: gstRequests,
       }),
     },
   }) as VenuesService;
@@ -26,11 +28,32 @@ describe('venue document review', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it.each([
+    [{ aadhaarCardUrl: '/aadhaar.pdf' }, 'Enter the Aadhaar number for the Aadhaar card.'],
+    [{ aadhaarNumber: '234567890123' }, 'Upload an Aadhaar card for the Aadhaar number.'],
+  ] as const)('rejects an incomplete Aadhaar pair', async (data, message) => {
+    await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
+    expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [{ panCardUrl: '/pan.pdf' }, 'Enter the PAN number for the PAN card.'],
     [{ panNumber: 'ABCDE1234F' }, 'Upload a PAN card for the PAN number.'],
   ] as const)('rejects an incomplete PAN pair', async (data, message) => {
     await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
     expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ gstinDocUrl: '/gst.pdf' }, 'Enter the GST number for the GST certificate.'],
+    [{ gstNumber: '27AAPFU0939F1ZV' }, 'Upload a GST certificate for the GST number.'],
+  ] as const)('rejects an incomplete GST pair', async (data, message) => {
+    await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
+    expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it('allows saving legal info without GST because GST is optional', async () => {
+    await service.saveLegalInfo('venue', 'owner', { gstName: 'Optional Biz' });
+    expect(legal.upsert).toHaveBeenCalled();
   });
 
   it('allows a replacement using the saved PAN number', async () => {
@@ -53,7 +76,23 @@ describe('venue document review', () => {
     });
   });
 
+  it('clears GST number, name, document, and verification requests on removal', async () => {
+    const controller = Object.assign(Object.create(VenuesController.prototype), {
+      venuesService: service,
+    }) as VenuesController;
+    await controller.saveLegalInfo('venue', { id: 'admin', role: UserRole.ADMIN },
+      { clearGstinDoc: 'true', gstNumber: '27AAPFU0939F1ZV', gstName: 'Biz' }, {});
+    expect(legal.upsert.mock.calls[0][0].update).toMatchObject({
+      gstin_doc_url: null, gst_number: null, gst_name: null, gst_pending_review: false,
+    });
+    expect(businessProfile.upsert.mock.calls[0][0].update).toMatchObject({
+      gst_document_url: null, gst_number: null,
+    });
+    expect(gstRequests.deleteMany).toHaveBeenCalledWith({ where: { partner_id: 'owner' } });
+  });
+
   it('marks only the replacement pending when the owner uploads it', async () => {
+    legal.findUnique.mockResolvedValueOnce({ aadhaar_number: '234567890123' });
     await service.saveLegalInfo('venue', 'owner', { aadhaarCardUrl: '/replacement.png' });
     const { update } = legal.upsert.mock.calls[0][0];
     expect(update).toMatchObject({

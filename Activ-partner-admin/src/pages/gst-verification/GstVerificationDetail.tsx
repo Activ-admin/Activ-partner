@@ -191,6 +191,7 @@ export const GstVerificationDetail: React.FC = () => {
         </div>
         <div className="space-y-2.5">
           <InfoRow label="GST Number" value={request.gstNumber} />
+          <InfoRow label="GST Registered Name" value={(request as any).gstName} />
           <InfoRow
             label="Submitted On"
             value={formatIndiaDateTime(request.createdAt)}

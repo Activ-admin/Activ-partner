@@ -63,8 +63,45 @@ import {
   formatIndiaDate,
 } from "../../common/time/india-time";
 
-const missingLiveDetails = (profile: any, legal: any, bank: any) =>
+const hasConfiguredAvailability = (availability: any): boolean => {
+  if (Array.isArray(availability)) {
+    return availability.some(
+      (slot) =>
+        slot?.open_time?.trim() &&
+        slot?.close_time?.trim() &&
+        slot.open_time !== "-" &&
+        slot.close_time !== "-",
+    );
+  }
+  if (availability && typeof availability === "object") {
+    return Object.values(availability).some(
+      (days: any) =>
+        Array.isArray(days) &&
+        days.some(
+          (day: any) =>
+            Array.isArray(day?.slots) &&
+            day.slots.some(
+              (slot: any) =>
+                slot?.openTime?.trim() &&
+                slot?.closeTime?.trim() &&
+                slot.openTime !== "-" &&
+                slot.closeTime !== "-",
+            ),
+        ),
+    );
+  }
+  return false;
+};
+
+const missingLiveDetails = (
+  profile: any,
+  legal: any,
+  bank: any,
+  hasSlots = true,
+  partnerVerified = true,
+) =>
   [
+    !partnerVerified && "partner verification",
     !profile?.business_name && "business name",
     !profile?.owner_name && "owner name",
     !profile?.phone_e164 && "partner phone",
@@ -81,6 +118,7 @@ const missingLiveDetails = (profile: any, legal: any, bank: any) =>
     !(bank?.account_holder_name && bank?.bank_name && bank?.ifsc_code &&
       (bank?.account_number_ciphertext || bank?.account_number)) &&
       "approved bank account",
+    !hasSlots && "availability slots",
   ].filter((value): value is string => Boolean(value));
 
 const liveProfile = (businessProfile: any, partner: any, venueProfile?: any, venue?: any) => ({
@@ -665,12 +703,12 @@ export class VenuesService {
     callerId: string,
     legalData: {
       aadhaarName?: string;
-      aadhaarNumber?: string;
+      aadhaarNumber?: string | null;
       panNumber?: string | null;
       panCardUrl?: string | null;
       aadhaarCardUrl?: string | null;
-      gstNumber?: string;
-      gstName?: string;
+      gstNumber?: string | null;
+      gstName?: string | null;
       gstinDocUrl?: string | null;
     },
     isAdmin = false,
@@ -723,12 +761,44 @@ export class VenuesService {
     };
 
     const profile = await this.prisma.$transaction(async tx => {
-      if (legalData.panNumber !== undefined || legalData.panCardUrl !== undefined) {
+      if (
+        legalData.aadhaarNumber !== undefined ||
+        legalData.aadhaarCardUrl !== undefined ||
+        legalData.panNumber !== undefined ||
+        legalData.panCardUrl !== undefined ||
+        legalData.gstNumber !== undefined ||
+        legalData.gstinDocUrl !== undefined
+      ) {
         await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
         const current = await tx.partner_venue_legal_documents.findUnique({
           where: { venue_id: venueId },
-          select: { pan_number: true, pan_card_url: true },
+          select: {
+            aadhaar_number: true,
+            aadhaar_card_url: true,
+            pan_number: true,
+            pan_card_url: true,
+            gst_number: true,
+            gstin_doc_url: true,
+          },
         });
+        const aadhaarNumber =
+          legalData.aadhaarNumber === undefined
+            ? current?.aadhaar_number
+            : legalData.aadhaarNumber;
+        const aadhaarCard =
+          legalData.aadhaarCardUrl === undefined
+            ? current?.aadhaar_card_url
+            : legalData.aadhaarCardUrl;
+        if (aadhaarCard?.trim() && !aadhaarNumber?.trim()) {
+          throw new BadRequestException(
+            "Enter the Aadhaar number for the Aadhaar card.",
+          );
+        }
+        if (aadhaarNumber?.trim() && !aadhaarCard?.trim()) {
+          throw new BadRequestException(
+            "Upload an Aadhaar card for the Aadhaar number.",
+          );
+        }
         const panNumber = legalData.panNumber === undefined ? current?.pan_number : legalData.panNumber;
         const panCard = legalData.panCardUrl === undefined ? current?.pan_card_url : legalData.panCardUrl;
         if (panCard?.trim() && !panNumber?.trim()) {
@@ -737,6 +807,29 @@ export class VenuesService {
         if (panNumber?.trim() && !panCard?.trim()) {
           throw new BadRequestException("Upload a PAN card for the PAN number.");
         }
+        const gstNumber =
+          legalData.gstNumber === undefined
+            ? current?.gst_number
+            : legalData.gstNumber;
+        const gstinDoc =
+          legalData.gstinDocUrl === undefined
+            ? current?.gstin_doc_url
+            : legalData.gstinDocUrl;
+        if (gstinDoc?.trim() && !gstNumber?.trim()) {
+          throw new BadRequestException(
+            "Enter the GST number for the GST certificate.",
+          );
+        }
+        if (gstNumber?.trim() && !gstinDoc?.trim()) {
+          throw new BadRequestException(
+            "Upload a GST certificate for the GST number.",
+          );
+        }
+      }
+      if (legalData.gstinDocUrl === null && tx.partner_gst_verification_requests) {
+        await tx.partner_gst_verification_requests.deleteMany({
+          where: { partner_id: partnerId },
+        });
       }
       await tx.partner_venue_legal_documents.upsert({
         where: { venue_id: venueId },
@@ -1170,6 +1263,9 @@ export class VenuesService {
           },
         },
         partner_venue_profiles: true,
+        partner_venue_availability: {
+          select: { open_time: true, close_time: true },
+        },
       },
     });
     if (!venue) throw new NotFoundException(`Venue with id ${id} not found`);
@@ -1184,7 +1280,18 @@ export class VenuesService {
     );
     const legal = venue.partner_venue_legal_documents;
     const bank = venue.partners.partner_bank_accounts[0];
-    const missing = missingLiveDetails(profile, legal, bank);
+    const hasSlots = hasConfiguredAvailability(
+      venue.partner_venue_availability,
+    );
+    const partnerVerified =
+      venue.partners.partner_business_profiles?.kyc_status === "APPROVED";
+    const missing = missingLiveDetails(
+      profile,
+      legal,
+      bank,
+      hasSlots,
+      partnerVerified,
+    );
     const currentMeta = this.asRecord(venue.metadata);
     if (missing.length) {
       if (venue.booking_accept && currentMeta.liveByAdmin !== true) {
@@ -1198,6 +1305,16 @@ export class VenuesService {
           });
           await syncLegacyActivityVisibility(tx, id);
         });
+      }
+      if (missing.length === 1 && missing[0] === "partner verification") {
+        throw new BadRequestException(
+          "Partner must be verified before making this venue live.",
+        );
+      }
+      if (missing.length === 1 && missing[0] === "availability slots") {
+        throw new BadRequestException(
+          "Add slots first from the partner side before making this venue live.",
+        );
       }
       throw new BadRequestException(
         `Complete the partner details before making this venue live: ${[
@@ -1268,6 +1385,8 @@ export class VenuesService {
       liveProfile(profile, venue.partner, undefined, venue),
       legal,
       bank,
+      hasConfiguredAvailability(venue.availability),
+      profile?.kyc_status === "APPROVED",
     );
     if (!missing.length) {
       throw new BadRequestException("Partner details are already complete");
@@ -1454,6 +1573,13 @@ export class VenuesService {
           where: { partner_id: partnerId },
         })
       : null;
+    const gstVerification = partnerId && this.prisma.partner_gst_verification_requests
+      ? await this.prisma.partner_gst_verification_requests.findFirst({
+          where: { partner_id: partnerId },
+          orderBy: { created_at: "desc" },
+          select: { id: true, gst_number: true, legal_name: true, document_url: true, status: true },
+        })
+      : null;
     const approvedBankAccount = bankAccount && bankAccount.status !== "APPROVED"
       ? await this.prisma.partner_bank_accounts.findFirst({
           where: { partner_id: partnerId, status: "APPROVED" },
@@ -1464,6 +1590,8 @@ export class VenuesService {
       liveProfile(businessProfile, venue.partner, undefined, venue),
       legal,
       approvedBankAccount,
+      hasConfiguredAvailability(venue.availability),
+      businessProfile?.kyc_status === "APPROVED",
     );
     const meta = this.asRecord(venue.metadata);
     const liveReady = liveMissing.length === 0;
@@ -1502,9 +1630,13 @@ export class VenuesService {
         aadhaarCardUrl: legal?.aadhaar_card_url ?? null,
         panNumber: legal?.pan_number ?? null,
         panCardUrl: legal?.pan_card_url ?? null,
-        gstNumber: legal?.gst_number ?? null,
-        gstName: legal?.gst_name ?? null,
-        gstinDocUrl: legal?.gstin_doc_url ?? null,
+        gstNumber: legal?.gst_number || gstVerification?.gst_number || businessProfile?.gst_number || null,
+        gstName: legal?.gst_name || gstVerification?.legal_name || null,
+        gstinDocUrl: legal?.gstin_doc_url || gstVerification?.document_url || businessProfile?.gst_document_url || null,
+        gstVerificationId: gstVerification?.id ?? null,
+        gstVerificationStatus: gstVerification?.status
+          ? String(gstVerification.status).toLowerCase()
+          : null,
         documentsUpdatedAt: legal?.updated_at ?? null,
         aadhaarPendingReview: legal?.aadhaar_pending_review ?? false,
         panPendingReview: legal?.pan_pending_review ?? false,

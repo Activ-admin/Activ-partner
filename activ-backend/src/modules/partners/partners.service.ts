@@ -225,6 +225,11 @@ export class PartnersService {
           include: {
             partner_business_profiles: true,
             partner_users: { where: { role: PartnerRole.PARTNER_ADMIN }, include: { users: true } },
+            venues: {
+              where: { status: { not: 'ARCHIVED' } },
+              select: { id: true, name: true },
+              take: 2,
+            },
             _count: { select: { venues: true } },
           },
           skip: pagination.skip,

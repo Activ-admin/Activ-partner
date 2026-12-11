@@ -89,28 +89,24 @@ it('keeps the form open with edits after a failed save', async () => {
   expect((screen.getByLabelText('Login email') as HTMLInputElement).value).toBe('used@example.com');
 });
 
-it('masks the saved number until an admin reveals it and can hide it again', async () => {
+it('shows the full saved account number without a hide or reveal button', async () => {
   vi.mocked(partnersApi.getById).mockResolvedValueOnce({ data: { data: {
     id: 'partner', bankAccounts: [{ id: 'bank', accountNumber: null, accountNumberLast4: '7890' }],
   } } } as any);
-  vi.mocked(bankAccountsApi.revealAccountNumber).mockResolvedValue({
+  vi.mocked(bankAccountsApi.revealAccountNumber).mockResolvedValueOnce({
     data: { data: { accountNumber: '1234567890' } },
   } as any);
   show();
-  const number = await screen.findByLabelText('Account number') as HTMLInputElement;
-  expect(number.value).toBe('•••• 7890');
-  expect(number.readOnly).toBe(true);
-  expect(screen.queryByText('Account number is unavailable in this form.')).toBeNull();
-  expect(bankAccountsApi.revealAccountNumber).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Show full number' }));
   await screen.findAllByDisplayValue('1234567890');
+  const number = screen.getByLabelText('Account number') as HTMLInputElement;
   const confirmation = screen.getByLabelText('Confirm account number') as HTMLInputElement;
+  expect(number.value).toBe('1234567890');
+  expect(number.readOnly).toBe(true);
   expect(confirmation.value).toBe('1234567890');
   expect(confirmation.readOnly).toBe(true);
   expect(bankAccountsApi.revealAccountNumber).toHaveBeenCalledWith('bank');
-  fireEvent.click(screen.getByRole('button', { name: 'Hide full number' }));
-  expect(number.value).toBe('•••• 7890');
-  expect(confirmation.value).toBe('•••• 7890');
+  expect(screen.queryByRole('button', { name: 'Show full number' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hide full number' })).toBeNull();
 });
 
 it('looks up the masked number when older partner data omits it', async () => {
