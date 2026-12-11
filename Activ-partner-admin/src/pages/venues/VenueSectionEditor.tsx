@@ -216,12 +216,26 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       case 'legal': {
         const payload = new FormData();
         const changes = readChanges(form, legalFields, partner);
+        const aadhaarCard = documentChanges.aadhaarCard;
+        if (aadhaarCard !== null && (aadhaarCard || changes.aadhaarNumber !== undefined)) {
+          const aadhaarNumber = String(changes.aadhaarNumber ?? fieldValue(partner, 'aadhaarNumber')).trim();
+          const hasAadhaarCard = Boolean(aadhaarCard || fieldValue(partner, 'aadhaarCardUrl'));
+          if (hasAadhaarCard && !aadhaarNumber) throw new Error('Enter the Aadhaar number for the Aadhaar card.');
+          if (aadhaarNumber && !hasAadhaarCard) throw new Error('Upload an Aadhaar card for the Aadhaar number.');
+        }
         const panCard = documentChanges.panCard;
         if (panCard !== null && (panCard || changes.panNumber !== undefined)) {
           const panNumber = String(changes.panNumber ?? fieldValue(partner, 'panNumber')).trim();
           const hasPanCard = Boolean(panCard || fieldValue(partner, 'panCardUrl'));
           if (hasPanCard && !panNumber) throw new Error('Enter the PAN number for the PAN card.');
           if (panNumber && !hasPanCard) throw new Error('Upload a PAN card for the PAN number.');
+        }
+        const gstinDoc = documentChanges.gstinDoc;
+        if (gstinDoc !== null && (gstinDoc || changes.gstNumber !== undefined)) {
+          const gstNumber = String(changes.gstNumber ?? fieldValue(partner, 'gstNumber')).trim();
+          const hasGstinDoc = Boolean(gstinDoc || fieldValue(partner, 'gstinDocUrl'));
+          if (hasGstinDoc && !gstNumber) throw new Error('Enter the GST number for the GST certificate.');
+          if (gstNumber && !hasGstinDoc) throw new Error('Upload a GST certificate for the GST number.');
         }
         for (const [key, value] of Object.entries(changes)) payload.append(key, String(value));
         for (const [fileKey, , , clearKey] of documents) {

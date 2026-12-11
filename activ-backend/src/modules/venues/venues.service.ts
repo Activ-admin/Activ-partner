@@ -703,11 +703,11 @@ export class VenuesService {
     callerId: string,
     legalData: {
       aadhaarName?: string;
-      aadhaarNumber?: string;
+      aadhaarNumber?: string | null;
       panNumber?: string | null;
       panCardUrl?: string | null;
       aadhaarCardUrl?: string | null;
-      gstNumber?: string;
+      gstNumber?: string | null;
       gstName?: string;
       gstinDocUrl?: string | null;
     },
@@ -761,12 +761,44 @@ export class VenuesService {
     };
 
     const profile = await this.prisma.$transaction(async tx => {
-      if (legalData.panNumber !== undefined || legalData.panCardUrl !== undefined) {
+      if (
+        legalData.aadhaarNumber !== undefined ||
+        legalData.aadhaarCardUrl !== undefined ||
+        legalData.panNumber !== undefined ||
+        legalData.panCardUrl !== undefined ||
+        legalData.gstNumber !== undefined ||
+        legalData.gstinDocUrl !== undefined
+      ) {
         await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
         const current = await tx.partner_venue_legal_documents.findUnique({
           where: { venue_id: venueId },
-          select: { pan_number: true, pan_card_url: true },
+          select: {
+            aadhaar_number: true,
+            aadhaar_card_url: true,
+            pan_number: true,
+            pan_card_url: true,
+            gst_number: true,
+            gstin_doc_url: true,
+          },
         });
+        const aadhaarNumber =
+          legalData.aadhaarNumber === undefined
+            ? current?.aadhaar_number
+            : legalData.aadhaarNumber;
+        const aadhaarCard =
+          legalData.aadhaarCardUrl === undefined
+            ? current?.aadhaar_card_url
+            : legalData.aadhaarCardUrl;
+        if (aadhaarCard?.trim() && !aadhaarNumber?.trim()) {
+          throw new BadRequestException(
+            "Enter the Aadhaar number for the Aadhaar card.",
+          );
+        }
+        if (aadhaarNumber?.trim() && !aadhaarCard?.trim()) {
+          throw new BadRequestException(
+            "Upload an Aadhaar card for the Aadhaar number.",
+          );
+        }
         const panNumber = legalData.panNumber === undefined ? current?.pan_number : legalData.panNumber;
         const panCard = legalData.panCardUrl === undefined ? current?.pan_card_url : legalData.panCardUrl;
         if (panCard?.trim() && !panNumber?.trim()) {
@@ -774,6 +806,24 @@ export class VenuesService {
         }
         if (panNumber?.trim() && !panCard?.trim()) {
           throw new BadRequestException("Upload a PAN card for the PAN number.");
+        }
+        const gstNumber =
+          legalData.gstNumber === undefined
+            ? current?.gst_number
+            : legalData.gstNumber;
+        const gstinDoc =
+          legalData.gstinDocUrl === undefined
+            ? current?.gstin_doc_url
+            : legalData.gstinDocUrl;
+        if (gstinDoc?.trim() && !gstNumber?.trim()) {
+          throw new BadRequestException(
+            "Enter the GST number for the GST certificate.",
+          );
+        }
+        if (gstNumber?.trim() && !gstinDoc?.trim()) {
+          throw new BadRequestException(
+            "Upload a GST certificate for the GST number.",
+          );
         }
       }
       await tx.partner_venue_legal_documents.upsert({
@@ -1518,6 +1568,13 @@ export class VenuesService {
           where: { partner_id: partnerId },
         })
       : null;
+    const gstVerification = partnerId && this.prisma.partner_gst_verification_requests
+      ? await this.prisma.partner_gst_verification_requests.findFirst({
+          where: { partner_id: partnerId },
+          orderBy: { created_at: "desc" },
+          select: { id: true, gst_number: true, document_url: true, status: true },
+        })
+      : null;
     const approvedBankAccount = bankAccount && bankAccount.status !== "APPROVED"
       ? await this.prisma.partner_bank_accounts.findFirst({
           where: { partner_id: partnerId, status: "APPROVED" },
@@ -1568,9 +1625,13 @@ export class VenuesService {
         aadhaarCardUrl: legal?.aadhaar_card_url ?? null,
         panNumber: legal?.pan_number ?? null,
         panCardUrl: legal?.pan_card_url ?? null,
-        gstNumber: legal?.gst_number ?? null,
+        gstNumber: legal?.gst_number ?? gstVerification?.gst_number ?? null,
         gstName: legal?.gst_name ?? null,
-        gstinDocUrl: legal?.gstin_doc_url ?? null,
+        gstinDocUrl: legal?.gstin_doc_url ?? gstVerification?.document_url ?? null,
+        gstVerificationId: gstVerification?.id ?? null,
+        gstVerificationStatus: gstVerification?.status
+          ? String(gstVerification.status).toLowerCase()
+          : null,
         documentsUpdatedAt: legal?.updated_at ?? null,
         aadhaarPendingReview: legal?.aadhaar_pending_review ?? false,
         panPendingReview: legal?.pan_pending_review ?? false,

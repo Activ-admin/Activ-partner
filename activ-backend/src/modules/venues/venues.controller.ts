@@ -227,8 +227,12 @@ export class VenuesController {
     const legalData: any = {};
     if (body.aadhaarName !== undefined)
       legalData.aadhaarName = body.aadhaarName;
-    if (body.aadhaarNumber !== undefined)
-      legalData.aadhaarNumber = body.aadhaarNumber;
+    if (body.aadhaarNumber !== undefined) {
+      if (typeof body.aadhaarNumber !== "string") {
+        throw new BadRequestException("Aadhaar number must be a string.");
+      }
+      legalData.aadhaarNumber = body.aadhaarNumber.trim() || null;
+    }
     if (body.panNumber !== undefined) {
       if (typeof body.panNumber !== "string") {
         throw new BadRequestException("PAN number must be a string.");
@@ -245,8 +249,6 @@ export class VenuesController {
       legalData.gstNumber = body.gstNumber.trim().toUpperCase();
     }
     if (body.gstName !== undefined) legalData.gstName = body.gstName;
-    if (body.clearAadhaarCard === "true") legalData.aadhaarCardUrl = null;
-    if (body.clearGstinDoc === "true") legalData.gstinDocUrl = null;
 
     if (files?.panCard?.[0])
       legalData.panCardUrl = await this.cloudinaryService.uploadFile(
@@ -264,12 +266,20 @@ export class VenuesController {
         "activ/legal",
         "auto",
       );
+    else if (body.clearAadhaarCard === "true") {
+      legalData.aadhaarCardUrl = null;
+      legalData.aadhaarNumber = null;
+    }
     if (files?.gstinDoc?.[0])
       legalData.gstinDocUrl = await this.cloudinaryService.uploadFile(
         files.gstinDoc[0],
         "activ/legal",
         "auto",
       );
+    else if (body.clearGstinDoc === "true") {
+      legalData.gstinDocUrl = null;
+      legalData.gstNumber = null;
+    }
 
     const isAdmin = user.role === UserRole.ADMIN;
     const data = await this.venuesService.saveLegalInfo(

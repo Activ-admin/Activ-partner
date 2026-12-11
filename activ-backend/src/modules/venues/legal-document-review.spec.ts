@@ -26,11 +26,32 @@ describe('venue document review', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it.each([
+    [{ aadhaarCardUrl: '/aadhaar.pdf' }, 'Enter the Aadhaar number for the Aadhaar card.'],
+    [{ aadhaarNumber: '234567890123' }, 'Upload an Aadhaar card for the Aadhaar number.'],
+  ] as const)('rejects an incomplete Aadhaar pair', async (data, message) => {
+    await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
+    expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [{ panCardUrl: '/pan.pdf' }, 'Enter the PAN number for the PAN card.'],
     [{ panNumber: 'ABCDE1234F' }, 'Upload a PAN card for the PAN number.'],
   ] as const)('rejects an incomplete PAN pair', async (data, message) => {
     await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
     expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ gstinDocUrl: '/gst.pdf' }, 'Enter the GST number for the GST certificate.'],
+    [{ gstNumber: '27AAPFU0939F1ZV' }, 'Upload a GST certificate for the GST number.'],
+  ] as const)('rejects an incomplete GST pair', async (data, message) => {
+    await expect(service.saveLegalInfo('venue', 'owner', data)).rejects.toThrow(message);
+    expect(legal.upsert).not.toHaveBeenCalled();
+  });
+
+  it('allows saving legal info without GST because GST is optional', async () => {
+    await service.saveLegalInfo('venue', 'owner', { gstName: 'Optional Biz' });
+    expect(legal.upsert).toHaveBeenCalled();
   });
 
   it('allows a replacement using the saved PAN number', async () => {
@@ -54,6 +75,7 @@ describe('venue document review', () => {
   });
 
   it('marks only the replacement pending when the owner uploads it', async () => {
+    legal.findUnique.mockResolvedValueOnce({ aadhaar_number: '234567890123' });
     await service.saveLegalInfo('venue', 'owner', { aadhaarCardUrl: '/replacement.png' });
     const { update } = legal.upsert.mock.calls[0][0];
     expect(update).toMatchObject({
