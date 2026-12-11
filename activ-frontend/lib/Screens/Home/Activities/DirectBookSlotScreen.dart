@@ -1447,7 +1447,10 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
                               onPressed: _saving ? null : _next,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.black,
+                                disabledBackgroundColor: Colors.black,
                                 foregroundColor: const Color(0xFFDAFF50),
+                                disabledForegroundColor:
+                                    const Color(0xFFDAFF50),
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -2339,8 +2342,9 @@ class _WalkInReservationDetailsScreenState
                 ],
               ),
             ),
-            Expanded(
+            Flexible(
               child: ListView(
+                shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                 children: [
                   _sectionCard(
@@ -2657,8 +2661,9 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
                         fontWeight: FontWeight.w700)),
               ]),
             ),
-            Expanded(
+            Flexible(
               child: ListView(
+                shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 26),
                 children: [
                   const Text('Review Walk-In Booking',
@@ -2753,7 +2758,9 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
                             style: ElevatedButton.styleFrom(
                                 minimumSize: const Size.fromHeight(54),
                                 backgroundColor: const Color(0xFF1F1F1F),
+                                disabledBackgroundColor: Colors.black,
                                 foregroundColor: _lime,
+                                disabledForegroundColor: _lime,
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(28))),
                             child: _confirming

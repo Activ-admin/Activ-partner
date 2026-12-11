@@ -93,7 +93,10 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
   String get _status {
     if (_data.isEmpty) return widget.initialStatus;
     return switch (_data['status']) {
-      'approved' => _data['isActive'] == false ? 'Inactive' : 'Active',
+      'approved' =>
+        (_data['isActive'] == false || _data['bookingAccept'] == false)
+            ? 'Inactive'
+            : 'Active',
       'draft' => 'Draft',
       'pending' || 'submitted' => 'In Review',
       _ => 'Inactive',

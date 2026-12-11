@@ -58,7 +58,7 @@ class _State extends State<VenueActivityListScreen> {
         throw Exception('Please sign in again to view activities.');
       }
       final response = await (widget.client?.get ?? http.get)(
-        Uri.parse(MY_APPROVED_VENUES_URL),
+        Uri.parse(MY_VENUES_URL),
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
@@ -66,21 +66,38 @@ class _State extends State<VenueActivityListScreen> {
             ? 'Your session expired. Please sign in again.'
             : 'Unable to load activities. Please try again.');
       }
-      final data = jsonDecode(response.body)['data'] as List;
+      final rawData = jsonDecode(response.body)['data'];
+      final data = rawData is List
+          ? rawData
+          : (rawData is Map && rawData['items'] is List
+              ? rawData['items'] as List
+              : const []);
       final result = <ActivityModel>[];
       final info = <String, Map<String, dynamic>>{};
       for (final venue in data.cast<Map<String, dynamic>>()) {
+        final venueState = (venue['reviewStatus'] ??
+                venue['review_status'] ??
+                venue['status'] ??
+                '')
+            .toString()
+            .toLowerCase();
+        final venueSuspended = venueState == 'suspended' ||
+            venueState == 'inactive' ||
+            venue['isActive'] == false ||
+            venue['is_active'] == false;
         for (final service in (venue['services'] as List? ?? [])
             .cast<Map<String, dynamic>>()) {
           final status =
               (service['status'] ?? 'draft').toString().toLowerCase();
-          final label = status == 'approved'
-              ? (service['isActive'] == false ? 'Inactive' : 'Active')
-              : status == 'draft'
-                  ? 'Draft'
-                  : ['pending', 'submitted', 'in_review'].contains(status)
-                      ? 'In Review'
-                      : 'Inactive';
+          final label = venueSuspended
+              ? 'Inactive'
+              : status == 'approved'
+                  ? (service['isActive'] == false ? 'Inactive' : 'Active')
+                  : status == 'draft'
+                      ? 'Draft'
+                      : ['pending', 'submitted', 'in_review'].contains(status)
+                          ? 'In Review'
+                          : 'Inactive';
           info[service['id'].toString()] = {
             'venueId': venue['id']?.toString() ?? '',
             'status': label,

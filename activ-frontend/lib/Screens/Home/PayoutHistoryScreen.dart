@@ -931,6 +931,7 @@ class _ExportPayoutReportScreenState extends State<ExportPayoutReportScreen> {
               onPressed: _downloading ? null : _download,
               style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.black,
+                  disabledBackgroundColor: Colors.black,
                   foregroundColor: _lime,
                   minimumSize: const Size(0, 58),
                   shape: RoundedRectangleBorder(

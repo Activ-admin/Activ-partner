@@ -389,6 +389,7 @@ class _State extends State<ManageSlotsScreen> {
                   onPressed: () => Navigator.pop(dialogContext, true),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.black,
+                    disabledBackgroundColor: Colors.black,
                     foregroundColor: const Color(0xFFD7FF35),
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),

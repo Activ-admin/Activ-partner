@@ -267,6 +267,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   const ContactSupportFormScreen())),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.black,
+                          disabledBackgroundColor: Colors.black,
                           foregroundColor: const Color(0xFFD8F34A),
                           elevation: 0,
                           shape: RoundedRectangleBorder(

@@ -59,9 +59,7 @@ class _MobileNumberScreenState extends State<MobileNumberScreen> {
     final mobile = mobileController.text.replaceAll(RegExp(r'\D'), '');
 
     try {
-      await SharedPreference.remove('jwt_token');
-      await SharedPreference.remove('is_profile_complete');
-      await SharedPreference.remove('is_active');
+      await SharedPreference.clearSF();
       if (!mounted) return;
 
       final response = await (widget.client?.post ?? http.post)(
