@@ -394,8 +394,21 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
         return;
       }
       final photos = await (widget.imagePicker ?? ImagePicker())
-          .pickMultiImage(imageQuality: 85);
+          .pickMultiImage();
       if (photos.isEmpty || !mounted) return;
+      final existingNames = _images
+          .map((u) => Uri.tryParse(u)?.pathSegments.last.toLowerCase() ?? '')
+          .where((n) => n.isNotEmpty)
+          .toSet();
+      final pickedNames = <String>{};
+      for (final photo in photos) {
+        final name = photo.name.trim().toLowerCase();
+        if (name.isNotEmpty &&
+            (existingNames.contains(name) || !pickedNames.add(name))) {
+          _message('Upload a different image.');
+          return;
+        }
+      }
       if (photos.length > 10) {
         _message('Select up to 10 images at a time.');
         return;
