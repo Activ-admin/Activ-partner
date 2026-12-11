@@ -165,7 +165,14 @@ export const PartnersList: React.FC = () => {
                     </td>
                     <td className="px-5 py-3.5">
                       <button
-                        onClick={() => navigate(`/venues?partnerId=${partner.id}`)}
+                        onClick={() => {
+                          const venues = (partner as any).venues as Array<{ id: string }> | undefined;
+                          navigate(
+                            venues?.length === 1
+                              ? `/venues/${venues[0].id}`
+                              : `/venues?partnerId=${partner.id}`,
+                          );
+                        }}
                         className="text-xs text-primary-600 font-medium inline-flex items-center gap-1 whitespace-nowrap hover:underline"
                       >
                         <ExternalLink size={11} /> View venues
