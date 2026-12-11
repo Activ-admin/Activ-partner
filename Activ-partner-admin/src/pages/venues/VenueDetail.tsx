@@ -869,6 +869,7 @@ export const VenueDetail: React.FC = () => {
 
                 {/* ── GST ── */}
                 <InfoRow label="GST No." value={partner.gstNumber} />
+                <InfoRow label="GST Registered Name" value={partner.gstName} />
                 <KycDocImage label="GST Certificate" src={partner.gstinDocUrl} />
                 {(partner.gstPendingReview || partner.gstVerificationStatus === 'pending') && <Badge status="pending" />}
                 {!partner.gstPendingReview && partner.gstVerificationStatus === 'approved' && <Badge status="approved" />}

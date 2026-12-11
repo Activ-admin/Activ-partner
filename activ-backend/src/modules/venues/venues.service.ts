@@ -1572,7 +1572,7 @@ export class VenuesService {
       ? await this.prisma.partner_gst_verification_requests.findFirst({
           where: { partner_id: partnerId },
           orderBy: { created_at: "desc" },
-          select: { id: true, gst_number: true, document_url: true, status: true },
+          select: { id: true, gst_number: true, legal_name: true, document_url: true, status: true },
         })
       : null;
     const approvedBankAccount = bankAccount && bankAccount.status !== "APPROVED"
@@ -1626,7 +1626,7 @@ export class VenuesService {
         panNumber: legal?.pan_number ?? null,
         panCardUrl: legal?.pan_card_url ?? null,
         gstNumber: legal?.gst_number ?? gstVerification?.gst_number ?? null,
-        gstName: legal?.gst_name ?? null,
+        gstName: legal?.gst_name ?? gstVerification?.legal_name ?? null,
         gstinDocUrl: legal?.gstin_doc_url ?? gstVerification?.document_url ?? null,
         gstVerificationId: gstVerification?.id ?? null,
         gstVerificationStatus: gstVerification?.status
