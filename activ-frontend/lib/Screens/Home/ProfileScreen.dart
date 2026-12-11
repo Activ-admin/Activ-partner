@@ -102,8 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .map((value) => (value ?? '').toString().trim())
           .firstWhere((value) => value.isNotEmpty, orElse: () => 'Team Member');
       _role = role.split(RegExp(r'[_\s]+')).map((word) => word.capitalize()).join(' ');
-      _verified = !_teamMember &&
-          (profile['isVerified'] ?? profile['isActive']) == true;
+      _verified = !_teamMember && profile['isVerified'] == true;
       if (!_teamMember) {
         try {
           final selectedId = await SharedPreference.readStr('venue_id');
@@ -113,9 +112,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           }
           final venues =
               _venuesFromData(jsonDecode(venuesResponse.body)['data']);
-          if (venues.isNotEmpty) {
-            _verified = true;
-          }
           final matching =
               venues.where((venue) => _idOf(venue) == selectedId?.toString());
           final venue = matching.isNotEmpty
@@ -381,20 +377,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: _text(24, bold: true)))),
         ]),
         SizedBox(height: mini ? 10 : (compact ? 20 : 32)),
-        if (_verified) ...[
+        if (!_teamMember) ...[
           Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
               decoration: BoxDecoration(
                   color: Colors.white, borderRadius: BorderRadius.circular(24)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                SvgPicture.asset(
-                  'assets/verified.svg',
-                  width: 14,
-                  height: 14,
-                  fit: BoxFit.contain,
-                ),
+                if (_verified)
+                  SvgPicture.asset(
+                    'assets/verified.svg',
+                    width: 14,
+                    height: 14,
+                    fit: BoxFit.contain,
+                  )
+                else
+                  const Icon(
+                    Icons.hourglass_top_rounded,
+                    size: 14,
+                    color: Color(0xFFFFA000),
+                  ),
                 const SizedBox(width: 6),
-                Text('Verified Partner', style: _text(13, bold: true)),
+                Text(
+                  _verified ? 'Verified Partner' : 'Pending Verification',
+                  style: _text(13, bold: true),
+                ),
               ])),
           SizedBox(height: mini ? 6 : (compact ? 10 : 16)),
         ],
