@@ -224,4 +224,110 @@ describe('admin venue detail access', () => {
     });
     await expect(publicService.findPublicVenue(approvedId)).rejects.toThrow('Venue not available');
   });
+
+  it('requires partner-configured availability slots before making a venue live', async () => {
+    const venueWithoutSlots = await service.findAdminVenue(approvedId);
+    expect(venueWithoutSlots.liveMissing).toContain('availability slots');
+
+    const liveService = Object.assign(Object.create(VenuesService.prototype), {
+      prisma: {
+        venues: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: approvedId,
+            status: 'PUBLISHED',
+            booking_accept: false,
+            metadata: {},
+            partner_venue_legal_documents: {
+              aadhaar_name: 'Owner',
+              aadhaar_number: '123456789012',
+              aadhaar_card_url: '/a.jpg',
+              pan_number: 'ABCDE1234F',
+              pan_card_url: '/p.jpg',
+            },
+            partners: {
+              partner_business_profiles: {
+                kyc_status: 'APPROVED',
+                business_name: 'Arena',
+                owner_name: 'Owner',
+                phone_e164: '+919876543210',
+                email: 'owner@example.com',
+                address_line_1: 'Street 1',
+                city: 'Indore',
+                state: 'MP',
+                postal_code: '452001',
+              },
+              partner_users: [],
+              partner_bank_accounts: [
+                {
+                  account_holder_name: 'Owner',
+                  bank_name: 'HDFC Bank',
+                  ifsc_code: 'HDFC0001234',
+                  account_number_ciphertext: 'v1:fixture',
+                },
+              ],
+            },
+            partner_venue_profiles: null,
+            partner_venue_availability: [{ open_time: '-', close_time: '-' }],
+          }),
+        },
+      },
+    });
+
+    await expect(liveService.makeLive(approvedId, 'admin-id')).rejects.toThrow(
+      'Add slots first from the partner side before making this venue live.',
+    );
+  });
+
+  it('requires partner verification before making a venue live', async () => {
+    const venueUnverified = await service.findAdminVenue(approvedId);
+    expect(venueUnverified.liveMissing).toContain('partner verification');
+
+    const liveService = Object.assign(Object.create(VenuesService.prototype), {
+      prisma: {
+        venues: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: approvedId,
+            status: 'PUBLISHED',
+            booking_accept: false,
+            metadata: {},
+            partner_venue_legal_documents: {
+              aadhaar_name: 'Owner',
+              aadhaar_number: '123456789012',
+              aadhaar_card_url: '/a.jpg',
+              pan_number: 'ABCDE1234F',
+              pan_card_url: '/p.jpg',
+            },
+            partners: {
+              partner_business_profiles: {
+                kyc_status: 'PENDING',
+                business_name: 'Arena',
+                owner_name: 'Owner',
+                phone_e164: '+919876543210',
+                email: 'owner@example.com',
+                address_line_1: 'Street 1',
+                city: 'Indore',
+                state: 'MP',
+                postal_code: '452001',
+              },
+              partner_users: [],
+              partner_bank_accounts: [
+                {
+                  account_holder_name: 'Owner',
+                  bank_name: 'HDFC Bank',
+                  ifsc_code: 'HDFC0001234',
+                  account_number_ciphertext: 'v1:fixture',
+                },
+              ],
+            },
+            partner_venue_profiles: null,
+            partner_venue_availability: [{ open_time: '09:00 AM', close_time: '06:00 PM' }],
+          }),
+        },
+      },
+    });
+
+    await expect(liveService.makeLive(approvedId, 'admin-id')).rejects.toThrow(
+      'Partner must be verified before making this venue live.',
+    );
+  });
 });

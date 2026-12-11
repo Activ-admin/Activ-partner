@@ -14,7 +14,7 @@ type Bank = { id?: string; accountHolderName: string; bankName: string; accountN
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
-  { title: 'Business details', fields: [['ownerName', 'Business owner name'], ['businessEmail', 'Business email'], ['contactPhone', 'Business contact phone'], ['businessAddress', 'Address line 1'], ['city', 'City'], ['state', 'State'], ['zipCode', 'Postal code']] },
+  { title: 'Business details', fields: [['businessAddress', 'Address line 1'], ['city', 'City'], ['state', 'State'], ['zipCode', 'Postal code']] },
   {
     title: 'Documents and verification',
     fields: [

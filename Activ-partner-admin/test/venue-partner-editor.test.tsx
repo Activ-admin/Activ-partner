@@ -383,9 +383,9 @@ it('groups amenities and schedules by category and orders each schedule Monday t
     },
   } } } as any);
   const client = renderVenue();
-  const shared = within(await screen.findByRole('region', { name: 'Venue-wide amenities' }));
-  expect(shared.getByText('Free Parking')).toBeTruthy();
-  const basketballAmenities = within(screen.getByRole('region', { name: 'Basketball amenities' }));
+  const basketballAmenities = within(await screen.findByRole('region', { name: 'Basketball amenities' }));
+  expect(screen.queryByRole('region', { name: 'Venue-wide amenities' })).toBeNull();
+  expect(screen.queryByText('Free Parking')).toBeNull();
   expect(basketballAmenities.getByText('Changing Room')).toBeTruthy();
   expect(basketballAmenities.getAllByText('Water')).toHaveLength(1);
   expect(basketballAmenities.getByText('Benches')).toBeTruthy();

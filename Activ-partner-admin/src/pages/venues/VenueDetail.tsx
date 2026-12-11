@@ -511,6 +511,23 @@ export const VenueDetail: React.FC = () => {
           <p className="mt-1 text-sm text-amber-700">
             {[...new Set(venue.liveMissing)].join(', ')}
           </p>
+          {venue.liveMissing.includes('partner verification') && (
+            <div className="mt-2 text-sm text-amber-800">
+              <p>
+                Partner verification is pending. Verify the partner before making this venue live.
+              </p>
+              {partnerId && (
+                <button type="button" onClick={() => setPartnerEditorSection('profile')} className="mt-1 font-medium underline">
+                  Verify partner
+                </button>
+              )}
+            </div>
+          )}
+          {venue.liveMissing.includes('availability slots') && (
+            <p className="mt-2 text-sm text-amber-800">
+              Add slots first: availability slots can only be added from the partner side.
+            </p>
+          )}
           {venue.liveMissing.includes('approved bank account') && (
             <div className="mt-2 text-sm text-amber-800">
               <p>

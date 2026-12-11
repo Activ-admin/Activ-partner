@@ -63,8 +63,45 @@ import {
   formatIndiaDate,
 } from "../../common/time/india-time";
 
-const missingLiveDetails = (profile: any, legal: any, bank: any) =>
+const hasConfiguredAvailability = (availability: any): boolean => {
+  if (Array.isArray(availability)) {
+    return availability.some(
+      (slot) =>
+        slot?.open_time?.trim() &&
+        slot?.close_time?.trim() &&
+        slot.open_time !== "-" &&
+        slot.close_time !== "-",
+    );
+  }
+  if (availability && typeof availability === "object") {
+    return Object.values(availability).some(
+      (days: any) =>
+        Array.isArray(days) &&
+        days.some(
+          (day: any) =>
+            Array.isArray(day?.slots) &&
+            day.slots.some(
+              (slot: any) =>
+                slot?.openTime?.trim() &&
+                slot?.closeTime?.trim() &&
+                slot.openTime !== "-" &&
+                slot.closeTime !== "-",
+            ),
+        ),
+    );
+  }
+  return false;
+};
+
+const missingLiveDetails = (
+  profile: any,
+  legal: any,
+  bank: any,
+  hasSlots = true,
+  partnerVerified = true,
+) =>
   [
+    !partnerVerified && "partner verification",
     !profile?.business_name && "business name",
     !profile?.owner_name && "owner name",
     !profile?.phone_e164 && "partner phone",
@@ -81,6 +118,7 @@ const missingLiveDetails = (profile: any, legal: any, bank: any) =>
     !(bank?.account_holder_name && bank?.bank_name && bank?.ifsc_code &&
       (bank?.account_number_ciphertext || bank?.account_number)) &&
       "approved bank account",
+    !hasSlots && "availability slots",
   ].filter((value): value is string => Boolean(value));
 
 const liveProfile = (businessProfile: any, partner: any, venueProfile?: any, venue?: any) => ({
@@ -1170,6 +1208,9 @@ export class VenuesService {
           },
         },
         partner_venue_profiles: true,
+        partner_venue_availability: {
+          select: { open_time: true, close_time: true },
+        },
       },
     });
     if (!venue) throw new NotFoundException(`Venue with id ${id} not found`);
@@ -1184,7 +1225,18 @@ export class VenuesService {
     );
     const legal = venue.partner_venue_legal_documents;
     const bank = venue.partners.partner_bank_accounts[0];
-    const missing = missingLiveDetails(profile, legal, bank);
+    const hasSlots = hasConfiguredAvailability(
+      venue.partner_venue_availability,
+    );
+    const partnerVerified =
+      venue.partners.partner_business_profiles?.kyc_status === "APPROVED";
+    const missing = missingLiveDetails(
+      profile,
+      legal,
+      bank,
+      hasSlots,
+      partnerVerified,
+    );
     const currentMeta = this.asRecord(venue.metadata);
     if (missing.length) {
       if (venue.booking_accept && currentMeta.liveByAdmin !== true) {
@@ -1198,6 +1250,16 @@ export class VenuesService {
           });
           await syncLegacyActivityVisibility(tx, id);
         });
+      }
+      if (missing.length === 1 && missing[0] === "partner verification") {
+        throw new BadRequestException(
+          "Partner must be verified before making this venue live.",
+        );
+      }
+      if (missing.length === 1 && missing[0] === "availability slots") {
+        throw new BadRequestException(
+          "Add slots first from the partner side before making this venue live.",
+        );
       }
       throw new BadRequestException(
         `Complete the partner details before making this venue live: ${[
@@ -1268,6 +1330,8 @@ export class VenuesService {
       liveProfile(profile, venue.partner, undefined, venue),
       legal,
       bank,
+      hasConfiguredAvailability(venue.availability),
+      profile?.kyc_status === "APPROVED",
     );
     if (!missing.length) {
       throw new BadRequestException("Partner details are already complete");
@@ -1464,6 +1528,8 @@ export class VenuesService {
       liveProfile(businessProfile, venue.partner, undefined, venue),
       legal,
       approvedBankAccount,
+      hasConfiguredAvailability(venue.availability),
+      businessProfile?.kyc_status === "APPROVED",
     );
     const meta = this.asRecord(venue.metadata);
     const liveReady = liveMissing.length === 0;
