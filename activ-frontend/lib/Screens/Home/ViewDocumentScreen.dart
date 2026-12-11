@@ -38,6 +38,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
   final _gstNumber = TextEditingController();
   final _gstName = TextEditingController();
   final _panNumber = TextEditingController();
+  final _aadhaarName = TextEditingController();
+  final _aadhaarNumber = TextEditingController();
   final ImagePicker _imagePicker = ImagePicker();
   Map<String, dynamic> _partner = {};
   Map<String, dynamic>? _gstRequest;
@@ -61,8 +63,10 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       _partner['gstIsVerified'] == true ||
       _gstRequest?['status']?.toString().toLowerCase() == 'approved';
   bool get _gstDocumentMissing =>
+      !_gstVerified &&
       (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
-      (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isEmpty;
+      (_gstRequest?['status']?.toString().toLowerCase() == 'rejected' ||
+          (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isEmpty);
   bool get _gstPending =>
       _gstRequest?['status']?.toString().toLowerCase() == 'pending';
 
@@ -78,6 +82,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
     _gstNumber.dispose();
     _gstName.dispose();
     _panNumber.dispose();
+    _aadhaarName.dispose();
+    _aadhaarNumber.dispose();
     super.dispose();
   }
 
@@ -179,8 +185,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         if (!mounted) return;
         if (_gstRequest?['status']?.toString().toLowerCase() == 'approved') {
           _partner['gstIsVerified'] = true;
-          if (!hasSelectedVenueDocuments &&
-              (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+          if ((_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
               (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isNotEmpty) {
             _partner['gstinDocUrl'] = _gstRequest!['gstDocUrl'];
           }
@@ -191,6 +196,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           }
         }
         _panNumber.text = (_partner['panNumber'] ?? '').toString();
+        _aadhaarName.text = (_partner['aadhaarName'] ?? '').toString();
+        _aadhaarNumber.text = (_partner['aadhaarNumber'] ?? '').toString();
         _gstNumber.text =
             (_gstRequest?['gstNumber'] ?? _partner['gstNumber'] ?? '')
                 .toString();
@@ -668,6 +675,28 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           const SizedBox(height: 6),
           Text('PDF, PNG or JPG up to 5 MB',
               style: _text(14, color: const Color(0xFF484848))),
+          if (_expandedIdentityType == 'aadhaarCard') ...[
+            const SizedBox(height: 18),
+            Text('Aadhaar Name', style: _text(14, bold: true)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _aadhaarName,
+              textCapitalization: TextCapitalization.words,
+              decoration: _input('Enter Name as on Aadhaar'),
+            ),
+            const SizedBox(height: 14),
+            Text('Aadhaar Number', style: _text(14, bold: true)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _aadhaarNumber,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(12),
+              ],
+              decoration: _input('Enter 12-digit Aadhaar Number'),
+            ),
+          ],
           if (_expandedIdentityType == 'panCard') ...[
             const SizedBox(height: 18),
             Text('PAN Number', style: _text(14, bold: true)),
@@ -911,11 +940,25 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       )..headers['Authorization'] = 'Bearer $token';
       if (documentType == 'panCard') {
         request.fields['panNumber'] = panNumber;
+      } else if (documentType == 'aadhaarCard') {
+        if (_aadhaarName.text.trim().isNotEmpty) {
+          request.fields['aadhaarName'] = _aadhaarName.text.trim();
+        }
+        if (_aadhaarNumber.text.trim().isNotEmpty) {
+          request.fields['aadhaarNumber'] = _aadhaarNumber.text.trim();
+        }
       }
       request.files.add(http.MultipartFile.fromBytes(
         documentType,
         file.bytes!,
         filename: file.name,
+        contentType: MediaType.parse(
+          file.name.toLowerCase().endsWith('.pdf')
+              ? 'application/pdf'
+              : file.name.toLowerCase().endsWith('.png')
+                  ? 'image/png'
+                  : 'image/jpeg',
+        ),
       ));
       final response = await http.Response.fromStream(
           await client.send(request).timeout(const Duration(seconds: 30)));
@@ -1057,10 +1100,31 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     onPressed: _loadDocuments, child: const Text('Retry')),
               ],
               if (_gstRequest?['status'] == 'rejected') ...[
-                Text(
-                    'GST verification was rejected. ${_gstRequest?['adminNotes'] ?? ''}',
-                    style: _text(14, color: Colors.red.shade700)),
-                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF5F5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFFB4B4)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: Color(0xFFD32F2F), size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'GST verification was rejected.${(_gstRequest?['adminNotes'] ?? '').toString().trim().isNotEmpty ? ' Reason: ${_gstRequest!['adminNotes']}' : ''}',
+                          style: _text(13,
+                              bold: true, color: const Color(0xFFB71C1C)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
               ],
               Text('GSTIN Number', style: _text(14)),
               const SizedBox(height: 8),

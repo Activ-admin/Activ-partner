@@ -92,11 +92,16 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
       .toString();
   String get _status {
     if (_data.isEmpty) return widget.initialStatus;
+    final venueStatus =
+        (_data['venueStatus'] ?? _data['venueReviewStatus'] ?? '')
+            .toString()
+            .toLowerCase();
     return switch (_data['status']) {
-      'approved' =>
-        (_data['isActive'] == false || _data['bookingAccept'] == false)
-            ? 'Inactive'
-            : 'Active',
+      'approved' => (_data['isActive'] == false ||
+              venueStatus == 'suspended' ||
+              widget.initialStatus == 'Inactive')
+          ? 'Inactive'
+          : 'Active',
       'draft' => 'Draft',
       'pending' || 'submitted' => 'In Review',
       _ => 'Inactive',
@@ -236,6 +241,14 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
   }
 
   Future<void> _resumeBooking() async {
+    final venueStatus = (_data['venueStatus'] ?? _data['venueReviewStatus'] ?? '')
+        .toString()
+        .toLowerCase();
+    if (venueStatus == 'suspended' ||
+        (_data['isActive'] == true && widget.initialStatus == 'Inactive')) {
+      _message('Venue is suspended. Please contact ACTIV Admin.');
+      return;
+    }
     if (!await _save({"isActive": true}) || !mounted) return;
     if (_error != null) {
       _message(
@@ -243,9 +256,7 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
       return;
     }
     if (_active) {
-      _message(_data['bookingAccept'] == false
-          ? 'Activity resumed. The venue is still disabled, so bookings remain off until an admin activates the venue.'
-          : 'Bookings resumed for this activity.');
+      _message('Activity resumed.');
       return;
     }
     _message('Bookings could not be resumed. Please refresh and try again.');
