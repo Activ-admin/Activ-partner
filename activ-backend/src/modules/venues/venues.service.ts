@@ -2832,7 +2832,7 @@ export class VenuesService {
           },
         });
         await tx.partner_venue_services.updateMany({
-          where: { venue_id: id, status: { in: ["DRAFT", "PENDING"] } },
+          where: { venue_id: id, status: "PENDING" },
           data: {
             status: "APPROVED",
             approved_at: now,

@@ -907,18 +907,6 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
                                           height: 1.25,
                                           color: Color(0xFFC93636))),
                                 ),
-                                TextButton(
-                                  onPressed: _loadSlots,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFF7B3FC6),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 6),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Text('Retry'),
-                                ),
                               ],
                             ),
                           ),

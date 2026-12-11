@@ -34,7 +34,7 @@ class PushNotificationService {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinInit = DarwinInitializationSettings();
     await _local.initialize(
-      settings: const InitializationSettings(
+      const InitializationSettings(
         android: androidInit,
         iOS: darwinInit,
       ),
@@ -56,10 +56,10 @@ class PushNotificationService {
       final notification = message.notification;
       if (notification == null) return;
       _local.show(
-        id: notification.hashCode,
-        title: notification.title ?? 'ACTIV Partner',
-        body: notification.body ?? '',
-        notificationDetails: NotificationDetails(
+        notification.hashCode,
+        notification.title ?? 'ACTIV Partner',
+        notification.body ?? '',
+        NotificationDetails(
           android: AndroidNotificationDetails(
             _highChannel.id,
             _highChannel.name,

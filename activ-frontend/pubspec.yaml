@@ -78,7 +78,7 @@ dependencies:
   path: ^1.9.1
   web: ^1.1.2
   firebase_messaging: ^17.1.0
-  flutter_local_notifications: ^23.0.4
+  flutter_local_notifications: ^18.0.1
 
 
 dev_dependencies:
