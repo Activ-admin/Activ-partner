@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CACHE_TTL_SECONDS } from '../../common/redis/redis-cache.keys';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { NotificationRecord as Notification, NotificationType } from '../../common/domain-types';
+import { PushNotificationsService } from '../push-notifications/push-notifications.service';
 
 @Injectable()
 export class NotificationsService {
@@ -13,6 +14,7 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly cache?: RedisCacheService,
+    @Optional() private readonly pushNotificationsService?: PushNotificationsService,
   ) {}
 
   private mapNotification(notification: {
@@ -75,6 +77,12 @@ export class NotificationsService {
         },
       });
       await this.cache?.invalidateTags(`notifications:${partnerId}`);
+      void this.pushNotificationsService?.sendToPartner(
+        partnerId,
+        title,
+        body,
+        data,
+      );
     } catch (e) {
       this.logger.warn(`Failed to create notification (${type}): ${e}`);
     }

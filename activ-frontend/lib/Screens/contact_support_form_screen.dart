@@ -899,6 +899,7 @@ class _State extends State<ContactSupportFormScreen> {
                     onPressed: () => Navigator.pop(context, true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.black,
+                      disabledBackgroundColor: Colors.black,
                       foregroundColor: AppColors.yellow,
                       elevation: 0,
                       shape: RoundedRectangleBorder(

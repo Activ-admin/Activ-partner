@@ -7,6 +7,7 @@ import '../../Utills/manual_entry_only.dart';
 import 'bank_account_input.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:pdfx/pdfx.dart';
@@ -60,7 +61,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       _partner['gstIsVerified'] == true ||
       _gstRequest?['status']?.toString().toLowerCase() == 'approved';
   bool get _gstDocumentMissing =>
-      (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty;
+      (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+      (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isEmpty;
   bool get _gstPending =>
       _gstRequest?['status']?.toString().toLowerCase() == 'pending';
 
@@ -189,6 +191,11 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           }
         }
         _panNumber.text = (_partner['panNumber'] ?? '').toString();
+        _gstNumber.text =
+            (_gstRequest?['gstNumber'] ?? _partner['gstNumber'] ?? '')
+                .toString();
+        _gstName.text =
+            (_gstRequest?['gstName'] ?? _partner['gstName'] ?? '').toString();
       } catch (_) {
         _gstError =
             'Unable to load GST status. Please retry before submitting.';
@@ -254,6 +261,13 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           'gstinDoc',
           _certificate!.bytes!,
           filename: _certificate!.name,
+          contentType: MediaType.parse(
+            _certificate!.name.toLowerCase().endsWith('.pdf')
+                ? 'application/pdf'
+                : _certificate!.name.toLowerCase().endsWith('.png')
+                    ? 'image/png'
+                    : 'image/jpeg',
+          ),
         ));
       } else {
         request.fields['gstName'] = _gstName.text.trim();
@@ -261,6 +275,13 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           'gstDoc',
           _certificate!.bytes!,
           filename: _certificate!.name,
+          contentType: MediaType.parse(
+            _certificate!.name.toLowerCase().endsWith('.pdf')
+                ? 'application/pdf'
+                : _certificate!.name.toLowerCase().endsWith('.png')
+                    ? 'image/png'
+                    : 'image/jpeg',
+          ),
         ));
       }
       final response = await http.Response.fromStream(
@@ -441,9 +462,9 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                         'gstinDocUrl', 'gstVerifiedAt'),
                                   if (!_gstDocumentUnderReview &&
                                       (!_gstVerified || _gstDocumentMissing))
-                                    _gstExpanded
+                                    (_gstExpanded || _gstDocumentMissing)
                                         ? _gstForm()
-                                        : (!_gstDocumentMissing && _gstPending)
+                                        : _gstPending
                                             ? _gstPendingSummary()
                                             : const SizedBox.shrink(),
                                   const SizedBox(height: 20),
@@ -659,6 +680,10 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
                 LengthLimitingTextInputFormatter(10),
+                TextInputFormatter.withFunction(
+                  (oldValue, newValue) =>
+                      newValue.copyWith(text: newValue.text.toUpperCase()),
+                ),
               ],
               decoration: _input('Enter PAN Number'),
             ),
@@ -693,6 +718,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     _identityUploading ? null : _submitIdentityDocument,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.black,
+                  disabledBackgroundColor: Colors.black,
                   foregroundColor: const Color(0xFFD8F34A),
                   minimumSize: const Size(0, 54),
                   shape: RoundedRectangleBorder(
@@ -1134,7 +1160,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.black,
                           foregroundColor: const Color(0xFFD8F34A),
-                          disabledBackgroundColor: const Color(0xFF2B2B2B),
+                          disabledBackgroundColor: Colors.black,
                           disabledForegroundColor: Colors.white70,
                           minimumSize: const Size(0, 58),
                           shape: RoundedRectangleBorder(

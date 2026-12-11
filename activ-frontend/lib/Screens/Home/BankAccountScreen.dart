@@ -57,6 +57,7 @@ Widget _button(String label, VoidCallback? onPressed, {bool busy = false}) =>
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
             backgroundColor: Colors.black,
+            disabledBackgroundColor: Colors.black,
             foregroundColor: _lime,
             minimumSize: const Size(0, 54),
             elevation: 0,

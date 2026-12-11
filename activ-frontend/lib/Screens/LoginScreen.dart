@@ -396,10 +396,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
     try {
-      await SharedPreference.remove("jwt_token");
-      await SharedPreference.remove("is_active");
-      await SharedPreference.remove("user_type");
-      await SharedPreference.remove("permissions");
+      await SharedPreference.clearSF();
 
       if (!mounted) return;
 
