@@ -98,8 +98,7 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
             .toLowerCase();
     return switch (_data['status']) {
       'approved' => (_data['isActive'] == false ||
-              venueStatus == 'suspended' ||
-              widget.initialStatus == 'Inactive')
+              venueStatus == 'suspended')
           ? 'Inactive'
           : 'Active',
       'draft' => 'Draft',

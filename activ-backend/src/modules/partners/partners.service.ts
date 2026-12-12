@@ -473,9 +473,17 @@ export class PartnersService {
           ? (updatePartnerDto.isVerified ? PartnerKycStatus.APPROVED : PartnerKycStatus.PENDING)
           : updatePartnerDto.status === PartnerStatus.ACTIVE
               ? PartnerKycStatus.APPROVED
-              : undefined);
+              : updatePartnerDto.status === PartnerStatus.PENDING
+                  ? PartnerKycStatus.PENDING
+                  : undefined);
       if (kycStatus !== undefined) {
         Object.assign(profileFields, { kyc_status: kycStatus, reviewed_by: reviewerId ?? null, reviewed_at: new Date() });
+      }
+      if (updatePartnerDto.status === PartnerStatus.PENDING) {
+        await tx.venues.updateMany({
+          where: { partner_id: id },
+          data: { booking_accept: false },
+        });
       }
       const user = await tx.users.update({
         where: { id: ownerLink.user_id },
