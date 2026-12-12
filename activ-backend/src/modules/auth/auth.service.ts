@@ -371,6 +371,9 @@ export class AuthService {
         (link) => link.role === PartnerRole.PARTNER_ADMIN,
       )?.partners;
       if (partner) {
+        if (partner.status === 'SUSPENDED') {
+          throw new ForbiddenException('Account was suspended by admin.');
+        }
         if (partner.status !== 'ACTIVE' && !(await this.canResumeVenueCorrections(partner))) {
           throw new ForbiddenException('Your account is awaiting admin approval. Please try again after it is approved.');
         }
@@ -481,6 +484,9 @@ export class AuthService {
       )?.partners;
       if (!partner) {
         throw new NotFoundException('No account was found for this number. Please create an account first.');
+      }
+      if (partner.status === 'SUSPENDED') {
+        throw new ForbiddenException('Account was suspended by admin.');
       }
       if (partner.status !== 'ACTIVE' && !(await this.canResumeVenueCorrections(partner))) {
         throw new ForbiddenException('Your account is awaiting admin approval. Please try again after it is approved.');

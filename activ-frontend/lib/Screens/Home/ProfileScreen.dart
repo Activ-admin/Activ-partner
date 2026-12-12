@@ -102,7 +102,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .map((value) => (value ?? '').toString().trim())
           .firstWhere((value) => value.isNotEmpty, orElse: () => 'Team Member');
       _role = role.split(RegExp(r'[_\s]+')).map((word) => word.capitalize()).join(' ');
-      _verified = !_teamMember && profile['isVerified'] == true;
+      _verified = !_teamMember &&
+          (profile['isVerified'] == true || profile['isActive'] == true);
       if (!_teamMember) {
         try {
           final selectedId = await SharedPreference.readStr('venue_id');
