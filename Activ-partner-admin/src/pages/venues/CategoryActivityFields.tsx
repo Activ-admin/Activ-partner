@@ -171,8 +171,7 @@ export function CategoryActivityFields({ category, activity, update }: {
               {question.helperText && <p className="mt-1 text-xs text-gray-600">{question.helperText}</p>}
             </div>;
           }
-          return <QuestionField key={id} id={id}
-            q={{ ...question, questionType: type, options: question.options?.map(String) }}
+          return <QuestionField key={id} id={id} q={question}
             value={activity.answers[question.id]} onChange={value => setAnswer(question.id, value)} />;
         })}
       </fieldset>

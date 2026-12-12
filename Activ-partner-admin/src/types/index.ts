@@ -83,7 +83,7 @@ export interface Category {
   updatedAt: string;
 }
 
-export type QuestionType = 'text' | 'textarea' | 'number' | 'select' | 'multiselect' | 'radio' | 'checkbox' | 'file' | 'date';
+export type QuestionType = 'text' | 'textarea' | 'number' | 'number_stepper' | 'select' | 'multiselect' | 'radio' | 'checkbox' | 'file' | 'date';
 
 export interface Question {
   id: string;
@@ -97,6 +97,7 @@ export interface Question {
   order: number;
   placeholder?: string;
   helperText?: string;
+  unit?: string | null;
   minLength?: number | null;
   maxLength?: number | null;
   createdAt: string;

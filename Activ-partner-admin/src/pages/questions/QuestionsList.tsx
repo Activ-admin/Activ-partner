@@ -14,6 +14,7 @@ const TYPE_LABELS: Record<string, string> = {
   text: 'Text',
   textarea: 'Text Area',
   number: 'Number',
+  number_stepper: 'Whole-number stepper',
   select: 'Dropdown',
   multiselect: 'Multi-select',
   radio: 'Radio',

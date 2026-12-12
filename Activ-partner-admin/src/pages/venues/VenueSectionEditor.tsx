@@ -9,6 +9,7 @@ import { useToast } from '../../hooks/useToast';
 import type { Category, Question, Venue, VenueAnswer } from '../../types';
 import { resolveAssetUrl } from '../../utils/documents';
 import { AmenityCheckboxes, CategoryActivityFields, categoryQuestionsKey, categorySetup, emptyActivity, type CategoryActivity } from './CategoryActivityFields';
+import { QuestionField } from './QuestionField';
 
 export const sectionTitles = {
   information: 'Venue information',
@@ -124,12 +125,15 @@ export function VenueSectionEditor({ venue, section, onClose }: {
   );
   const [answerId, setAnswerId] = useState(dedupedAnswers[0]?.id || '');
   const [booleanAnswer, setBooleanAnswer] = useState<string>();
+  const [editedAnswer, setEditedAnswer] = useState<unknown>();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [documentChanges, setDocumentChanges] = useState<Record<string, File | null | undefined>>({});
   const [photoValidationError, setPhotoValidationError] = useState<string | null>(null);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
   const answer = dedupedAnswers.find(item => item.id === answerId);
+  const question = answer?.question;
+  const typedQuestion = question?.questionType && question.questionType.toLowerCase() !== 'file' ? question : undefined;
   const partner = venue.partner ?? {};
   const activeCategories = useQuery({
     queryKey: ['categories', 'active'],
@@ -210,6 +214,16 @@ export function VenueSectionEditor({ venue, section, onClose }: {
       }
       case 'answers': {
         if (!answer) return;
+        if (typedQuestion) {
+          if (editedAnswer === undefined) return;
+          if (typedQuestion.isRequired &&
+              ((typeof editedAnswer === 'string' && !editedAnswer.trim()) ||
+                (Array.isArray(editedAnswer) && !editedAnswer.length))) {
+            throw new Error(`Answer “${answerLabel(answer)}”.`);
+          }
+          await venuesApi.updateAnswer(venue.id, answer.id, editedAnswer);
+          return;
+        }
         const value = String(form.get('answer'));
         let updated: unknown = value;
         if (Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string')) {
@@ -366,6 +380,7 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                   if (firstInSec) {
                     setAnswerId(firstInSec.id);
                     setBooleanAnswer(undefined);
+                    setEditedAnswer(undefined);
                   }
                 }}
               />
@@ -384,11 +399,15 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                   if (id === answerId) return;
                   setAnswerId(id);
                   setBooleanAnswer(undefined);
+                  setEditedAnswer(undefined);
                 }}
               />
             </div>
           </div>
-          {typeof answer.answer === 'boolean'
+          {typedQuestion
+            ? <QuestionField key={answer.id} q={{ ...typedQuestion, questionText: answerLabel(answer) }}
+                value={editedAnswer ?? answer.answer} onChange={setEditedAnswer} />
+            : typeof answer.answer === 'boolean'
             ? <div>
                 <span className="label">Answer</span>
                 <SelectMenu ariaLabel="Answer" value={booleanAnswer ?? String(answer.answer)} placeholder="Select an answer"

@@ -12,7 +12,8 @@ import { activityLogoUrl } from '../../utils/activityLogos';
 import { partnersApi } from '../../api/partners.api';
 import { questionsApi } from '../../api/questions.api';
 import { useToast } from '../../hooks/useToast';
-import type { Category, Partner } from '../../types';
+import type { Category, Partner, Question } from '../../types';
+import { QuestionField } from './QuestionField';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -44,21 +45,6 @@ const LEGAL_DOCUMENT_EXTENSIONS = /\.(pdf|jpe?g|png)$/i;
 const MAX_LEGAL_DOCUMENT_SIZE = 5 * 1024 * 1024;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type QuestionType = 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'SELECT' | 'RADIO' | 'MULTISELECT' | 'CHECKBOX' | 'DATE';
-
-interface Question {
-  id: string;
-  questionText: string;
-  questionType: QuestionType;
-  options?: string[];
-  isRequired: boolean;
-  order: number;
-  placeholder?: string;
-  helperText?: string;
-  categoryId?: string | null;
-}
-
 
 interface PlaceSuggestion {
   placeId: string;
@@ -184,107 +170,6 @@ const Label: React.FC<{ children: React.ReactNode; required?: boolean }> = ({ ch
   </label>
 );
 
-const QuestionField: React.FC<{
-  q: Question;
-  value: any;
-  onChange: (v: any) => void;
-}> = ({ q, value, onChange }) => {
-  const hint = q.helperText ? (
-    <p className="text-xs text-gray-400 mt-1">{q.helperText}</p>
-  ) : null;
-
-  if (q.questionType === 'TEXTAREA') {
-    return (
-      <div>
-        <Label required={q.isRequired}>{q.questionText}</Label>
-        <textarea className="input resize-none" rows={3} placeholder={q.placeholder ?? ''}
-          value={value ?? ''} onChange={e => onChange(e.target.value)} />
-        {hint}
-      </div>
-    );
-  }
-
-  if (q.questionType === 'NUMBER') {
-    return (
-      <div>
-        <Label required={q.isRequired}>{q.questionText}</Label>
-        <input className="input" type="number" placeholder={q.placeholder ?? ''}
-          value={value ?? ''}
-          onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
-        {hint}
-      </div>
-    );
-  }
-
-  if (q.questionType === 'DATE') {
-    return (
-      <div>
-        <Label required={q.isRequired}>{q.questionText}</Label>
-        <input className="input" type="date" value={value ?? ''} onChange={e => onChange(e.target.value)} />
-        {hint}
-      </div>
-    );
-  }
-
-  if (q.questionType === 'SELECT' || q.questionType === 'RADIO') {
-    return (
-      <div>
-        <Label required={q.isRequired}>{q.questionText}</Label>
-        <div className="flex flex-wrap gap-2 mt-1.5">
-          {(q.options ?? []).map(opt => (
-            <button key={opt} type="button" onClick={() => onChange(opt)}
-              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
-                value === opt
-                  ? 'border-primary-500 bg-primary-50 text-primary-700 font-medium'
-                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}>
-              {opt}
-            </button>
-          ))}
-        </div>
-        {hint}
-      </div>
-    );
-  }
-
-  if (q.questionType === 'MULTISELECT' || q.questionType === 'CHECKBOX') {
-    const selected: string[] = Array.isArray(value) ? value : [];
-    return (
-      <div>
-        <Label required={q.isRequired}>{q.questionText}</Label>
-        <div className="flex flex-wrap gap-2 mt-1.5">
-          {(q.options ?? []).map(opt => {
-            const active = selected.includes(opt);
-            return (
-              <button key={opt} type="button"
-                onClick={() => onChange(active ? selected.filter(x => x !== opt) : [...selected, opt])}
-                className={`px-3 py-1.5 rounded-lg border text-sm transition-colors flex items-center gap-1.5 ${
-                  active
-                    ? 'border-primary-500 bg-primary-50 text-primary-700 font-medium'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}>
-                {active && <Check size={11} />}
-                {opt}
-              </button>
-            );
-          })}
-        </div>
-        {hint}
-      </div>
-    );
-  }
-
-  // Default: TEXT
-  return (
-    <div>
-      <Label required={q.isRequired}>{q.questionText}</Label>
-      <input className="input" placeholder={q.placeholder ?? ''}
-        value={value ?? ''} onChange={e => onChange(e.target.value)} />
-      {hint}
-    </div>
-  );
-};
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 interface Props {
@@ -348,13 +233,7 @@ export const CreateVenueModal: React.FC<Props> = ({ open, onClose }) => {
       const response = await questionsApi.getByCategory(selectedCategoryId, signal);
       const questions = response.data?.data;
       if (!Array.isArray(questions)) throw new Error('Invalid category questions response');
-      return questions.map(question => ({
-        ...question,
-        questionType: String(question.questionType ?? 'TEXT').toUpperCase() as QuestionType,
-        options: Array.isArray(question.options)
-          ? question.options.filter((option: unknown) => typeof option === 'string')
-          : [],
-      }));
+      return questions;
     },
     enabled: open && !!selectedCategoryId,
   });

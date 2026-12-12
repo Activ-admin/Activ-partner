@@ -11,6 +11,7 @@ const QUESTION_TYPES = [
   { value: 'text', label: 'Text' },
   { value: 'textarea', label: 'Text Area' },
   { value: 'number', label: 'Number' },
+  { value: 'number_stepper', label: 'Whole-number stepper' },
   { value: 'select', label: 'Dropdown (single)' },
   { value: 'multiselect', label: 'Dropdown (multi)' },
   { value: 'radio', label: 'Radio buttons' },

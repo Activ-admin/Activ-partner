@@ -29,13 +29,14 @@ describe('approved partner venues', () => {
         partner_venue_images: [], partner_service_amenities: [] }],
       partner_venue_answers: [
         { id: 'answer-1', venue_id: 'venue-1', venue_service_id: null, question_id: 'question-1', answer: '6',
-          partner_service_questions: { id: 'question-1', question: 'Total Courts',
+          partner_service_questions: { id: 'question-1', question: 'Total Courts', type: 'NUMBER_STEPPER',
             service_category_id: category.id, partner_service_categories: category } },
         { id: 'answer-2', venue_id: 'venue-1', venue_service_id: 'service-1', question_id: 'question-2', answer: 'Indoor',
-          partner_service_questions: { id: 'question-2', question: 'Environment',
+          partner_service_questions: { id: 'question-2', question: 'Environment', type: 'SELECT',
+            options: ['Indoor', 'Outdoor'], is_required: true,
             service_category_id: null, partner_service_categories: null } },
         { id: 'other-answer', venue_service_id: 'other-service', question_id: 'question-3', answer: 'Other',
-          partner_service_questions: { id: 'question-3', question: 'Total Courts',
+          partner_service_questions: { id: 'question-3', question: 'Total Courts', type: 'NUMBER_STEPPER',
             service_category_id: category.id, partner_service_categories: category } },
       ],
     });
@@ -52,6 +53,9 @@ describe('approved partner venues', () => {
     expect(result[0].images[0].imageUrl).toBe('/photo.png');
     expect(result[0].services[0].answers.map((answer) => answer.id)).toEqual(['answer-1', 'answer-2']);
     expect(result[0].answers[0].question.category).toMatchObject({ id: category.id, name: category.name });
+    expect(result[0].answers[1].question).toMatchObject({
+      questionType: 'select', options: ['Indoor', 'Outdoor'], isRequired: true,
+    });
   });
 
   it('returns an empty list when the partner has no approved venue', async () => {
