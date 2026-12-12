@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { DateTimePicker } from '../src/components/ui/DateTimePicker';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CategoryForm } from '../src/pages/categories/CategoryForm';
@@ -11,6 +12,20 @@ import { UsersList } from '../src/pages/users/UsersList';
 import { CallbackDetail } from '../src/pages/support/CallbackDetail';
 import { supportApi } from '../src/api/support.api';
 import { LogsList } from '../src/pages/logs/LogsList';
+
+it('uses themed dropdowns for time fields and confirms the selected time', () => {
+  const onChange = vi.fn();
+  render(<DateTimePicker value="2026-12-12T09:00" onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: '12-12-2026 09:00 AM' }));
+  for (const [field, choice] of [['Hour', '04'], ['Minute', '35'], ['AM / PM', 'PM']]) {
+    fireEvent.click(screen.getByRole('button', { name: field }));
+    const menu = screen.getByRole('listbox', { name: field });
+    expect(menu.classList.contains('admin-popover')).toBe(true);
+    fireEvent.click(within(menu).getByRole('option', { name: choice }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(onChange).toHaveBeenCalledWith('2026-12-12T16:35');
+});
 
 vi.mock('../src/api/axios', () => ({ default: {} }));
 vi.mock('../src/api/categories.api', () => ({ categoriesApi: {
