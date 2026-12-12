@@ -290,6 +290,36 @@ it('switches questions and saves the selected Yes or No answer as a boolean', as
   client.clear();
 });
 
+it('uses the activity question type when editing stored answers', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    answers: [
+      { id: 'environment', answer: 'Indoor', question: {
+        question: 'Indoor/Outdoor', questionType: 'select', options: ['Indoor', 'Outdoor'],
+      } },
+      { id: 'courts', answer: '2', question: {
+        question: 'No. of Courts', questionType: 'number_stepper',
+      } },
+    ],
+  } } } as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Q&A responses' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Q&A responses' }));
+  const dropdown = dialog.getByRole('combobox', { name: 'Indoor/Outdoor' }) as HTMLSelectElement;
+  expect(dropdown.value).toBe('Indoor');
+  expect(Array.from(dropdown.options, option => option.value)).toEqual(['', 'Indoor', 'Outdoor']);
+  fireEvent.change(dropdown, { target: { value: 'Outdoor' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Question' }));
+  fireEvent.click(screen.getByRole('option', { name: 'No. of Courts' }));
+  const courts = dialog.getByRole('spinbutton', { name: 'No. of Courts' }) as HTMLInputElement;
+  expect(courts.value).toBe('2');
+  expect(courts.step).toBe('1');
+  fireEvent.change(courts, { target: { value: '3' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(venuesApi.updateAnswer).toHaveBeenCalledWith('venue', 'courts', 3));
+  client.clear();
+});
+
 it('requires activity setup for a newly selected category before saving', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
     id: 'venue', name: 'Arena', status: 'approved',

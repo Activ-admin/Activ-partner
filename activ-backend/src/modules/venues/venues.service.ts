@@ -1905,6 +1905,14 @@ export class VenuesService {
         question: {
           id: answer.partner_service_questions.id,
           question: answer.partner_service_questions.question,
+          questionType: answer.partner_service_questions.type.toLowerCase(),
+          options: answer.partner_service_questions.options,
+          isRequired: answer.partner_service_questions.is_required,
+          placeholder: answer.partner_service_questions.placeholder,
+          helperText: answer.partner_service_questions.helper_text,
+          minLength: answer.partner_service_questions.min_length,
+          maxLength: answer.partner_service_questions.max_length,
+          unit: answer.partner_service_questions.unit,
           categoryId: answer.partner_service_questions.service_category_id,
           category: answer.partner_service_questions.partner_service_categories
             ? {
