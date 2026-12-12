@@ -1512,6 +1512,8 @@ export class VenuesController {
         (
           await Promise.all(
             existingUrls.map(async (url) => {
+              const match = /#sha256=([a-f0-9]{64})/i.exec(url);
+              if (match) return match[1];
               try {
                 const res = await fetch(url);
                 if (!res.ok) return null;
@@ -1528,7 +1530,8 @@ export class VenuesController {
         throw new BadRequestException("Upload different image.");
       }
     }
-    const urls = await this.cloudinaryService.uploadFiles(files, "activ/venues", "image");
+    const rawUrls = await this.cloudinaryService.uploadFiles(files, "activ/venues", "image");
+    const urls = rawUrls.map((url, i) => `${url}#sha256=${uploadedHashes[i]}`);
     return { data: await this.venuesService.addImages(id, urls, user.id, true) };
   }
 

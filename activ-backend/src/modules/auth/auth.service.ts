@@ -188,7 +188,10 @@ export class AuthService {
       );
     }
 
-    if (user.status !== 'ACTIVE' || partner.status !== 'ACTIVE') {
+    if (partner.status === 'SUSPENDED') {
+      throw new UnauthorizedException('Account was suspended by admin.');
+    }
+    if (user.status !== 'ACTIVE' || (partner.status !== 'ACTIVE' && partner.status !== 'PENDING')) {
       throw new UnauthorizedException('Your account has been deactivated. Please contact support');
     }
 
