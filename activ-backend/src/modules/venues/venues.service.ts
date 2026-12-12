@@ -1571,6 +1571,7 @@ export class VenuesService {
     const businessProfile = partnerId && this.prisma.partner_business_profiles
       ? await this.prisma.partner_business_profiles.findUnique({
           where: { partner_id: partnerId },
+          include: { partners: { select: { status: true } } },
         })
       : null;
     const gstVerification = partnerId && this.prisma.partner_gst_verification_requests
@@ -1625,6 +1626,9 @@ export class VenuesService {
         !!review.rejection_reason,
       partner: {
         ...venue.partner,
+        status: businessProfile?.partners?.status
+          ? String(businessProfile.partners.status).toLowerCase()
+          : (venue.partner as any)?.status,
         aadhaarName: legal?.aadhaar_name ?? null,
         aadhaarNumber: legal?.aadhaar_number ?? null,
         aadhaarCardUrl: legal?.aadhaar_card_url ?? null,

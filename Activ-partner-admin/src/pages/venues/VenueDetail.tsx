@@ -481,7 +481,23 @@ export const VenueDetail: React.FC = () => {
               <Radio size={14} /> Live Venue
             </button>
           )}
-          {venue.status === 'approved' && venue.liveMissing?.length ? (
+          {venue.status === 'approved' && (venue.partner as { status?: string } | undefined)?.status?.toLowerCase() === 'suspended' && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-semibold text-red-800">
+            Partner account is suspended.
+          </p>
+          <p className="mt-1 text-sm text-red-700">
+            Activate the partner before making this venue live.
+          </p>
+          {partnerId && (
+            <button type="button" onClick={() => setPartnerEditorSection('profile')} className="mt-1 text-sm font-medium text-red-800 underline">
+              Activate partner
+            </button>
+          )}
+        </div>
+      )}
+
+      {venue.status === 'approved' && venue.liveMissing?.length ? (
             <button
               onClick={() => setDetailsEmailOpen(true)}
               className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100 sm:px-4"
@@ -528,6 +544,22 @@ export const VenueDetail: React.FC = () => {
         </div>
       </div>
 
+      {venue.status === 'approved' && (venue.partner as { status?: string } | undefined)?.status?.toLowerCase() === 'suspended' && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-semibold text-red-800">
+            Partner account is suspended.
+          </p>
+          <p className="mt-1 text-sm text-red-700">
+            Activate the partner before making this venue live.
+          </p>
+          {partnerId && (
+            <button type="button" onClick={() => setPartnerEditorSection('profile')} className="mt-1 text-sm font-medium text-red-800 underline">
+              Activate partner
+            </button>
+          )}
+        </div>
+      )}
+
       {venue.status === 'approved' && venue.liveMissing?.length ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
           <p className="text-sm font-semibold text-amber-800">
@@ -539,11 +571,13 @@ export const VenueDetail: React.FC = () => {
           {venue.liveMissing.includes('partner verification') && (
             <div className="mt-2 text-sm text-amber-800">
               <p>
-                Partner verification is pending. Verify the partner before making this venue live.
+                {(venue.partner as { status?: string } | undefined)?.status?.toLowerCase() === 'suspended'
+                  ? 'Partner account is suspended. Activate the partner before making this venue live.'
+                  : 'Partner verification is pending. Verify the partner before making this venue live.'}
               </p>
               {partnerId && (
                 <button type="button" onClick={() => setPartnerEditorSection('profile')} className="mt-1 font-medium underline">
-                  Verify partner
+                  {(venue.partner as { status?: string } | undefined)?.status?.toLowerCase() === 'suspended' ? 'Activate partner' : 'Verify partner'}
                 </button>
               )}
             </div>

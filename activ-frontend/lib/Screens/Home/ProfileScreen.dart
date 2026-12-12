@@ -71,6 +71,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           await SharedPreference.readStr('user_type') == 'team_member';
       if (token.isEmpty) throw Exception('Please log in again.');
       final response = await _get(AUTH_PROFILE_URL, token);
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        String msg = 'Account is suspended by ACTIV Admin.';
+        try {
+          final body = jsonDecode(response.body);
+          if (body is Map &&
+              body['message'] != null &&
+              body['message'].toString().trim().isNotEmpty) {
+            msg = body['message'].toString();
+          }
+        } catch (_) {}
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)),
+          );
+        }
+        throw Exception(msg);
+      }
       if (response.statusCode != 200 && response.statusCode != 201) {
         throw Exception('Could not load your details.');
       }
