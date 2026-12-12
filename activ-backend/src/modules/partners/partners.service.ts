@@ -468,8 +468,12 @@ export class PartnersService {
       for (const [key, column] of Object.entries(fields)) {
         if (updatePartnerDto[key] !== undefined) profileFields[column] = updatePartnerDto[key]?.trim() || null;
       }
-      const kycStatus = updatePartnerDto.kycStatus ?? (updatePartnerDto.isVerified === undefined
-        ? undefined : updatePartnerDto.isVerified ? PartnerKycStatus.APPROVED : PartnerKycStatus.PENDING);
+      const kycStatus = updatePartnerDto.kycStatus ??
+        (updatePartnerDto.isVerified !== undefined
+          ? (updatePartnerDto.isVerified ? PartnerKycStatus.APPROVED : PartnerKycStatus.PENDING)
+          : updatePartnerDto.status === PartnerStatus.ACTIVE
+              ? PartnerKycStatus.APPROVED
+              : undefined);
       if (kycStatus !== undefined) {
         Object.assign(profileFields, { kyc_status: kycStatus, reviewed_by: reviewerId ?? null, reviewed_at: new Date() });
       }

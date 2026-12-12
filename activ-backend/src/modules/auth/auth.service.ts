@@ -372,7 +372,7 @@ export class AuthService {
       )?.partners;
       if (partner) {
         if (partner.status === 'SUSPENDED') {
-          throw new ForbiddenException('Account was suspended by admin.');
+          throw new ForbiddenException('Your account was suspended by admin. Please contact to activ admin');
         }
         if (partner.status !== 'ACTIVE' && !(await this.canResumeVenueCorrections(partner))) {
           throw new ForbiddenException('Your account is awaiting admin approval. Please try again after it is approved.');

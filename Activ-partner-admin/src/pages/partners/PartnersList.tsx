@@ -83,7 +83,7 @@ export const PartnersList: React.FC = () => {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100">
-              {['Partner', 'Email', 'Phone', 'Verified', 'Status', 'Venues', ''].map((h) => (
+              {['Partner', 'Email', 'Phone', 'Status', 'Venues', ''].map((h) => (
                 <th
                   key={h}
                   className="text-left px-5 py-3 text-xs font-medium text-gray-400 uppercase tracking-wide"
@@ -140,17 +140,6 @@ export const PartnersList: React.FC = () => {
                     </td>
                     <td className="px-5 py-3.5 text-gray-600 text-sm whitespace-nowrap">
                       {phone || <span className="text-gray-300">—</span>}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                          partner.isVerified
-                            ? 'bg-emerald-50 text-emerald-600'
-                            : 'bg-amber-50 text-amber-600'
-                        }`}
-                      >
-                        {partner.isVerified ? 'Verified' : 'Pending'}
-                      </span>
                     </td>
                     <td className="px-5 py-3.5">
                       <span

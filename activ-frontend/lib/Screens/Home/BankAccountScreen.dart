@@ -614,7 +614,30 @@ Widget _accountResultScreen(
                 border: Border.all(color: const Color(0xFFD5DADA)),
                 borderRadius: BorderRadius.circular(12)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Bank Details', style: _text(18, bold: true)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Bank Details', style: _text(18, bold: true)),
+                  if (account['isPrimary'] == true)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3E8FF),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Primary',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontFamily: 'Satoshi',
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF9D38EB),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 14),
               Text(account['accountHolderName'] ?? '-', style: _text(16)),
               const SizedBox(height: 8),
@@ -689,7 +712,7 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
       _typeController = TextEditingController();
   String? _type;
   PlatformFile? _cheque;
-  bool _saving = false,
+  bool _saving = false, _isPrimary = false,
       _lookingUp = false,
       _ifscValid = false,
       _showValidation = false;
@@ -893,6 +916,7 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
           'accountNumber': _number.text.trim(),
           'ifscCode': _ifsc.text.trim().toUpperCase(),
           'accountType': _type!,
+          'isPrimary': _isPrimary.toString(),
           if (_branch.text.trim().isNotEmpty) 'branchName': _branch.text.trim()
         })
         ..files.add(http.MultipartFile.fromBytes(
@@ -1379,6 +1403,18 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
                                         ])),
                             ])),
                     const SizedBox(height: 24),
+                    CheckboxListTile(
+                      value: _isPrimary,
+                      onChanged: _saving
+                          ? null
+                          : (val) => setState(() => _isPrimary = val ?? false),
+                      title: Text('Set as Primary Account',
+                          style: _text(14, bold: true)),
+                      activeColor: _purple,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    const SizedBox(height: 8),
                     _button('Submit for Verification', _saving ? null : _submit,
                         busy: _saving),
                   ]),
