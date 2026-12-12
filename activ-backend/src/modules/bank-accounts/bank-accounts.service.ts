@@ -102,6 +102,7 @@ export class BankAccountsService {
       branchName: record.branch_name,
       cancelledChequeUrl: exposeCheque ? record.cancelled_cheque_url : null,
       status: record.status.toLowerCase(),
+      isPrimary: record.is_primary,
       rejectionReason: record.rejection_reason,
       reviewedBy: record.reviewed_by,
       reviewedAt: record.reviewed_at,

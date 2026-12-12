@@ -1140,14 +1140,22 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
     }
     final isUpcoming = booking.status == _BookingStatus.upcoming ||
         booking.status == _BookingStatus.pending;
+    final canCheckIn = !isUpcoming ||
+        booking.startsAt == null ||
+        !DateTime.now().isBefore(
+            booking.startsAt!.subtract(const Duration(minutes: 15)));
     return Row(children: [
       if (isUpcoming) ...[
         Expanded(
             child: OutlinedButton(
-                onPressed:
-                    _saving ? null : () => _patchBooking(booking, 'no-show'),
+                onPressed: (_saving || !canCheckIn)
+                    ? null
+                    : () => _patchBooking(booking, 'no-show'),
                 style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFFE6B6B)),
+                    side: BorderSide(
+                        color: (_saving || !canCheckIn)
+                            ? const Color(0xFFE0E0E0)
+                            : const Color(0xFFFE6B6B)),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(vertical: 13)),
@@ -1159,47 +1167,43 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                             strokeWidth: 2,
                             color: Color(0xFFFE6B6B),
                             semanticsLabel: 'Marking no-show'))
-                    : const Text('Mark No-show',
+                    : Text('Mark No-show',
                         style: TextStyle(
                             fontSize: 13,
                             fontFamily: 'Satoshi',
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFFFE6B6B))))),
+                            color: (_saving || !canCheckIn)
+                                ? const Color(0xFFBDBDBD)
+                                : const Color(0xFFFE6B6B))))),
         const SizedBox(width: 12),
       ],
       Expanded(
-          child: Builder(builder: (context) {
-        final canCheckIn = !isUpcoming ||
-            booking.startsAt == null ||
-            !DateTime.now().isBefore(
-                booking.startsAt!.subtract(const Duration(minutes: 15)));
-        return ElevatedButton(
-            onPressed: (_saving || !canCheckIn)
-                ? null
-                : () => _patchBooking(
-                    booking, isUpcoming ? 'check-in' : 'complete'),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF9D38EB),
-                disabledBackgroundColor: const Color(0xFFE0E0E0),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                elevation: 0),
-              child: _saving && _bookingAction.value != 'no-show'
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                          semanticsLabel: 'Updating booking'))
-                  : Text(isUpcoming ? 'Check-in' : 'Mark Completed',
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontFamily: 'Satoshi',
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)));
-      })),
+          child: ElevatedButton(
+              onPressed: (_saving || !canCheckIn)
+                  ? null
+                  : () => _patchBooking(
+                      booking, isUpcoming ? 'check-in' : 'complete'),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF9D38EB),
+                  disabledBackgroundColor: const Color(0xFFE0E0E0),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  elevation: 0),
+                child: _saving && _bookingAction.value != 'no-show'
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                            semanticsLabel: 'Updating booking'))
+                    : Text(isUpcoming ? 'Check-in' : 'Mark Completed',
+                        style: const TextStyle(
+                            fontSize: 13,
+                            fontFamily: 'Satoshi',
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)))),
     ]);
   }
 

@@ -551,7 +551,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
         {draftBank && banks !== null && (
           <p className="text-sm text-gray-600">Saving submits the new account for review. Changes to existing accounts in this form are discarded.</p>
         )}
-        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading || (!Object.keys(changes).length && !draftBank) || hasValidationErrors || hasUnsupportedBankEdits}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}
   </Modal>;
 };
