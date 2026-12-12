@@ -114,23 +114,25 @@ export const LogsList: React.FC = () => {
             onChange={(value) => { setOutcome(value); setPage(1); }} />
           <div className="flex items-center gap-2 text-xs text-gray-500">
             <span>From</span>
-            <DateTimePicker
-              value={from}
-              onChange={(val) => { setFrom(val); setPage(1); }}
-              showTime={false}
-              placeholder="From date"
-              className="w-36"
-            />
+            <div className="w-36">
+              <DateTimePicker
+                value={from}
+                onChange={(val) => { setFrom(val); setPage(1); }}
+                showTime={false}
+                placeholder="From date"
+              />
+            </div>
           </div>
           <div className="flex items-center gap-2 text-xs text-gray-500">
             <span>To</span>
-            <DateTimePicker
-              value={to}
-              onChange={(val) => { setTo(val); setPage(1); }}
-              showTime={false}
-              placeholder="To date"
-              className="w-36"
-            />
+            <div className="w-36">
+              <DateTimePicker
+                value={to}
+                onChange={(val) => { setTo(val); setPage(1); }}
+                showTime={false}
+                placeholder="To date"
+              />
+            </div>
           </div>
           <button type="button" title="Reset filters" aria-label="Reset filters"
             onClick={() => { setSearch(''); setDebouncedSearch(''); setResource(''); setOutcome(''); setFrom(''); setTo(''); setPage(1); }}
