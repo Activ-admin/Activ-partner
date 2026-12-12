@@ -343,9 +343,9 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
     : hasGroupErrors;
   const hasUnsupportedBankEdits = banks !== null && !draftBank;
 
-  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl" subtitle={section === 'bank' ? undefined : id}>
+  return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl">
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
-      <form className="space-y-6" onSubmit={event => {
+      <form className="space-y-4" onSubmit={event => {
         event.preventDefault();
         setAttemptedSubmit(true);
         if (submitting.current || uploadingRef.current) return;

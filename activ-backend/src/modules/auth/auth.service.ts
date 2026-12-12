@@ -147,6 +147,11 @@ export class AuthService {
       (link) => link.role === PartnerRole.PARTNER_ADMIN,
     );
     const partner = partnerUser?.partners;
+    if (partner?.partner_business_profiles?.kyc_status === 'REJECTED') {
+      throw new UnauthorizedException(
+        'Partner was rejected by ACTIV Admin. Please contact ACTIV Admin.',
+      );
+    }
 
     // Team members still use the legacy login path until that module is migrated.
     if (!user || !partnerUser || !partner) {
@@ -901,6 +906,11 @@ export class AuthService {
     if (!owner) throw new NotFoundException('Partner user not found');
     const response = await this.buildPartnerAuthResponse(fresh, owner.users, owner.role);
     const business = fresh.partner_business_profiles;
+    if (business?.kyc_status === 'REJECTED') {
+      throw new UnauthorizedException(
+        'Partner was rejected by ACTIV Admin. Please contact ACTIV Admin.',
+      );
+    }
     const approvedGst = await this.prisma.partner_gst_verification_requests?.findFirst({
       where: { partner_id: fresh.id, status: 'APPROVED' },
       orderBy: [{ reviewed_at: 'desc' }, { created_at: 'desc' }],
