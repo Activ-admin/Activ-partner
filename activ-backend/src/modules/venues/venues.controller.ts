@@ -269,6 +269,7 @@ export class VenuesController {
     else if (body.clearAadhaarCard === "true") {
       legalData.aadhaarCardUrl = null;
       legalData.aadhaarNumber = null;
+      legalData.aadhaarName = null;
     }
     if (files?.gstinDoc?.[0])
       legalData.gstinDocUrl = await this.cloudinaryService.uploadFile(

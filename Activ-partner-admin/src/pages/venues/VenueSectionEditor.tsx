@@ -58,15 +58,18 @@ const errorMessage = (error: unknown) => {
 };
 
 function EditFields({ fields, values }: { fields: Field[]; values: object }) {
-  return <div className="grid gap-3 sm:grid-cols-2">{fields.map(([key, label, kind]) => (
-    <label key={key} className={kind === 'textarea' ? 'sm:col-span-2' : ''}>
-      <span className="label">{label}</span>
-      {kind === 'textarea'
-        ? <textarea name={key} className="input w-full" rows={3} defaultValue={fieldValue(values, key)} />
-        : <input name={key} className="input w-full" defaultValue={fieldValue(values, key)}
-            type={kind || 'text'} step={kind === 'number' ? 'any' : undefined} required={key === 'name'} />}
-    </label>
-  ))}</div>;
+  return <div className="grid gap-3 sm:grid-cols-2">{fields.map(([key, label, kind]) => {
+    const val = fieldValue(values, key);
+    return (
+      <label key={`${key}:${val}`} className={kind === 'textarea' ? 'sm:col-span-2' : ''}>
+        <span className="label">{label}</span>
+        {kind === 'textarea'
+          ? <textarea name={key} className="input w-full" rows={3} defaultValue={val} />
+          : <input name={key} className="input w-full" defaultValue={val}
+              type={kind || 'text'} step={kind === 'number' ? 'any' : undefined} required={key === 'name'} />}
+      </label>
+    );
+  })}</div>;
 }
 
 function readChanges(form: FormData, fields: Field[], initial: object) {
@@ -108,17 +111,25 @@ export function VenueSectionEditor({ venue, section, onClose }: {
     : categories.map(category => category.id))]);
   const [categoryIds, setCategoryIds] = useState(initialCategoryIds);
   const [activityDetails, setActivityDetails] = useState<Record<string, CategoryActivity>>({});
-  const [answerSectionFilter, setAnswerSectionFilter] = useState(() =>
-    venue.answers?.[0] ? answerSection(venue.answers[0]) : 'General Questions',
+  const dedupedAnswers = Array.from(
+    (venue.answers ?? []).reduce((map, item) => {
+      const qId = (item as VenueAnswer & { questionId?: string }).question?.id ?? (item as VenueAnswer & { questionId?: string }).questionId;
+      const key = `${answerSection(item)}::${qId ?? answerLabel(item)}`;
+      map.set(key, item);
+      return map;
+    }, new Map<string, VenueAnswer>()).values(),
   );
-  const [answerId, setAnswerId] = useState(venue.answers?.[0]?.id || '');
+  const [answerSectionFilter, setAnswerSectionFilter] = useState(() =>
+    dedupedAnswers[0] ? answerSection(dedupedAnswers[0]) : 'General Questions',
+  );
+  const [answerId, setAnswerId] = useState(dedupedAnswers[0]?.id || '');
   const [booleanAnswer, setBooleanAnswer] = useState<string>();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [documentChanges, setDocumentChanges] = useState<Record<string, File | null | undefined>>({});
   const [photoValidationError, setPhotoValidationError] = useState<string | null>(null);
   const [removePhotoId, setRemovePhotoId] = useState('');
   const service = services.find(item => item.id === selectedService);
-  const answer = venue.answers?.find(item => item.id === answerId);
+  const answer = dedupedAnswers.find(item => item.id === answerId);
   const partner = venue.partner ?? {};
   const activeCategories = useQuery({
     queryKey: ['categories', 'active'],
@@ -348,10 +359,10 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                 value={answerSectionFilter}
                 placeholder="Select a section"
                 disabled={mutation.isPending}
-                options={Array.from(new Set(venue.answers.map(answerSection))).map(sec => ({ value: sec, label: sec }))}
+                options={Array.from(new Set(dedupedAnswers.map(answerSection))).map(sec => ({ value: sec, label: sec }))}
                 onChange={sec => {
                   setAnswerSectionFilter(sec);
-                  const firstInSec = venue.answers.find(item => answerSection(item) === sec);
+                  const firstInSec = dedupedAnswers.find(item => answerSection(item) === sec);
                   if (firstInSec) {
                     setAnswerId(firstInSec.id);
                     setBooleanAnswer(undefined);
@@ -366,18 +377,9 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                 value={answerId}
                 placeholder="Select a question"
                 disabled={mutation.isPending}
-                options={Array.from(
-                  venue.answers
-                    .filter(item => answerSection(item) === answerSectionFilter)
-                    .reduce((map, item) => {
-                      const label = answerLabel(item);
-                      if (!map.has(label) || item.id === answerId) {
-                        map.set(label, { value: item.id, label });
-                      }
-                      return map;
-                    }, new Map<string, { value: string; label: string }>())
-                    .values()
-                )}
+                options={dedupedAnswers
+                  .filter(item => answerSection(item) === answerSectionFilter)
+                  .map(item => ({ value: item.id, label: answerLabel(item) }))}
                 onChange={id => {
                   if (id === answerId) return;
                   setAnswerId(id);
@@ -394,7 +396,7 @@ export function VenueSectionEditor({ venue, section, onClose }: {
                   onChange={setBooleanAnswer} disabled={mutation.isPending} />
                 <input type="hidden" name="answer" value={booleanAnswer ?? String(answer.answer)} />
               </div>
-            : <label key={answer.id}><span className="label">Answer</span>
+            : <label key={`${answer.id}:${JSON.stringify(answer.answer)}`}><span className="label">Answer</span>
                 <textarea className="input w-full" name="answer" rows={4}
                   aria-describedby={Array.isArray(answer.answer) && answer.answer.every(item => typeof item === 'string') ? 'answer-format' : undefined}
                   defaultValue={typeof answer.answer === 'string' ? answer.answer

@@ -91,6 +91,17 @@ describe('venue document review', () => {
     expect(gstRequests.deleteMany).toHaveBeenCalledWith({ where: { partner_id: 'owner' } });
   });
 
+  it('clears Aadhaar number, name, and document on removal', async () => {
+    const controller = Object.assign(Object.create(VenuesController.prototype), {
+      venuesService: service,
+    }) as VenuesController;
+    await controller.saveLegalInfo('venue', { id: 'admin', role: UserRole.ADMIN },
+      { clearAadhaarCard: 'true', aadhaarNumber: '234567890123', aadhaarName: 'Gshhs' }, {});
+    expect(legal.upsert.mock.calls[0][0].update).toMatchObject({
+      aadhaar_card_url: null, aadhaar_number: null, aadhaar_name: null, aadhaar_pending_review: false,
+    });
+  });
+
   it('marks only the replacement pending when the owner uploads it', async () => {
     legal.findUnique.mockResolvedValueOnce({ aadhaar_number: '234567890123' });
     await service.saveLegalInfo('venue', 'owner', { aadhaarCardUrl: '/replacement.png' });

@@ -3,6 +3,8 @@ import type { ActivityLog } from '../../api/logs.api';
 const resourceNames: Record<string, string> = {
   amenities: 'amenity',
   'bank-accounts': 'bank account',
+  'partner-bank-account': 'bank account',
+  'partner-bank-accounts': 'bank account',
   bookings: 'booking',
   categories: 'category',
   commission: 'commission rate',
@@ -21,7 +23,10 @@ const resourceNames: Record<string, string> = {
   venues: 'venue',
 };
 
-export const resourceLabel = (resource: string) => resourceNames[resource] || resource.replace(/-/g, ' ');
+export const resourceLabel = (resource: string) => {
+  const key = resource.toLowerCase().replace(/_/g, '-');
+  return resourceNames[key] || key.replace(/-/g, ' ');
+};
 
 export const actionLabel = (log: ActivityLog) => {
   if (log.action === 'partner.registered') return 'Create partner account';

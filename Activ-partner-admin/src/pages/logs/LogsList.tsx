@@ -13,15 +13,22 @@ const limit = 25;
 
 const targetLink = (log: ActivityLog): { label: string; path: string } | null => {
   const id = log.targetId ? encodeURIComponent(log.targetId) : '';
+  const resource = log.resource.toLowerCase().replace(/_/g, '-');
   const exactRoutes: Record<string, { label: string; path: string }> = {
+    venue: { label: 'View venue', path: `/venues/${id}` },
     venues: { label: 'View venue', path: `/venues/${id}` },
     support: { label: 'View request', path: `/support/callback/${id}` },
+    'bank-account': { label: 'View bank account', path: `/bank-accounts/${id}` },
     'bank-accounts': { label: 'View bank account', path: `/bank-accounts/${id}` },
-    PARTNER_BANK_ACCOUNT: { label: 'View bank account', path: `/bank-accounts/${id}` },
+    'partner-bank-account': { label: 'View bank account', path: `/bank-accounts/${id}` },
+    'partner-bank-accounts': { label: 'View bank account', path: `/bank-accounts/${id}` },
     'gst-verification': { label: 'View GST request', path: `/gst-verification/${id}` },
+    'partner-gst-verification-request': { label: 'View GST request', path: `/gst-verification/${id}` },
+    'partner-gst-verification-requests': { label: 'View GST request', path: `/gst-verification/${id}` },
+    'venue-request': { label: 'View venue request', path: `/venue-requests/${id}` },
     'venue-requests': { label: 'View venue request', path: `/venue-requests/${id}` },
   };
-  if (id && exactRoutes[log.resource]) return exactRoutes[log.resource];
+  if (id && exactRoutes[resource]) return exactRoutes[resource];
 
   const sectionRoutes: Record<string, { label: string; path: string }> = {
     categories: { label: 'View categories', path: '/categories' },
@@ -32,7 +39,7 @@ const targetLink = (log: ActivityLog): { label: string; path: string } | null =>
     faqs: { label: 'View FAQs', path: '/faqs' },
     legal: { label: 'View legal', path: '/legal' },
   };
-  return sectionRoutes[log.resource] ?? null;
+  return sectionRoutes[resource] ?? null;
 };
 
 export const LogsList: React.FC = () => {
