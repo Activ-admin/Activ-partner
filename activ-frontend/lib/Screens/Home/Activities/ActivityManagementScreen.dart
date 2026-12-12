@@ -1013,7 +1013,13 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                     : const Color(0xFF7D9291)),
       );
     }
-    final canManage = status == 'Upcoming' || status == 'Pending Payment';
+    final startsAt = DateTime.tryParse(
+            (booking['startsAt'] ?? booking['startTime'] ?? '').toString())
+        ?.toLocal();
+    final canCheckIn = startsAt == null ||
+        !DateTime.now().isBefore(startsAt.subtract(const Duration(minutes: 15)));
+    final canManage =
+        (status == 'Upcoming' || status == 'Pending Payment') && canCheckIn;
     return Row(children: [
       Expanded(
         child: OutlinedButton(
@@ -1022,7 +1028,11 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
               : null,
           style: OutlinedButton.styleFrom(
             foregroundColor: const Color(0xFFFF6262),
-            side: const BorderSide(color: Color(0xFFFF6262)),
+            disabledForegroundColor: const Color(0xFFBDBDBD),
+            side: BorderSide(
+                color: canManage && !_saving
+                    ? const Color(0xFFFF6262)
+                    : const Color(0xFFE0E0E0)),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             padding: const EdgeInsets.symmetric(vertical: 13),
@@ -1855,8 +1865,16 @@ class _BookingsPageState extends State<_BookingsPage> {
                                       : const Color(0xFF7D9291)),
                         );
                       }
+                      final startsAt = DateTime.tryParse(
+                              (booking['startsAt'] ?? booking['startTime'] ?? '')
+                                  .toString())
+                          ?.toLocal();
+                      final canCheckIn = startsAt == null ||
+                          !DateTime.now().isBefore(
+                              startsAt.subtract(const Duration(minutes: 15)));
                       final canManage =
-                          status == 'Upcoming' || status == 'Pending Payment';
+                          (status == 'Upcoming' || status == 'Pending Payment') &&
+                              canCheckIn;
                       return Row(children: [
                         Expanded(
                           child: OutlinedButton(
@@ -1867,7 +1885,11 @@ class _BookingsPageState extends State<_BookingsPage> {
                             style: OutlinedButton.styleFrom(
                               padding: EdgeInsets.zero,
                               foregroundColor: const Color(0xFFFF6262),
-                              side: const BorderSide(color: Color(0xFFFF6262)),
+                              disabledForegroundColor: const Color(0xFFBDBDBD),
+                              side: BorderSide(
+                                  color: canManage
+                                      ? const Color(0xFFFF6262)
+                                      : const Color(0xFFE0E0E0)),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10)),
                             ),

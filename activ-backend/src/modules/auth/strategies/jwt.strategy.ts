@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -17,14 +17,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('JWT_SECRET'),
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: { sub: string; role: string; type?: string }) {
-    return databaseRead(() => this.validateAccount(payload));
+  async validate(
+    req: { method?: string },
+    payload: { sub: string; role: string; type?: string },
+  ) {
+    return databaseRead(() => this.validateAccount(payload, req));
   }
 
-  private async validateAccount(payload: { sub: string; role: string; type?: string }) {
+  private async validateAccount(
+    payload: { sub: string; role: string; type?: string },
+    req?: { method?: string },
+  ) {
     if (payload.type === 'team_member') {
       const staff = await this.prisma.partner_staff_profiles.findUnique({ where: { id: payload.sub },
         include: { partner_users: { include: { users: true, partners: true } } } });
@@ -49,13 +56,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
       if (!partner) throw new UnauthorizedException('Partner not found');
       if (partner.status === 'SUSPENDED') {
-        throw new UnauthorizedException('Account has been deactivated');
+        throw new UnauthorizedException('Account was suspended by admin.');
       }
 
       const partnerUser = partner.partner_users.find(
         (link) => link.users.status === 'ACTIVE',
       );
       if (!partnerUser) throw new UnauthorizedException('Partner user not found');
+
+      if (
+        partner.status === 'PENDING' &&
+        req?.method &&
+        req.method.toUpperCase() !== 'GET'
+      ) {
+        throw new ForbiddenException('Partner was not verified.');
+      }
 
       const profile = partner.partner_business_profiles;
       return {
