@@ -191,7 +191,10 @@ export class AuthService {
     if (partner.status === 'SUSPENDED') {
       throw new UnauthorizedException('Account was suspended by admin.');
     }
-    if (user.status !== 'ACTIVE' || (partner.status !== 'ACTIVE' && partner.status !== 'PENDING')) {
+    if (partner.status === 'PENDING') {
+      throw new UnauthorizedException('Awaiting approval from ACTIV Admin.');
+    }
+    if (user.status !== 'ACTIVE' || partner.status !== 'ACTIVE') {
       throw new UnauthorizedException('Your account has been deactivated. Please contact support');
     }
 
@@ -908,6 +911,9 @@ export class AuthService {
     const owner = fresh.partner_users[0];
     if (!owner) throw new NotFoundException('Partner user not found');
     const response = await this.buildPartnerAuthResponse(fresh, owner.users, owner.role);
+    if (fresh.status === 'SUSPENDED') {
+      throw new UnauthorizedException('Account was suspended by admin.');
+    }
     const business = fresh.partner_business_profiles;
     if (business?.kyc_status === 'REJECTED') {
       throw new UnauthorizedException(

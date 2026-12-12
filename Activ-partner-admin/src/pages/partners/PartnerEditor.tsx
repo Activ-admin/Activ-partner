@@ -13,7 +13,6 @@ type Bank = { id?: string; accountHolderName: string; bankName: string; accountN
 
 const groups = [
   { title: 'Owner and login', fields: [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Login email'], ['phone', 'Login phone'], ['avatarUrl', 'Profile photo URL']] },
-  { title: 'Business details', fields: [['businessAddress', 'Address line 1'], ['city', 'City'], ['state', 'State'], ['zipCode', 'Postal code']] },
   {
     title: 'Documents and verification',
     fields: [
@@ -23,7 +22,6 @@ const groups = [
       ['gstinDocUrl', 'GST document URL'],
       ['aadhaarNumber', 'Aadhaar number'],
       ['aadhaarCardUrl', 'Aadhaar document URL'],
-      ['rejectionReason', 'Verification rejection reason'],
     ],
   },
 ];
@@ -341,7 +339,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const hasValidationErrors = draftBank
     ? bankHasError(draftBank) || draftBank.accountNumber !== draftBank.confirmAccountNumber || !cheque || Boolean(invalidCheque)
     : hasGroupErrors;
-  const hasUnsupportedBankEdits = banks !== null && !draftBank;
+  const hasUnsupportedBankEdits = false;
 
   return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl">
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
@@ -395,7 +393,6 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
           {section !== 'bank' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {([
               ['status', 'Account status', accountStatusOptions],
-              ['kycStatus', 'Verification status', kycStatusOptions],
             ] as const).map(([key, label, options]) => (
               <label key={key} className="text-sm text-gray-600 space-y-1 block">
                 <span>{label}</span>

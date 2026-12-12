@@ -6,6 +6,7 @@ import { logsApi, type ActivityLog } from '../../api/logs.api';
 import { Pagination } from '../../components/ui/Pagination';
 import { Modal } from '../../components/ui/Modal';
 import { SelectMenu } from '../../components/ui/SelectMenu';
+import { DateTimePicker } from '../../components/ui/DateTimePicker';
 import { actionLabel, localDateBoundary, resourceLabel } from './logPresentation';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
@@ -111,16 +112,26 @@ export const LogsList: React.FC = () => {
             placeholder="All results"
             options={[{ value: '', label: 'All results' }, { value: 'success', label: 'Success' }, { value: 'failed', label: 'Failed' }]}
             onChange={(value) => { setOutcome(value); setPage(1); }} />
-          <label className="flex items-center gap-2 text-xs text-gray-500">
-            From
-            <input type="date" aria-label="From date" className="input w-36" value={from} max={to || undefined}
-              onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
-          </label>
-          <label className="flex items-center gap-2 text-xs text-gray-500">
-            To
-            <input type="date" aria-label="To date" className="input w-36" value={to} min={from || undefined}
-              onChange={(event) => { setTo(event.target.value); setPage(1); }} />
-          </label>
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <span>From</span>
+            <DateTimePicker
+              value={from}
+              onChange={(val) => { setFrom(val); setPage(1); }}
+              showTime={false}
+              placeholder="From date"
+              className="w-36"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <span>To</span>
+            <DateTimePicker
+              value={to}
+              onChange={(val) => { setTo(val); setPage(1); }}
+              showTime={false}
+              placeholder="To date"
+              className="w-36"
+            />
+          </div>
           <button type="button" title="Reset filters" aria-label="Reset filters"
             onClick={() => { setSearch(''); setDebouncedSearch(''); setResource(''); setOutcome(''); setFrom(''); setTo(''); setPage(1); }}
             className="h-9 w-9 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50">
