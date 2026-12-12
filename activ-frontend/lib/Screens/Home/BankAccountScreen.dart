@@ -475,9 +475,22 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
         Row(children: [
           Expanded(
               child: Text('Bank Details', style: _text(18, bold: true))),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
+              if (account['isPrimary'] == true) ...[
+                Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFF4F46E5), width: 1)),
+                    child: Text(
+                      'Primary',
+                      style: _text(12, bold: true, color: const Color(0xFF4F46E5)),
+                    )),
+                const SizedBox(width: 8),
+              ],
               Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
@@ -496,19 +509,6 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
                               ? 'Rejected'
                               : 'Under Review',
                       style: _text(13, bold: true, color: Colors.white)))),
-              if (account['isPrimary'] == true) ...[
-                const SizedBox(height: 6),
-                Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2FF),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFF4F46E5), width: 1)),
-                    child: Text(
-                      'Primary',
-                      style: _text(11, bold: true, color: const Color(0xFF4F46E5)),
-                    )),
-              ],
             ],
           ),
         ]),
