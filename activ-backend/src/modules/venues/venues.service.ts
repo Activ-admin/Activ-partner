@@ -5277,8 +5277,9 @@ export class VenuesService {
       approved: "APPROVED",
       rejected: "REJECTED",
     } as const;
-    const where =
-      status === "all"
+    const where = {
+      venues: { deleted_at: null },
+      ...(status === "all"
         ? {
             status: {
               in: ["PENDING", "APPROVED", "REJECTED"] as Array<
@@ -5286,7 +5287,8 @@ export class VenuesService {
               >,
             },
           }
-        : { status: reviewStatus[status] };
+        : { status: reviewStatus[status] }),
+    };
     const [records, total] = await Promise.all([
       this.prisma.partner_venue_services.findMany({
         where,
