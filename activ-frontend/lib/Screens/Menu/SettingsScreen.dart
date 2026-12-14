@@ -113,7 +113,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       _confirm.clear();
       CommonUtilities.createSnackBar(context, 'Password updated successfully');
     } catch (e) {
-      if (mounted) CommonUtilities.createSnackBar(context, _cleanError(e));
+      if (mounted) {
+        final msg = _cleanError(e);
+        Navigator.of(context).pop();
+        CommonUtilities.createSnackBar(context, msg);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -290,7 +294,11 @@ class _NotificationPreferencesScreenState
       }
       await _showSavedDialog(context);
     } catch (e) {
-      if (mounted) CommonUtilities.createSnackBar(context, _cleanError(e));
+      if (mounted) {
+        final msg = _cleanError(e);
+        Navigator.of(context).pop();
+        CommonUtilities.createSnackBar(context, msg);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -872,7 +880,11 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
         );
       }
     } catch (e) {
-      if (mounted) CommonUtilities.createSnackBar(context, _cleanError(e));
+      if (mounted) {
+        final msg = _cleanError(e);
+        Navigator.of(context).pop();
+        CommonUtilities.createSnackBar(context, msg);
+      }
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
