@@ -64,8 +64,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       );
       if (!partnerUser) throw new UnauthorizedException('Partner user not found');
 
+      const profile = partner.partner_business_profiles;
       if (
         partner.status === 'PENDING' &&
+        Boolean(profile?.reviewed_at) &&
         req?.method &&
         req.method.toUpperCase() !== 'GET' &&
         !(req.method.toUpperCase() === 'DELETE' && req.route?.path?.endsWith('/partners/account'))
@@ -74,8 +76,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           'Account status was pending. Contact with ACTIV Admin.',
         );
       }
-
-      const profile = partner.partner_business_profiles;
       return {
         id: partner.id,
         userId: partnerUser.user_id,
