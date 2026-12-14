@@ -51,7 +51,6 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { ManageActivityDto } from "./dto/manage-activity.dto";
 import { availabilityRows, mapVenueAvailability } from "./venue-table-data";
 import { CommissionService } from "../commission/commission.service";
-import { deleteVenue } from "./delete-venue";
 import { syncLegacyActivityVisibility } from "./activity-visibility";
 import { attendanceStatus, INDIA_OFFSET_MS } from "../bookings/booking-expiry";
 import { paymentMethodLabel } from "../payments/payment-method";
@@ -314,7 +313,7 @@ export class VenuesService {
 
       const matches = await tx.venues.findMany({
         where: {
-          partner_id: partnerId,
+          partner_id: partnerId, deleted_at: null,
           name: { equals: venueData.name.trim(), mode: "insensitive" },
           city_code: {
             equals: venueData.city?.trim() || "UNKNOWN",
@@ -1037,7 +1036,7 @@ export class VenuesService {
       rejected: "ARCHIVED",
       suspended: "ARCHIVED",
     };
-    const where: any = {};
+    const where: any = { deleted_at: null };
     if (status) where.status = statusMap[status] || undefined;
     if (partnerId) where.partner_id = partnerId;
     const conditions: any[] = [];
@@ -1172,7 +1171,7 @@ export class VenuesService {
   async findByPartner(partnerId: string, pagination: PaginationDto) {
     if (!partnerId)
       throw new ForbiddenException("Partner identity is required");
-    const where = { partner_id: partnerId };
+    const where = { partner_id: partnerId, deleted_at: null };
     const [records, total] = await Promise.all([
       this.prisma.venues.findMany({
         where,
@@ -1248,7 +1247,7 @@ export class VenuesService {
 
   async makeLive(id: string, adminId: string): Promise<Venue> {
     const venue = await this.prisma.venues.findUnique({
-      where: { id },
+      where: { id, deleted_at: null },
       include: {
         partner_venue_legal_documents: true,
         partners: {
@@ -1746,7 +1745,7 @@ export class VenuesService {
 
   async findOne(id: string, { includeArchivedServices = false } = {}): Promise<Venue> {
     const venue = await this.prisma.venues.findUnique({
-      where: { id },
+      where: { id, deleted_at: null },
       include: {
         partners: {
           include: {
@@ -2777,7 +2776,7 @@ export class VenuesService {
   ): Promise<Venue> {
     if (approvalDto.status === VenueStatus.APPROVED)
       return this.approveVenueAtomically(id, adminId);
-    const venue = await this.prisma.venues.findUnique({ where: { id } });
+    const venue = await this.prisma.venues.findUnique({ where: { id, deleted_at: null } });
     if (!venue) {
       throw new NotFoundException(`Venue with id ${id} not found`);
     }
@@ -2959,7 +2958,7 @@ export class VenuesService {
     const outcome = await this.prisma.$transaction(
       async (tx) => {
         const hint = await tx.venues.findUnique({
-          where: { id },
+          where: { id, deleted_at: null },
           select: { partner_id: true },
         });
         if (!hint) throw new NotFoundException("Venue not found");
@@ -3211,10 +3210,10 @@ export class VenuesService {
             name: string;
             partner_id: string;
             status: string;
-            booking_accept: boolean;
+            deleted_at: Date | null;
           }>
         >(
-          "SELECT id, name, partner_id, status, booking_accept FROM venues WHERE id = $1::uuid FOR UPDATE",
+          "SELECT id, name, partner_id, status, deleted_at FROM venues WHERE id = $1::uuid FOR UPDATE",
           id,
         );
         if (!venue)
@@ -3226,14 +3225,10 @@ export class VenuesService {
         ) {
           throw new ForbiddenException("You can only delete your own venues");
         }
-        if (currentUser.role === UserRole.ADMIN) {
-          await deleteVenue(tx, id);
-          notice = { partnerId: venue.partner_id, venueName: venue.name };
-          return { permanentlyDeleted: true };
-        }
+        if (venue.deleted_at) return { permanentlyDeleted: false };
         await tx.venues.update({
           where: { id },
-          data: { status: "ARCHIVED", booking_accept: false },
+          data: { status: "ARCHIVED", booking_accept: false, deleted_at: new Date() },
         });
         if (venue.status !== "ARCHIVED")
           notice = { partnerId: venue.partner_id, venueName: venue.name };
@@ -3609,10 +3604,10 @@ export class VenuesService {
 
   async getVenueStats() {
     const [total, draft, approved, rejected] = await Promise.all([
-      this.prisma.venues.count(),
+      this.prisma.venues.count({ where: { deleted_at: null } }),
       this.prisma.venues.count({ where: { status: "DRAFT" } }),
       this.prisma.venues.count({ where: { status: "PUBLISHED" } }),
-      this.prisma.venues.count({ where: { status: "ARCHIVED" } }),
+      this.prisma.venues.count({ where: { deleted_at: null, status: "ARCHIVED" } }),
     ]);
     const pending = draft;
 

@@ -29,6 +29,16 @@ export const resourceLabel = (resource: string) => {
   return resourceNames[key] || key.replace(/-/g, ' ');
 };
 
+export const targetLabel = (log: ActivityLog) => {
+  if (log.resource === 'team') {
+    return log.action.endsWith('/team/:id') && log.action.startsWith('DELETE ') && log.details?.outcome === 'success'
+      ? 'Deleted team member' : 'Team member';
+  }
+  const id = log.targetId;
+  if (!id) return '—';
+  return id.length > 16 ? `${id.slice(0, 8)}...` : id;
+};
+
 export const actionLabel = (log: ActivityLog) => {
   if (log.action === 'partner.registered') return 'Create partner account';
   if (log.action === 'legal_content.published') return 'Publish legal document';

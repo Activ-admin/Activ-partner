@@ -27,7 +27,7 @@ export class AdminSearchService {
     const [venues, partners, users, categories, questions, faqs, commissions,
       bankAccounts, gstRequests, venueRequests, callbacks] = await Promise.all([
       this.prisma.venues.findMany({
-        where: { OR: [
+        where: { deleted_at: null, OR: [
           { name: match }, { city_code: match },
           { partner_venue_profiles: { is: { city: match } } },
         ] },
@@ -35,7 +35,7 @@ export class AdminSearchService {
         orderBy: { submitted_at: 'desc' }, take: 5,
       }),
       this.prisma.partners.findMany({
-        where: { OR: [
+        where: { deleted_at: null, OR: [
           { legal_name: match },
           { partner_business_profiles: { is: { OR: [
             { business_name: match }, { owner_name: match }, { email: match },
@@ -46,7 +46,7 @@ export class AdminSearchService {
         orderBy: { created_at: 'desc' }, take: 5,
       }),
       this.prisma.users.findMany({
-        where: { OR: [{ name: match }, { email: match }, { phone_e164: { contains: term } }] },
+        where: { status: { not: 'DELETED' }, OR: [{ name: match }, { email: match }, { phone_e164: { contains: term } }] },
         select: { id: true, name: true, email: true, phone_e164: true },
         orderBy: { created_at: 'desc' }, take: 5,
       }),

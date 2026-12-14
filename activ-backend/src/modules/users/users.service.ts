@@ -59,7 +59,7 @@ export class UsersService {
   }
 
   async findAll(pagination: PaginationDto, role?: UserRole) {
-    const where: any = {};
+    const where: any = { status: { not: UserStatus.DELETED } };
     if (role === UserRole.ADMIN) where.is_admin = true;
     if (role === UserRole.PARTNER) where.partner_users = { some: {} };
     if (role === UserRole.USER) {
@@ -88,7 +88,7 @@ export class UsersService {
 
   async findOne(id: string) {
     const user = await this.prisma.users.findUnique({
-      where: { id },
+      where: { id, status: { not: UserStatus.DELETED } },
       include: { partner_users: true },
     });
     if (!user) throw new NotFoundException(`User with id ${id} not found`);
@@ -104,13 +104,13 @@ export class UsersService {
   }
 
   async update(id: string, dto: UpdateUserDto) {
-    const current = await this.prisma.users.findUnique({ where: { id } });
+    const current = await this.prisma.users.findUnique({ where: { id, status: { not: UserStatus.DELETED } } });
     if (!current) throw new NotFoundException(`User with id ${id} not found`);
     const currentNames = (current.name || '').trim().split(/\s+/);
     const firstName = dto.firstName ?? currentNames[0] ?? '';
     const lastName = dto.lastName ?? currentNames.slice(1).join(' ');
     const user = await this.prisma.users.update({
-      where: { id },
+      where: { id, status: { not: UserStatus.DELETED } },
       data: {
         name: `${firstName} ${lastName}`.trim(),
         email: dto.email,
@@ -132,7 +132,7 @@ export class UsersService {
   }
 
   async toggleStatus(id: string) {
-    const current = await this.prisma.users.findUnique({ where: { id } });
+    const current = await this.prisma.users.findUnique({ where: { id, status: { not: UserStatus.DELETED } } });
     if (!current) throw new NotFoundException(`User with id ${id} not found`);
     return this.update(id, { isActive: current.status !== UserStatus.ACTIVE });
   }

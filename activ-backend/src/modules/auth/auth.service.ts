@@ -134,6 +134,7 @@ export class AuthService {
       },
       include: {
         partner_users: {
+          where: { partners: { deleted_at: null } },
           include: {
             partners: { include: { partner_business_profiles: true } },
           },
@@ -334,9 +335,10 @@ export class AuthService {
       where: { phone_e164: phone },
       include: {
         partner_users: {
+          where: { partners: { deleted_at: null } },
           include: {
             partners: {
-              include: { venues: { select: { submitted_at: true } } },
+              include: { venues: { where: { deleted_at: null }, select: { submitted_at: true } } },
             },
           },
         },
@@ -364,7 +366,7 @@ export class AuthService {
       const user = existingUser ?? await this.prisma.users.findUnique({
         where: { phone_e164: phone },
         include: {
-          partner_users: { include: { partners: true } },
+          partner_users: { where: { partners: { deleted_at: null } }, include: { partners: true } },
         },
       });
       const partner = user?.partner_users?.find(
@@ -477,7 +479,7 @@ export class AuthService {
     if (intent === 'login' && !staffMember) {
       const user = await this.prisma.users.findUnique({
         where: { phone_e164: phone },
-        include: { partner_users: { include: { partners: true } } },
+        include: { partner_users: { where: { partners: { deleted_at: null } }, include: { partners: true } } },
       });
       const partner = user?.partner_users?.find(
         (link) => link.role === PartnerRole.PARTNER_ADMIN,
@@ -536,7 +538,7 @@ export class AuthService {
 
       let isNewPartner = false;
       let link = await tx.partner_users.findFirst({
-        where: { user_id: user.id, role: PartnerRole.PARTNER_ADMIN },
+        where: { user_id: user.id, role: PartnerRole.PARTNER_ADMIN, partners: { deleted_at: null } },
         include: { partners: { include: { partner_business_profiles: true } } },
       });
 
@@ -645,6 +647,7 @@ export class AuthService {
       where: { id: partnerId },
       include: {
         partner_users: {
+          where: { partners: { deleted_at: null } },
           include: { users: true },
           orderBy: { role: 'desc' },
         },
@@ -906,6 +909,7 @@ export class AuthService {
         partner_business_profiles: true,
         partner_users: { include: { users: true } },
         venues: {
+          where: { deleted_at: null },
           select: {
             id: true,
             status: true,

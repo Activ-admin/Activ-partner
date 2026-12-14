@@ -54,6 +54,10 @@ export class LegacyMailService {
             ...email, attachments: [logo] });
         } finally { transport.close(); }
       } else {
+        if (this.googleOAuthService.hasRefreshToken?.() === false && this.configService.get('GOOGLE_TOKEN_SOURCE') !== 'database') {
+          this.logger.warn(`Partner email not sent (${id}). Configure SMTP credentials or a Google refresh token.`);
+          return false;
+        }
         await this.googleOAuthService.sendEmail({ recipientEmail: toEmail.trim(), recipientName: data.partnerName,
           ...email, inlineImages: [logo] });
       }

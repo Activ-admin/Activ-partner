@@ -36,14 +36,40 @@ export class BankAccountsService {
     );
   }
 
-  private protectedAccountNumber(value: string) {
+  private savedNumber(record: { account_number: string | null; account_number_ciphertext: string | null }) {
+    if (!record.account_number_ciphertext) return record.account_number;
+    try {
+      return decryptBankAccountNumber(record.account_number_ciphertext, [
+        this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY"),
+        this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY_PREVIOUS"),
+      ]);
+    } catch {
+      throw new ServiceUnavailableException("The saved account number could not be decrypted.");
+    }
+  }
+
+  private async protectedAccountNumber(partnerId: string, input: string, excludeId?: string) {
+    const value = input.trim();
+    const last4 = value.slice(-4);
+    const candidates = await this.prisma.partner_bank_accounts.findMany({
+      where: {
+        partner_id: partnerId,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+        OR: [{ account_number_last4: last4 }, { account_number_last4: null }],
+      },
+      select: { account_number: true, account_number_ciphertext: true },
+    });
+    if (candidates.some(record => this.savedNumber(record)?.trim() === value)) {
+      throw new BadRequestException("This bank account number is already added.");
+    }
+
     return {
       account_number: null,
       account_number_ciphertext: encryptBankAccountNumber(
         value,
         this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY"),
       ),
-      account_number_last4: value.slice(-4),
+      account_number_last4: last4,
     };
   }
 
@@ -151,24 +177,6 @@ export class BankAccountsService {
       ifscData,
     });
     const normalizedAccountType = normalizeBankAccountType(dto.accountType);
-    const protectedAccount = this.protectedAccountNumber(dto.accountNumber);
-    const duplicate = await this.prisma.partner_bank_accounts.findFirst({
-      where: {
-        partner_id: partnerId,
-        OR: [
-          ...(protectedAccount.account_number_hash
-            ? [{ account_number_hash: protectedAccount.account_number_hash }]
-            : []),
-          { account_number: dto.accountNumber.trim() },
-        ],
-      },
-      select: { id: true },
-    });
-    if (duplicate) {
-      throw new BadRequestException(
-        "This bank account number is already added.",
-      );
-    }
     const existing = await this.prisma.partner_bank_accounts.findFirst({
       where: { partner_id: partnerId, status: "UNDER_REVIEW" },
     });
@@ -187,7 +195,7 @@ export class BankAccountsService {
         partner_id: partnerId,
         account_holder_name: dto.accountHolderName.trim(),
         bank_name: dto.bankName.trim(),
-        ...this.protectedAccountNumber(dto.accountNumber),
+        ...(await this.protectedAccountNumber(partnerId, dto.accountNumber)),
         ifsc_code: dto.ifscCode,
         account_type: normalizedAccountType,
         branch_name: dto.branchName?.trim() || null,
@@ -253,24 +261,6 @@ export class BankAccountsService {
       ifscData,
     });
     const normalizedAccountType = normalizeBankAccountType(dto.accountType);
-    const protectedAccount = this.protectedAccountNumber(dto.accountNumber);
-    const duplicate = await this.prisma.partner_bank_accounts.findFirst({
-      where: {
-        partner_id: partnerId,
-        OR: [
-          ...(protectedAccount.account_number_hash
-            ? [{ account_number_hash: protectedAccount.account_number_hash }]
-            : []),
-          { account_number: dto.accountNumber.trim() },
-        ],
-      },
-      select: { id: true },
-    });
-    if (duplicate) {
-      throw new BadRequestException(
-        "This bank account number is already added.",
-      );
-    }
     const existing = await this.prisma.partner_bank_accounts.findFirst({
       where: { id, partner_id: partnerId },
     });
@@ -289,6 +279,7 @@ export class BankAccountsService {
         "Another bank account is already under review. Please use that account or wait for the review to finish.",
       );
     }
+    const protectedAccount = await this.protectedAccountNumber(partnerId, dto.accountNumber, id);
     let updated;
     try {
       updated = await this.prisma.partner_bank_accounts.updateMany({
@@ -296,7 +287,7 @@ export class BankAccountsService {
         data: {
           account_holder_name: dto.accountHolderName.trim(),
           bank_name: dto.bankName.trim(),
-          ...this.protectedAccountNumber(dto.accountNumber),
+          ...protectedAccount,
           ifsc_code: dto.ifscCode,
           account_type: normalizedAccountType,
           branch_name: dto.branchName?.trim() || null,
@@ -387,17 +378,7 @@ export class BankAccountsService {
     });
     if (!record) throw new NotFoundException("Bank account record not found");
 
-    let accountNumber = record.account_number;
-    if (record.account_number_ciphertext) {
-      try {
-        accountNumber = decryptBankAccountNumber(record.account_number_ciphertext, [
-          this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY"),
-          this.config?.get<string>("BANK_DATA_ENCRYPTION_KEY_PREVIOUS"),
-        ]);
-      } catch {
-        throw new ServiceUnavailableException("The saved account number could not be decrypted.");
-      }
-    }
+    const accountNumber = this.savedNumber(record);
     if (!accountNumber) throw new NotFoundException("No account number is saved.");
     await this.prisma.audit_events.create({
       data: {

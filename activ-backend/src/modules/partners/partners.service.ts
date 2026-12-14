@@ -218,6 +218,7 @@ export class PartnersService {
             ],
           }
         : {};
+      where.deleted_at = null;
 
       const [partners, total] = await Promise.all([
         this.prisma.partners.findMany({
@@ -230,7 +231,7 @@ export class PartnersService {
               select: { id: true, name: true },
               take: 2,
             },
-            _count: { select: { venues: true } },
+            _count: { select: { venues: { where: { deleted_at: null } } } },
           },
           skip: pagination.skip,
           take: pagination.limit,
@@ -284,7 +285,7 @@ export class PartnersService {
 
   async findOne(id: string) {
     const partner = await this.prisma.partners.findUnique({
-      where: { id },
+      where: { id, deleted_at: null },
       include: {
         partner_business_profiles: true,
         partner_bank_accounts: { orderBy: { created_at: 'desc' } },
@@ -293,10 +294,11 @@ export class PartnersService {
           include: { users: true },
         },
         venues: {
+          where: { deleted_at: null },
           include: { partner_venue_legal_documents: true },
           take: 1,
         },
-        _count: { select: { venues: true } },
+        _count: { select: { venues: { where: { deleted_at: null } } } },
       },
     });
     if (!partner) throw new NotFoundException(`Partner with id ${id} not found`);
@@ -378,9 +380,10 @@ export class PartnersService {
 
   async update(id: string, updatePartnerDto: AdminUpdatePartnerDto, reviewerId?: string): Promise<any> {
     if (updatePartnerDto.isActive !== undefined && Object.keys(updatePartnerDto).length === 1) {
-      const previous = await this.prisma.partners.findUnique({ where: { id }, select: { status: true } });
+      const previous = await this.prisma.partners.findUnique({ where: { id, deleted_at: null }, select: { status: true } });
+      if (!previous) throw new NotFoundException('Partner account not found');
       const partner = await this.prisma.partners.update({
-        where: { id },
+        where: { id, deleted_at: null },
         data: {
           status: updatePartnerDto.isActive
             ? PartnerStatus.ACTIVE
@@ -390,7 +393,7 @@ export class PartnersService {
         include: {
           partner_business_profiles: true,
           partner_users: { include: { users: true } },
-          _count: { select: { venues: true } },
+          _count: { select: { venues: { where: { deleted_at: null } } } },
         },
       });
       const mapped = this.mapPrismaPartner(partner);
@@ -430,7 +433,7 @@ export class PartnersService {
     }
     const result = await this.prisma.$transaction(async (tx) => {
       const current = await tx.partners.findUnique({
-        where: { id },
+        where: { id, deleted_at: null },
         include: {
           partner_business_profiles: true,
           partner_users: { where: { role: PartnerRole.PARTNER_ADMIN }, include: { users: true } },
@@ -519,7 +522,7 @@ export class PartnersService {
         },
       });
       const partner = await tx.partners.update({
-        where: { id },
+        where: { id, deleted_at: null },
         data: {
           ...(updatePartnerDto.legalName !== undefined ? { legal_name: updatePartnerDto.legalName.trim() }
             : !reviewerId && updatePartnerDto.businessName?.trim() ? { legal_name: updatePartnerDto.businessName.trim() } : {}),
@@ -638,12 +641,11 @@ export class PartnersService {
   }
 
   async remove(id: string): Promise<void> {
-    // Admin and self-service deletion share the normalized schema and guards.
     await this.deleteAccount(id);
   }
 
   async toggleStatus(id: string): Promise<any> {
-    const current = await this.prisma.partners.findUnique({ where: { id } });
+    const current = await this.prisma.partners.findUnique({ where: { id, deleted_at: null } });
     if (!current) throw new NotFoundException(`Partner with id ${id} not found`);
     return this.update(id, {
       isActive: current.status !== PartnerStatus.ACTIVE,
@@ -678,7 +680,7 @@ export class PartnersService {
       (tx) => deletePartnerAccount(tx, partnerId),
       { maxWait: 10000, timeout: 60000, isolationLevel: 'Serializable' },
     );
-    await this.cache?.invalidateTags('admin:partners', `partner:${partnerId}`, 'admin:venues');
+    await this.cache?.invalidateTags('admin:partners', `partner:${partnerId}`, 'admin:venues', 'venues', `partner:${partnerId}:venues`);
   }
 
   // ─── GST Verification ────────────────────────────────────────────────────

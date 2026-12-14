@@ -50,11 +50,12 @@ export class FinancialPoliciesService {
   async options() {
     const [profiles, partners] = await Promise.all([
       this.prisma.partner_venue_profiles.findMany({
-        where: { city: { not: null }, state: { not: null } },
+        where: { venues: { deleted_at: null }, city: { not: null }, state: { not: null } },
         select: { city: true, state: true },
         orderBy: [{ state: "asc" }, { city: "asc" }],
       }),
       this.prisma.partners.findMany({
+        where: { deleted_at: null },
         select: { id: true, legal_name: true },
         orderBy: { legal_name: "asc" },
       }),

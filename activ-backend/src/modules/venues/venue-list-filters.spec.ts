@@ -18,6 +18,7 @@ describe('admin venue ordering and filters', () => {
   it('defaults to newest records first before pagination, with a stable tie breaker', async () => {
     expect(await service.findAll(pagination)).toEqual([[], 42]);
     expect(venues.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { deleted_at: null },
       skip: 15, take: 15,
       orderBy: [{ partner_venue_profiles: { created_at: 'desc' } }, { id: 'desc' }],
     }));

@@ -7,7 +7,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { Modal } from '../../components/ui/Modal';
 import { SelectMenu } from '../../components/ui/SelectMenu';
 import { DateTimePicker } from '../../components/ui/DateTimePicker';
-import { actionLabel, localDateBoundary, resourceLabel } from './logPresentation';
+import { actionLabel, localDateBoundary, resourceLabel, targetLabel } from './logPresentation';
 import { formatIndiaDateTime } from '../../utils/indiaDate';
 
 const limit = 25;
@@ -177,7 +177,7 @@ export const LogsList: React.FC = () => {
                       {target ? <button type="button" onClick={() => navigate(target.path)}
                         className="inline-flex items-center gap-1 text-primary-600 whitespace-nowrap hover:underline" title={log.targetId}>
                         {target.label} <ArrowUpRight size={13} />
-                      </button> : <span title={log.targetId}>{!log.targetId ? '—' : log.targetId.length > 16 ? `${log.targetId.slice(0, 8)}...` : log.targetId}</span>}
+                      </button> : <span title={log.resource === 'team' ? undefined : log.targetId}>{targetLabel(log)}</span>}
                     </td>
                     <td className="px-5 py-3.5">
                       <button type="button" onClick={() => setSelectedLog(log)} title="View event details"

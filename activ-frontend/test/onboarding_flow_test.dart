@@ -110,7 +110,7 @@ void main() {
     for (final entry in {
       'Satoshi': 'fonts/Satoshi-Medium.otf',
       'MaterialIcons': 'fonts/MaterialIcons-Regular.otf',
-      'packages/font_awesome_flutter/FontAwesomeBrands': 'packages/font_awesome_flutter/lib/fonts/fa-brands-400.ttf',
+      'packages/font_awesome_flutter/FontAwesomeBrands': 'packages/font_awesome_flutter/lib/fonts/Font-Awesome-7-Brands-Regular-400.otf',
     }.entries) {
       await (FontLoader(entry.key)..addFont(rootBundle.load(entry.value))).load();
     }
