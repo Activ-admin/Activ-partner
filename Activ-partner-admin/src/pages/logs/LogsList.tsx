@@ -15,6 +15,9 @@ const limit = 25;
 const targetLink = (log: ActivityLog): { label: string; path: string } | null => {
   const id = log.targetId ? encodeURIComponent(log.targetId) : '';
   const resource = log.resource.toLowerCase().replace(/_/g, '-');
+  if (resource === 'financial-policies' || resource === 'financial-policy-revision') {
+    return { label: 'View policies', path: '/financial-policies' };
+  }
   const exactRoutes: Record<string, { label: string; path: string }> = {
     venue: { label: 'View venue', path: `/venues/${id}` },
     venues: { label: 'View venue', path: `/venues/${id}` },

@@ -13,7 +13,7 @@ describe('AuditLogsService', () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       skip: 25, take: 25, orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       where: expect.objectContaining({ entity_type: 'venues',
-        OR: expect.arrayContaining([{ action: 'legal_content.published' }]),
+        OR: expect.arrayContaining([{ action: 'legal_content.published' }, { entity_type: 'financial_policy_revision' }]),
         AND: expect.arrayContaining([{ OR: expect.arrayContaining([
           { users: { is: { phone_e164: { contains: 'Admin' } } } },
         ]) }]),

@@ -25,7 +25,11 @@ export class AuditLogsService {
     if (filters.resource) where.entity_type = filters.resource;
     if (filters.outcome) {
       where.OR = filters.outcome === 'success'
-        ? [{ after_json: { path: ['outcome'], equals: 'success' } }, { action: 'legal_content.published' }]
+        ? [
+            { after_json: { path: ['outcome'], equals: 'success' } },
+            { action: 'legal_content.published' },
+            { entity_type: 'financial_policy_revision' },
+          ]
         : [{ after_json: { path: ['outcome'], equals: 'failed' } }];
     }
     if (filters.from || filters.to) {

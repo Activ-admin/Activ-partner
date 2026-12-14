@@ -62,8 +62,13 @@ export class AuditLogInterceptor implements NestInterceptor {
       }).catch((error) => this.logger.warn(`Could not record activity: ${error.message}`));
     };
 
+    // FinancialPoliciesService records these successes in the mutation transaction.
+    const auditedByService = resource === 'financial-policies' && (
+      (method === 'POST' && (segments.length === 1 || segments[1] === 'banking-holidays')) ||
+      (method === 'DELETE' && ['current', 'banking-holidays'].includes(segments[1]))
+    );
     return next.handle().pipe(tap({
-      next: (result) => { if (isMutation) write('success', context.switchToHttp().getResponse().statusCode, result); },
+      next: (result) => { if (isMutation && !auditedByService) write('success', context.switchToHttp().getResponse().statusCode, result); },
       error: (error) => {
         const status = typeof error.getStatus === 'function' ? error.getStatus() : 500;
         if (isMutation || status >= 500) write('failed', status);

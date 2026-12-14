@@ -46,6 +46,22 @@ describe('AuditLogInterceptor', () => {
     }) });
   });
 
+  it.each([
+    ['POST', ''], ['DELETE', '/current'],
+    ['POST', '/banking-holidays'], ['DELETE', '/banking-holidays/:date'],
+  ])('only records failures for %s financial-policies%s', async (method, suffix) => {
+    const ctx = context({ method, path: '/api/v1/financial-policies' + suffix, user: { id: 'admin-id' } });
+    interceptor.intercept(ctx, { handle: () => of({}) }).subscribe();
+    await Promise.resolve();
+    expect(create).not.toHaveBeenCalled();
+    interceptor.intercept(ctx, { handle: () => throwError(() => new HttpException('Invalid', 400)) })
+      .subscribe({ error: () => undefined });
+    await Promise.resolve();
+    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      after_json: { outcome: 'failed', statusCode: 400 },
+    }) });
+  });
+
   it('does not record reads or unauthenticated requests', async () => {
     for (const request of [{ method: 'GET', user: { id: 'admin-id' } }, { method: 'POST' }]) {
       await new Promise<void>((resolve) => interceptor.intercept(context(request), { handle: () => of(null) }).subscribe({ complete: resolve }));

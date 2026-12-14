@@ -9,6 +9,7 @@ const resourceNames: Record<string, string> = {
   categories: 'category',
   commission: 'commission rate',
   faqs: 'FAQ',
+  'financial-policies': 'financial policy',
   legal: 'legal document',
   notifications: 'notification',
   'notification-preferences': 'notification preference',
@@ -31,12 +32,21 @@ export const resourceLabel = (resource: string) => {
 export const actionLabel = (log: ActivityLog) => {
   if (log.action === 'partner.registered') return 'Create partner account';
   if (log.action === 'legal_content.published') return 'Publish legal document';
+  if (log.action === 'FINANCIAL_POLICY_CREATED') return 'Create financial policy';
+  if (log.action === 'FINANCIAL_POLICY_RESET_CURRENT') return 'Reset current financial policy';
+  if (log.action === 'FINANCIAL_POLICY_RESET_ALL') return 'Reset current and scheduled financial policies';
+  if (log.action === 'BANKING_HOLIDAY_CREATED') return 'Save banking holiday';
+  if (log.action === 'BANKING_HOLIDAY_REMOVED') return 'Remove banking holiday';
 
   const match = /^(GET|POST|PUT|PATCH|DELETE) (.+)$/.exec(log.action);
   if (!match) return log.action.replace(/[._]/g, ' ');
   const [, method, route] = match;
   const path = route.replace(/^\/api\/v\d+/, '');
   const decision = log.details?.decision;
+  if (path === '/financial-policies/current') return 'Reset financial policy';
+  if (path.startsWith('/financial-policies/banking-holidays')) {
+    return method === 'DELETE' ? 'Remove banking holiday' : 'Save banking holiday';
+  }
 
   if (/\/venues\/admin\/:id\/approval$/.test(path)) {
     return decision === 'approved' ? 'Approve venue' : decision === 'rejected' ? 'Reject venue'
