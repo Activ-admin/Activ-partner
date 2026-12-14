@@ -22,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(
-    req: { method?: string },
+    req: { method?: string; route?: { path?: string } },
     payload: { sub: string; role: string; type?: string },
   ) {
     return databaseRead(() => this.validateAccount(payload, req));
@@ -30,7 +30,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   private async validateAccount(
     payload: { sub: string; role: string; type?: string },
-    req?: { method?: string },
+    req?: { method?: string; route?: { path?: string } },
   ) {
     if (payload.type === 'team_member') {
       const staff = await this.prisma.partner_staff_profiles.findUnique({ where: { id: payload.sub },
@@ -67,7 +67,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (
         partner.status === 'PENDING' &&
         req?.method &&
-        req.method.toUpperCase() !== 'GET'
+        req.method.toUpperCase() !== 'GET' &&
+        !(req.method.toUpperCase() === 'DELETE' && req.route?.path?.endsWith('/partners/account'))
       ) {
         throw new ForbiddenException(
           'Account status was pending. Contact with ACTIV Admin.',

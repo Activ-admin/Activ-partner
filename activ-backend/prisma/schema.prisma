@@ -133,6 +133,7 @@ model partner_notification_preferences {
 }
 
 model partners {
+  deleted_at                        DateTime?                           @db.Timestamptz(3)
   id                                String                              @id @db.Uuid
   legal_name                        String
   status                            PartnerStatus                       @default(PENDING)
@@ -224,6 +225,7 @@ model users {
 }
 
 model venues {
+  deleted_at                    DateTime?                       @db.Timestamptz(3)
   id                            String                          @id @db.Uuid
   public_reference              String                          @unique @default(dbgenerated("generate_venue_reference()")) @db.VarChar(32)
   partner_id                    String                          @db.Uuid

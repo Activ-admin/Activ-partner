@@ -1,57 +1,60 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { deletePartnerAccount } from './delete-partner-account';
+import { NotFoundException } from '@nestjs/common';
 import { PartnersService } from './partners.service';
-import { ACTIVE_BOOKING_PREDICATE } from '../bookings/active-booking-predicate';
 
 describe('partner account deletion', () => {
-  it.each(['deleteAccount', 'remove'] as const)('%s uses the current database schema inside an atomic transaction', async (method) => {
-    const tx = { $queryRawUnsafe: jest.fn().mockResolvedValueOnce([{ id: 'partner' }])
-      .mockResolvedValue([]), $executeRawUnsafe: jest.fn().mockResolvedValue(1) };
+  const setup = () => {
+    const tx = {
+      partners: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      venues: { updateMany: jest.fn() },
+      users: { findMany: jest.fn().mockResolvedValue([{ id: 'owner', phone_e164: 'phone' }]), update: jest.fn() },
+      otp_challenges: { deleteMany: jest.fn() },
+      sessions: { deleteMany: jest.fn() },
+      user_devices: { deleteMany: jest.fn() },
+    };
     const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
-    const legacy = { findOne: jest.fn() };
-    const service = Object.assign(Object.create(PartnersService.prototype), { prisma, partnerRepository: legacy });
-    await service[method]('partner');
-    expect(legacy.findOne).not.toHaveBeenCalled();
-    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function),
-      { maxWait: 10000, timeout: 60000, isolationLevel: 'Serializable' });
-    expect(tx.$executeRawUnsafe).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "users"'));
-    expect(tx.$executeRawUnsafe).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM "otp_challenges"'));
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      'SELECT id FROM partners WHERE id = $1::uuid FOR UPDATE', 'partner',
-    );
-  });
-
-  it('rejects missing accounts without deleting anything', async () => {
-    const tx = { $queryRawUnsafe: jest.fn().mockResolvedValue([]), $executeRawUnsafe: jest.fn() };
-    await expect(deletePartnerAccount(tx as any, 'missing')).rejects.toThrow(NotFoundException);
-    expect(tx.$executeRawUnsafe).not.toHaveBeenCalled();
-  });
-
-  it('checks latest attendance along with lifecycle status before deleting a scoped account', async () => {
-    const tx = { $queryRawUnsafe: jest.fn(async (sql: string) =>
-      sql.startsWith('SELECT id FROM partners') ? [{ id: 'partner' }] : []),
-      $executeRawUnsafe: jest.fn().mockResolvedValue(1) };
-    await deletePartnerAccount(tx as any, 'partner');
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      `SELECT booking.id FROM account_delete_bookings booking WHERE ${ACTIVE_BOOKING_PREDICATE} LIMIT 1`,
-    );
-  });
-
-  it.each(['shared login', 'active booking'])('blocks %s before any delete is performed', async (reason) => {
-    const tx = { $queryRawUnsafe: jest.fn(async (sql: string) => {
-      if (sql.startsWith('SELECT id FROM partners')) return [{ id: 'partner' }];
-      if (reason === 'shared login' && sql.includes('WHERE is_admin')) return [{ id: 'user' }];
-      if (reason === 'active booking' && sql.includes("status IN ('PENDING_PAYMENT'")) return [{ id: 'booking' }];
-      return [];
-    }), $executeRawUnsafe: jest.fn().mockResolvedValue(0) };
-    await expect(deletePartnerAccount(tx as any, 'partner')).rejects.toThrow(BadRequestException);
-    expect(tx.$executeRawUnsafe.mock.calls.some(([sql]) => sql.startsWith('DELETE'))).toBe(false);
-  });
-
-  it('propagates deletion failures through the admin endpoint transaction', async () => {
-    const failure = new BadRequestException('Cannot delete account: active bookings');
-    const prisma = { $transaction: jest.fn().mockRejectedValue(failure) };
     const service = Object.assign(Object.create(PartnersService.prototype), { prisma });
-    await expect(service.remove('partner')).rejects.toBe(failure);
+    return { service, tx, prisma };
+  };
+
+  it.each(['deleteAccount', 'remove'])('%s closes access and keeps all booking and financial links', async (method) => {
+    const { service, tx, prisma } = setup();
+    await service[method]('partner');
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ isolationLevel: 'Serializable' }));
+    const now = tx.partners.updateMany.mock.calls[0][0].data.deleted_at;
+    expect(now).toBeInstanceOf(Date);
+    expect(tx.partners.updateMany).toHaveBeenCalledWith({
+      where: { id: 'partner', deleted_at: null },
+      data: { deleted_at: now, updated_at: now, status: 'SUSPENDED' },
+    });
+    expect(tx.venues.updateMany).toHaveBeenCalledWith({
+      where: { partner_id: 'partner', deleted_at: null },
+      data: { deleted_at: now, status: 'ARCHIVED', booking_accept: false },
+    });
+    expect(tx.sessions.deleteMany).toHaveBeenCalledWith({ where: { user_id: 'owner' } });
+    expect(tx.users.update).toHaveBeenCalledWith({
+      where: { id: 'owner' },
+      data: expect.objectContaining({ status: 'DELETED', password_hash: null, phone_e164: 'deleted-owner', email: null }),
+    });
+  });
+
+  it('preserves shared and administrator logins', async () => {
+    const { service, tx } = setup();
+    tx.users.findMany.mockResolvedValue([]);
+    await service.remove('partner');
+    expect(tx.users.findMany.mock.calls[0][0].where).toEqual({
+      is_admin: false, partner_users: {
+        some: { partner_id: 'partner', role: 'PARTNER_ADMIN' },
+        none: { partner_id: { not: 'partner' } },
+      },
+    });
+    expect(tx.users.update).not.toHaveBeenCalled();
+    expect(tx.sessions.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('stops before changing venues for missing or deleted accounts', async () => {
+    const { service, tx } = setup();
+    tx.partners.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.remove('missing')).rejects.toThrow(NotFoundException);
+    expect(tx.venues.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -46,7 +46,13 @@ export class MailService extends LegacyMailService implements OnModuleInit {
 
   private async notice(method: EmailMethod, params: any, recipient: string, eventKey?: string): Promise<boolean> {
     try { return (await this.dispatch(this.job(method, params, recipient, eventKey))).sent; }
-    catch { this.logger?.warn(`Email could not be queued (${method}); business data is unchanged`); return false; }
+    catch (error) {
+      // Direct legacy template delivery already logged the provider failure.
+      if (method !== 'template' || error.code !== 'LEGACY_UNCONFIRMED') {
+        this.logger?.warn(`Email could not be queued (${method}); business data is unchanged`);
+      }
+      return false;
+    }
   }
 
   async sendTemplateEmail(toEmail: string | null | undefined, id: EmailTemplateId, data: EmailData = {}): Promise<boolean> {

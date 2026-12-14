@@ -937,7 +937,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             ),
             const SizedBox(height: 22),
             const Text(
-              'Are you sure you want to permanently delete your account?\nThis action cannot be undone.',
+              'You and your team will lose access. Your venues will stop accepting bookings. Existing bookings stay unchanged. Admins retain booking and financial history. This cannot be undone.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Satoshi',

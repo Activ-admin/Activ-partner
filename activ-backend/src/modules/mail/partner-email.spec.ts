@@ -33,6 +33,15 @@ describe('branded partner email catalogue', () => {
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('Is Under Review'), text: expect.stringContaining('Arena'), attachments: [expect.objectContaining({ cid: 'activ-partner-logo' })] }));
     expect(close).toHaveBeenCalled(); expect(gmail.sendEmail).not.toHaveBeenCalled();
   });
+  it('reports missing legacy credentials once without a misleading queue failure', async () => {
+    const gmail = { hasRefreshToken: () => false, sendEmail: jest.fn() };
+    const service = new MailService(new ConfigService({ EMAIL_PROVIDER: 'legacy' }), gmail as any);
+    const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    await expect(service.sendTemplateEmail('partner@example.com', 'venue_deleted')).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Configure SMTP'));
+    expect(gmail.sendEmail).not.toHaveBeenCalled();
+  });
   it('isolates provider failures and skips missing recipients', async () => {
     const gmail = { sendEmail: jest.fn().mockRejectedValue(new Error('offline')) };
     const service = new MailService(new ConfigService({}), gmail as any);

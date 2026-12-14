@@ -37,7 +37,10 @@ export const PartnersList: React.FC = () => {
     mutationFn: (id: string) => partnersApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['partners'] });
-      success('Partner and all associated venues deleted');
+      queryClient.invalidateQueries({ queryKey: ['venues'] });
+      queryClient.invalidateQueries({ queryKey: ['venues-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+      success('Partner account closed and venues archived');
       setDeleteId(null);
       setDeleteLabel('');
     },
@@ -223,7 +226,7 @@ export const PartnersList: React.FC = () => {
       <ConfirmDialog
         open={!!deleteId}
         title="Delete Partner"
-        message={`Deleting "${deleteLabel}" will permanently remove the partner, all their venues, and all associated data (services, images, answers). Team members will also be deleted. This cannot be undone.`}
+        message={`Delete "${deleteLabel}"? The partner and team will lose access and all venues will stop accepting bookings. Existing bookings stay unchanged and financial history remains available to admins.`}
         confirmLabel="Delete"
         variant="danger"
         loading={deleteMutation.isPending}

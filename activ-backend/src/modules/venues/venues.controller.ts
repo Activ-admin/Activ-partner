@@ -1894,7 +1894,7 @@ export class VenuesController {
   @ApiOperation({
     summary: "Delete venue (Partner can delete own, Admin can delete any)",
     description:
-      "Admin deletion permanently removes the venue and its associated data in one request. Active bookings block permanent deletion. Partner deletion archives the venue and disables new bookings.",
+      "Archives the venue and stops new bookings. Existing bookings and financial history are retained.",
   })
   async remove(
     @Param("id", ParseUUIDPipe) id: string,
@@ -1902,9 +1902,7 @@ export class VenuesController {
   ) {
     const result = await this.venuesService.remove(id, user);
     return {
-      message: result.permanentlyDeleted
-        ? "Venue permanently deleted successfully"
-        : "Venue archived successfully",
+      message: "Venue deleted successfully",
       data: result,
     };
   }

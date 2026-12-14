@@ -159,6 +159,7 @@ export const VenueDetail: React.FC = () => {
     queryKey: ['venue', id],
     queryFn: () => venuesApi.getById(id!),
     enabled: !!id,
+    gcTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
     retry: (failureCount, err: any) =>
@@ -252,9 +253,8 @@ export const VenueDetail: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['venues'] });
       queryClient.invalidateQueries({ queryKey: ['venues-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
-      queryClient.removeQueries({ queryKey: ['venue', id] });
       success(response.data.message);
-      navigate('/venues');
+      navigate('/venues', { replace: true });
     },
     onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to delete venue'),
   });
@@ -1184,7 +1184,7 @@ export const VenueDetail: React.FC = () => {
       <ConfirmDialog
         open={deleteOpen}
         title="Delete Venue"
-        message={`Permanently delete "${venue.name}" and its associated venue data and booking history from the database? This cannot be undone. Active bookings must be cancelled or completed first.`}
+        message={`Delete "${venue.name}"? This stops new bookings. Existing bookings stay unchanged and financial history remains available to admins.`}
         confirmLabel="Delete"
         variant="danger"
         loading={deleteMutation.isPending}

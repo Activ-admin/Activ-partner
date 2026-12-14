@@ -242,7 +242,7 @@ export class PartnersController {
   @ApiOperation({
     summary: "Delete own partner account (Partner only)",
     description:
-      "Permanently deletes the authenticated partner account along with all venues, venue data, and team members. Blocked if any venue has active (pending or confirmed) bookings.",
+      "Closes the partner account, disables team access and archives its venues. Booking and financial history is retained.",
   })
   async deleteAccount(@CurrentUser() partner: Partner) {
     await this.partnersService.deleteAccount(partner.id);
@@ -255,7 +255,7 @@ export class PartnersController {
   @ApiOperation({
     summary: "Delete partner (Admin only)",
     description:
-      "Permanently deletes the partner account and associated data in a transaction. Blocked by pending or confirmed bookings, administrator logins, or owner logins shared with another partner.",
+      "Closes the partner account, disables team access and archives its venues. Booking and financial history is retained.",
   })
   async remove(@Param("id", ParseUUIDPipe) id: string) {
     await this.partnersService.remove(id);

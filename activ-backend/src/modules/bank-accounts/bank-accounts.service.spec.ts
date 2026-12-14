@@ -45,7 +45,7 @@ describe("bank account persistence", () => {
       partner_bank_accounts: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue(record),
-        findMany: jest.fn().mockResolvedValue([record]),
+        findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn().mockResolvedValue(record),
         update: jest
@@ -197,6 +197,7 @@ describe("bank account persistence", () => {
       { partnerId: "partner", bankAccountId: "account" },
     );
     expect(saved.accountType).toBe(dto.accountType);
+    prisma.partner_bank_accounts.findMany.mockResolvedValueOnce([record]);
     const loaded = await service.findByPartner("partner");
     expect(loaded[0]).toMatchObject(saved);
     expect(prisma.partner_bank_accounts.findMany).toHaveBeenCalledWith(
@@ -278,6 +279,30 @@ describe("bank account persistence", () => {
     await expect(
       service.submit("partner", dto, "/uploads/cheque.pdf"),
     ).rejects.toThrow(/does not support electronic settlements/i);
+  });
+
+  it.each([true, false])("rejects duplicate account numbers (encrypted: %s)", async (encrypted) => {
+    prisma.partner_bank_accounts.findMany.mockResolvedValueOnce([encrypted ? {
+      account_number: null,
+      account_number_ciphertext: encryptBankAccountNumber(dto.accountNumber, Buffer.alloc(32, 1).toString("base64")),
+    } : record]);
+    await expect(service.submit("partner", dto, "/cheque.pdf")).rejects.toThrow("already added");
+    expect(prisma.partner_bank_accounts.create).not.toHaveBeenCalled();
+  });
+
+  it("allows a different number with matching last four digits", async () => {
+    prisma.partner_bank_accounts.findMany.mockResolvedValueOnce([{ account_number: "9999997890" }]);
+    await service.submit("partner", dto, "/cheque.pdf");
+    expect(prisma.partner_bank_accounts.create).toHaveBeenCalled();
+  });
+
+  it("excludes the rejected account itself when checking for duplicates", async () => {
+    prisma.partner_bank_accounts.findFirst.mockResolvedValueOnce({ ...record, status: "REJECTED" });
+    prisma.partner_bank_accounts.findMany.mockResolvedValueOnce([record]);
+    await expect(service.updateRejected("rejected", "partner", dto, "/cheque.pdf")).rejects.toThrow("already added");
+    expect(prisma.partner_bank_accounts.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ partner_id: "partner", id: { not: "rejected" } }),
+    }));
   });
 
   it("blocks duplicate pending submissions and missing cheque uploads", async () => {

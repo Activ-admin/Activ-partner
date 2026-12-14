@@ -13,7 +13,7 @@ import { questionsApi } from '../src/api/questions.api';
 
 vi.mock('../src/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('../src/api/venues.api', () => ({ venuesApi: {
-  getById: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
+  getById: vi.fn(), delete: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
   removePhoto: vi.fn(), updateService: vi.fn(), updateAnswer: vi.fn(),
   updateCategories: vi.fn(), getActiveAmenities: vi.fn(), updateLegal: vi.fn(),
 } }));
@@ -30,12 +30,27 @@ function renderVenue() {
       <MemoryRouter initialEntries={['/venues/venue']}>
         <Routes>
           <Route path="/venues/:id" element={<VenueDetail />} />
+          <Route path="/venues" element={<div>Venue list</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return client;
 }
+
+it('returns to the list without fetching the deleted venue again', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+  } } } as any);
+  vi.mocked(venuesApi.delete).mockResolvedValue({ data: { message: 'Venue deleted successfully' } } as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Venue' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  await screen.findByText('Venue list');
+  expect(venuesApi.delete).toHaveBeenCalledWith('venue');
+  expect(venuesApi.getById).toHaveBeenCalledTimes(1);
+  client.clear();
+});
 
 it('shows each missing live requirement once and opens the editor for bank details awaiting approval', async () => {
   vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
