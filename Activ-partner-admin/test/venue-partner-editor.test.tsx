@@ -305,10 +305,13 @@ it('uses the activity question type when editing stored answers', async () => {
   const client = renderVenue();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Q&A responses' }));
   const dialog = within(screen.getByRole('dialog', { name: 'Edit Q&A responses' }));
-  const dropdown = dialog.getByRole('combobox', { name: 'Indoor/Outdoor' }) as HTMLSelectElement;
-  expect(dropdown.value).toBe('Indoor');
-  expect(Array.from(dropdown.options, option => option.value)).toEqual(['', 'Indoor', 'Outdoor']);
-  fireEvent.change(dropdown, { target: { value: 'Outdoor' } });
+  const dropdown = dialog.getByRole('button', { name: 'Indoor/Outdoor' });
+  expect(dropdown.textContent).toBe('Indoor');
+  fireEvent.click(dropdown);
+  const options = within(screen.getByRole('listbox', { name: 'Indoor/Outdoor' }));
+  expect(options.getAllByRole('option').map(option => option.textContent)).toEqual(['Select an option', 'Indoor', 'Outdoor']);
+  fireEvent.click(options.getByRole('option', { name: 'Outdoor' }));
+  expect(dropdown.textContent).toBe('Outdoor');
   fireEvent.click(dialog.getByRole('button', { name: 'Question' }));
   fireEvent.click(screen.getByRole('option', { name: 'No. of Courts' }));
   const courts = dialog.getByRole('spinbutton', { name: 'No. of Courts' }) as HTMLInputElement;
@@ -317,6 +320,29 @@ it('uses the activity question type when editing stored answers', async () => {
   fireEvent.change(courts, { target: { value: '3' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(venuesApi.updateAnswer).toHaveBeenCalledWith('venue', 'courts', 3));
+  client.clear();
+});
+
+it('shows the activity measurement units and saves in the configured unit', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved',
+    answers: [{ id: 'area', answer: '5000', question: {
+      question: 'Total Floor Area', questionType: 'number', unit: 'sq ft', placeholder: '5000 sq ft',
+    } }],
+  } } } as any);
+  const client = renderVenue();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Q&A responses' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Q&A responses' }));
+  const field = dialog.getByRole('spinbutton', { name: 'Total Floor Area' }) as HTMLInputElement;
+  const units = dialog.getByRole('button', { name: 'Total Floor Area unit' });
+  expect(units.textContent).toBe('sq ft');
+  expect(field.value).toBe('5000');
+  fireEvent.click(units);
+  fireEvent.click(screen.getByRole('option', { name: 'sq m' }));
+  expect(field.valueAsNumber).toBeCloseTo(464.5152);
+  fireEvent.change(field, { target: { value: '929.0304' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(venuesApi.updateAnswer).toHaveBeenCalledWith('venue', 'area', 10000));
   client.clear();
 });
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { SelectMenu } from './SelectMenu';
 
 interface DateTimePickerProps {
   value: string;
@@ -12,6 +13,12 @@ const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const timeOption = (label: string) => ({ value: label, label });
+const hours = Array.from({ length: 12 }, (_, index) => timeOption(pad(index + 1)));
+const minutes = Array.from({ length: 60 }, (_, index) => timeOption(pad(index)));
+const periods = ['AM', 'PM'].map(timeOption);
 
 export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   value,
@@ -36,8 +43,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
-
-  const pad = (n: number) => String(n).padStart(2, '0');
 
   const formatDisplay = (val: string) => {
     if (!val) return '';
@@ -169,38 +174,18 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div>
                   <span className="text-xs font-medium text-gray-500 block mb-1">Hour</span>
-                  <select
-                    value={hour12}
-                    onChange={(e) => setHour12(Number(e.target.value))}
-                    className="input text-center bg-white"
-                  >
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                      <option key={h} value={h}>{pad(h)}</option>
-                    ))}
-                  </select>
+                  <SelectMenu ariaLabel="Hour" placeholder="Hour" value={pad(hour12)}
+                    options={hours} onChange={value => setHour12(Number(value))} />
                 </div>
                 <div>
                   <span className="text-xs font-medium text-gray-500 block mb-1">Minute</span>
-                  <select
-                    value={minute}
-                    onChange={(e) => setMinute(Number(e.target.value))}
-                    className="input text-center bg-white"
-                  >
-                    {Array.from({ length: 60 }, (_, i) => i).map((m) => (
-                      <option key={m} value={m}>{pad(m)}</option>
-                    ))}
-                  </select>
+                  <SelectMenu ariaLabel="Minute" placeholder="Minute" value={pad(minute)}
+                    options={minutes} onChange={value => setMinute(Number(value))} />
                 </div>
                 <div>
                   <span className="text-xs font-medium text-gray-500 block mb-1">AM / PM</span>
-                  <select
-                    value={ampm}
-                    onChange={(e) => setAmpm(e.target.value as 'AM' | 'PM')}
-                    className="input text-center bg-white"
-                  >
-                    <option value="AM">AM</option>
-                    <option value="PM">PM</option>
-                  </select>
+                  <SelectMenu ariaLabel="AM / PM" placeholder="AM / PM" value={ampm}
+                    options={periods} onChange={value => setAmpm(value as 'AM' | 'PM')} />
                 </div>
               </div>
             )}

@@ -63,10 +63,8 @@ describe('Create Venue sport changes', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Next' }));
       expect(await screen.findByText(`${id} flooring`)).toBeTruthy();
       expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
-      expect(screen.getByRole('option', { name: 'Wood' })).toBeTruthy();
-      fireEvent.change(screen.getByRole('combobox', { name: new RegExp(`${id} flooring`) }), {
-        target: { value: 'Wood' },
-      });
+      fireEvent.click(screen.getByRole('button', { name: `${id} flooring` }));
+      fireEvent.click(screen.getByRole('option', { name: 'Wood' }));
       fireEvent.click(screen.getByRole('button', { name: 'Back' }));
       expect(screen.getByRole('dialog')).toBeTruthy();
       expect(screen.getByText('Step 4 of 7: Categories')).toBeTruthy();
