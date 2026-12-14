@@ -193,6 +193,15 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
         return bankAccountsApi.submitForPartner(id, data);
       }
       const payload: Record<string, any> = { ...changes };
+      if (banks !== null) {
+        payload.bankAccounts = banks.map(({ accountNumberLast4, confirmAccountNumber, ...rest }: any) => {
+          const clean = { ...rest };
+          if (!clean.accountNumber || !/^[0-9]{6,20}$/.test(String(clean.accountNumber).trim())) {
+            delete clean.accountNumber;
+          }
+          return clean;
+        });
+      }
       if (payload.aadhaarNumber !== undefined) {
         payload.aadhaarNumber = payload.aadhaarNumber ? payload.aadhaarNumber.replace(/\D/g, '') : '';
       }

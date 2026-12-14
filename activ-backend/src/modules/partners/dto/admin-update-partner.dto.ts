@@ -22,10 +22,10 @@ export class AdminPartnerBankAccountDto {
   bankName: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @Matches(/^[0-9]{6,20}$/, { message: 'Account number must contain 6 to 20 digits' })
-  accountNumber: string;
+  accountNumber?: string;
 
   @ApiPropertyOptional()
   @IsString()

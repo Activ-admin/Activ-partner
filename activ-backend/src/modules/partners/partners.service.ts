@@ -570,7 +570,6 @@ export class PartnersService {
         }
       }
       if (updatePartnerDto.bankAccounts) {
-        if (reviewerId) throw new BadRequestException('Use the bank-account review workflow to change bank details');
         if (updatePartnerDto.bankAccounts.filter(bank => bank.isPrimary).length > 1) {
           throw new BadRequestException('Only one bank account can be primary');
         }
@@ -578,16 +577,18 @@ export class PartnersService {
           throw new BadRequestException('Duplicate bank account IDs');
         }
         for (const bank of updatePartnerDto.bankAccounts) {
-          if (![bank.accountHolderName, bank.bankName, bank.accountNumber, bank.ifscCode].every(value => value?.trim())) {
-            throw new BadRequestException('Bank account holder, bank name, account number and IFSC are required');
-          }
           const existing = bank.id ? await tx.partner_bank_accounts.findFirst({ where: { id: bank.id, partner_id: id } }) : null;
           if (bank.id && !existing) {
             throw new BadRequestException('Bank account does not belong to this partner');
           }
+          const resolvedAccountNumber = bank.accountNumber?.trim() || existing?.account_number || '';
+          if (![bank.accountHolderName, bank.bankName, bank.ifscCode].every(value => value?.trim()) || (!existing && !resolvedAccountNumber)) {
+            throw new BadRequestException('Bank account holder, bank name, account number and IFSC are required');
+          }
           const data = {
             account_holder_name: bank.accountHolderName.trim(), bank_name: bank.bankName.trim(),
-            account_number: bank.accountNumber.trim(), ifsc_code: bank.ifscCode.trim().toUpperCase(),
+            ...(resolvedAccountNumber ? { account_number: resolvedAccountNumber } : {}),
+            ifsc_code: bank.ifscCode.trim().toUpperCase(),
             account_type: bank.accountType?.trim() || null, branch_name: bank.branchName?.trim() || null,
             cancelled_cheque_url: bank.cancelledChequeUrl?.trim() || null, upi_id: bank.upiId?.trim() || null,
             status: bank.status, is_primary: bank.isPrimary, rejection_reason: bank.rejectionReason?.trim() || null,
