@@ -4186,6 +4186,11 @@ export class VenuesService {
       venueId: service.venue_id,
       venueReference: service.venues.public_reference ?? null,
       venueName: service.venues.name,
+      venueStatus:
+        service.venues.review_status === VenueStatus.SUSPENDED ||
+        service.venues.status === "ARCHIVED"
+          ? "suspended"
+          : (service.venues.review_status?.toLowerCase() ?? "approved"),
       categoryId: service.service_category_id,
       name: service.title,
       description: this.answerAsText(
