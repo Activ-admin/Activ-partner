@@ -386,7 +386,7 @@ export class CommissionService {
       ? await this.prisma.financial_policy_revisions.findFirst({
           where: {
             policy_type: "PARTNER_COMMISSION",
-            scope_type: "GLOBAL",
+            scope: "GLOBAL",
             effective_from: { lte: now },
             OR: [{ effective_to: null }, { effective_to: { gte: now } }],
           },
