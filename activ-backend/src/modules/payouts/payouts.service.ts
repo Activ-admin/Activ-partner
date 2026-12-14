@@ -112,6 +112,17 @@ export class PayoutsService {
           COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
+        UNION ALL
+        SELECT b.id, v.partner_id, 'booking', b.booking_reference,
+          b.total_paise, 'pending', 'PENDING', b.created_at, NULL::timestamptz, NULL::timestamptz,
+          NULL, NULL, NULL, NULL, NULL, 0::bigint, 0::bigint
+        FROM bookings b
+        JOIN slots s ON s.id = b.slot_id
+        JOIN facilities f ON f.id = s.facility_id
+        JOIN venues v ON v.id = f.venue_id
+        WHERE v.partner_id = ${partnerId}::uuid
+          AND b.status IN ('CONFIRMED', 'COMPLETED', 'CHECKED_IN')
+          AND NOT EXISTS (SELECT 1 FROM partner_payouts pp WHERE pp.booking_id = b.id)
       )
       SELECT *, count(*) OVER() total_count FROM payout_records
       WHERE partner_id = ${partnerId}::uuid
