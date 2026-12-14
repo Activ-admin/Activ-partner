@@ -121,8 +121,8 @@ export class PayoutsService {
         JOIN facilities f ON f.id = s.facility_id
         JOIN venues v ON v.id = f.venue_id
         WHERE v.partner_id = ${partnerId}::uuid
-          AND b.status IN ('CONFIRMED', 'COMPLETED', 'CHECKED_IN')
-          AND NOT EXISTS (SELECT 1 FROM partner_payouts pp WHERE pp.booking_id = b.id)
+          AND b.status IN ('CONFIRMED', 'COMPLETED')
+          AND NOT EXISTS (SELECT 1 FROM partner_payouts pp WHERE pp.reference = b.booking_reference)
       )
       SELECT *, count(*) OVER() total_count FROM payout_records
       WHERE partner_id = ${partnerId}::uuid
