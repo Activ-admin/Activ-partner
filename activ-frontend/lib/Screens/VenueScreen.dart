@@ -1295,8 +1295,7 @@ class _State extends State<VenueScreen> {
         child: Container(
           child: TextFormField(
             controller: cityController,
-            readOnly: _pincodeResolved,
-            textInputAction: TextInputAction.next,
+                        textInputAction: TextInputAction.next,
             textCapitalization: TextCapitalization.sentences,
             keyboardType: TextInputType.text,
             cursorColor: AppColors.cursorBlack,
@@ -1370,7 +1369,7 @@ class _State extends State<VenueScreen> {
           padding: const EdgeInsets.only(left: 10, right: 10),
           child: Container(
             child: TextFormField(
-              enabled: false,
+              enabled: true,
               controller: stateController,
               textInputAction: TextInputAction.next,
               textCapitalization: TextCapitalization.sentences,

@@ -382,6 +382,26 @@ export class CommissionService {
       }
     }
 
+    const globalPolicy = this.prisma.financial_policy_revisions
+      ? await this.prisma.financial_policy_revisions.findFirst({
+          where: {
+            policy_type: "PARTNER_COMMISSION",
+            scope_type: "GLOBAL",
+            effective_from: { lte: now },
+            OR: [{ effective_to: null }, { effective_to: { gte: now } }],
+          },
+          orderBy: { effective_from: "desc" },
+        })
+      : null;
+    if (globalPolicy) {
+      return {
+        city: normalizedCity,
+        state: normalizedState,
+        commissionPercentage: globalPolicy.rate_bps / 100,
+        isDefault: true,
+      };
+    }
+
     const defaultRule = await this.findActiveDefault();
     if (defaultRule) {
       return {
