@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export const SUPPORTED_BANK_ACCOUNT_TYPES = [
   'Savings Account',
@@ -55,4 +56,10 @@ export class SubmitBankAccountDto {
   @IsOptional()
   @IsString()
   branchName?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  isPrimary?: boolean;
 }
