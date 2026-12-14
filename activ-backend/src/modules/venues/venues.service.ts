@@ -4358,17 +4358,6 @@ export class VenuesService {
               });
             }
           }
-          await tx.partner_venue_services.updateMany({
-            where: {
-              venue_id: managed.venue_id,
-              status: "APPROVED",
-              is_active: true,
-            },
-            data: {
-              is_active: false,
-              pause_reason: "Previously paused for the whole venue",
-            },
-          });
           await tx.venues.update({
             where: { id: managed.venue_id },
             data: { booking_accept: true },
