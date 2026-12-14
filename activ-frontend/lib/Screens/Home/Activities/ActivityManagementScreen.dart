@@ -92,13 +92,19 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
       .toString();
   String get _status {
     if (_data.isEmpty) return widget.initialStatus;
-    final venueStatus =
-        (_data['venueStatus'] ?? _data['venueReviewStatus'] ?? '')
-            .toString()
-            .toLowerCase();
+    final venueStatus = (_data['venueStatus'] ??
+            _data['venueReviewStatus'] ??
+            _data['venue']?['reviewStatus'] ??
+            _data['venue']?['status'] ??
+            '')
+        .toString()
+        .toLowerCase();
+    final venueSuspended = venueStatus == 'suspended' ||
+        venueStatus == 'inactive' ||
+        _data['venue']?['isActive'] == false ||
+        _data['venue']?['is_active'] == false;
     return switch (_data['status']) {
-      'approved' => (_data['isActive'] == false ||
-              venueStatus == 'suspended')
+      'approved' => (_data['isActive'] == false || venueSuspended)
           ? 'Inactive'
           : 'Active',
       'draft' => 'Draft',

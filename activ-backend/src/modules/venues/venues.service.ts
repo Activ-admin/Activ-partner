@@ -4653,7 +4653,15 @@ export class VenuesService {
     const venue = await this.findOne(record.venue_id);
     const activity = venue.services.find((service) => service.id === serviceId);
     if (!activity) throw new NotFoundException("Activity not found");
-    return { ...activity, venue } as VenueService;
+    return {
+      ...activity,
+      venue,
+      venueStatus:
+        record.venues?.review_status === VenueStatus.SUSPENDED ||
+        record.venues?.status === "ARCHIVED"
+          ? "suspended"
+          : venue.status,
+    } as VenueService;
   }
 
   async createActivity(
