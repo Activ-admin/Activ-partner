@@ -69,7 +69,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         req?.method &&
         req.method.toUpperCase() !== 'GET'
       ) {
-        throw new ForbiddenException('Partner was not verified.');
+        throw new ForbiddenException(
+          'Account status was pending. Contact with ACTIV Admin.',
+        );
       }
 
       const profile = partner.partner_business_profiles;

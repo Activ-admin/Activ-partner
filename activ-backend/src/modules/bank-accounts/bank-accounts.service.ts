@@ -151,6 +151,24 @@ export class BankAccountsService {
       ifscData,
     });
     const normalizedAccountType = normalizeBankAccountType(dto.accountType);
+    const protectedAccount = this.protectedAccountNumber(dto.accountNumber);
+    const duplicate = await this.prisma.partner_bank_accounts.findFirst({
+      where: {
+        partner_id: partnerId,
+        OR: [
+          ...(protectedAccount.account_number_hash
+            ? [{ account_number_hash: protectedAccount.account_number_hash }]
+            : []),
+          { account_number: dto.accountNumber.trim() },
+        ],
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new BadRequestException(
+        "This bank account number is already added.",
+      );
+    }
     const existing = await this.prisma.partner_bank_accounts.findFirst({
       where: { partner_id: partnerId, status: "UNDER_REVIEW" },
     });
@@ -235,6 +253,24 @@ export class BankAccountsService {
       ifscData,
     });
     const normalizedAccountType = normalizeBankAccountType(dto.accountType);
+    const protectedAccount = this.protectedAccountNumber(dto.accountNumber);
+    const duplicate = await this.prisma.partner_bank_accounts.findFirst({
+      where: {
+        partner_id: partnerId,
+        OR: [
+          ...(protectedAccount.account_number_hash
+            ? [{ account_number_hash: protectedAccount.account_number_hash }]
+            : []),
+          { account_number: dto.accountNumber.trim() },
+        ],
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new BadRequestException(
+        "This bank account number is already added.",
+      );
+    }
     const existing = await this.prisma.partner_bank_accounts.findFirst({
       where: { id, partner_id: partnerId },
     });

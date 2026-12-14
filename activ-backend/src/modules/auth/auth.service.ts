@@ -669,7 +669,12 @@ export class AuthService {
     }
 
     const name = `${dto.firstName} ${dto.lastName}`.trim();
-    const businessName = dto.businessName?.trim() || partner.legal_name;
+    const businessName =
+      dto.businessName?.trim() ||
+      (partner.legal_name && partner.legal_name !== 'Partner User'
+        ? partner.legal_name
+        : name) ||
+      'Partner User';
     const now = new Date();
     const result = await this.prisma.$transaction(async (tx) => {
       const user = await tx.users.update({
