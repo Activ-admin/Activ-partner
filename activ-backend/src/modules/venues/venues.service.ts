@@ -4650,7 +4650,7 @@ export class VenuesService {
     if (!archive) {
       await this.notificationsService?.notify(
         partnerId,
-        'GENERAL' as NotificationType,
+        NotificationType.VENUE_APPROVED,
         "Activity updated",
         `"${managed.title}" at ${managed.venues.name} has been updated.`,
         { venueId: managed.venue_id, serviceId },
