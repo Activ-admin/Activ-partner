@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ServiceUnavailableException,
+  Optional,
   ConflictException,
 } from "@nestjs/common";
 import { randomUUID } from "crypto";
@@ -12,6 +13,7 @@ import { SubmitBankAccountDto } from "./dto/submit-bank-account.dto";
 import { ReviewBankAccountDto } from "./dto/review-bank-account.dto";
 import { PaginationDto } from "../../common/dto/pagination.dto";
 import { AdminNotificationsService } from "../admin-notifications/admin-notifications.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { AdminNotificationType } from "../../common/domain-types";
 import { PartnerEmailService } from "../mail/partner-email.service";
 import { ConfigService } from "@nestjs/config";
@@ -28,6 +30,7 @@ export class BankAccountsService {
     private readonly adminNotificationsService: AdminNotificationsService,
     private readonly partnerEmailService?: PartnerEmailService,
     private readonly config?: ConfigService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   private last4(record: any): string {
@@ -230,6 +233,13 @@ export class BankAccountsService {
         accountLast4: this.last4(record),
         reference: record.id,
       });
+      await this.notificationsService?.notify(
+        partnerId,
+        'VENUE_APPROVED' as any,
+        "Bank account submitted",
+        `Your bank account ending in ${this.last4(record)} has been submitted for verification.`,
+        { bankAccountId: record.id },
+      );
       return this.map(record);
     } catch (error) {
       if (error.code === "P2002")

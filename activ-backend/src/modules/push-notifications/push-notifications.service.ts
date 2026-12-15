@@ -1,47 +1,86 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 
 @Injectable()
-export class PushNotificationsService {
+export class PushNotificationsService implements OnModuleInit {
   private readonly logger = new Logger(PushNotificationsService.name);
+  private readonly tokensByPartner = new Map<string, Set<string>>();
+  private initialized = false;
 
   constructor(private configService: ConfigService) {}
 
-  // Fire-and-forget: a failed push must never break the flow (venue
-  // approval, ...) that triggered it.
+  onModuleInit() {
+    const projectId = this.configService.get<string>('FIREBASE_PROJECT_ID')?.trim();
+    const clientEmail = this.configService.get<string>('FIREBASE_CLIENT_EMAIL')?.trim();
+    const rawKey = this.configService.get<string>('FIREBASE_PRIVATE_KEY');
+    const privateKey = rawKey?.replace(/\\n/g, '\n');
+
+    if (!projectId || !clientEmail || !privateKey) {
+      this.logger.warn('Firebase Admin SDK credentials not configured; push notifications disabled.');
+      return;
+    }
+
+    try {
+      if (!getApps().length) {
+        initializeApp({
+          credential: cert({
+            projectId,
+            clientEmail,
+            privateKey,
+          }),
+        });
+      }
+      this.initialized = true;
+    } catch (error) {
+      this.logger.warn(`Firebase Admin init failed: ${error}`);
+    }
+  }
+
+  registerToken(partnerId: string, token: string) {
+    if (!partnerId || !token) return;
+    let tokens = this.tokensByPartner.get(partnerId);
+    if (!tokens) {
+      tokens = new Set<string>();
+      this.tokensByPartner.set(partnerId, tokens);
+    }
+    tokens.add(token);
+  }
+
   async sendToPartner(
     partnerId: string,
     title: string,
     body: string,
     data?: Record<string, any>,
   ): Promise<boolean> {
-    const appId = this.configService.get<string>('ONESIGNAL_APP_ID');
-    const restApiKey = this.configService.get<string>('ONESIGNAL_REST_API_KEY');
+    if (!this.initialized) return false;
 
-    try {
-      const response = await fetch('https://onesignal.com/api/v1/notifications', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Basic ${restApiKey}`,
-        },
-        body: JSON.stringify({
-          app_id: appId,
-          include_external_user_ids: [partnerId],
-          headings: { en: title },
-          contents: { en: body },
-          data: data ?? {},
-        }),
-      });
-      const result = await response.json() as any;
-      if (!response.ok) {
-        this.logger.warn(`OneSignal push failed for partner ${partnerId}: ${JSON.stringify(result)}`);
-        return false;
+    const stringData: Record<string, string> = {};
+    if (data) {
+      for (const [k, v] of Object.entries(data)) {
+        if (v !== undefined && v !== null) stringData[k] = String(v);
       }
-      this.logger.log(`Push sent to partner ${partnerId}: ${JSON.stringify(result)}`);
+    }
+
+    const tokens = Array.from(this.tokensByPartner.get(partnerId) ?? []);
+    try {
+      if (tokens.length > 0) {
+        await getMessaging().sendEachForMulticast({
+          tokens,
+          notification: { title, body },
+          data: stringData,
+        });
+      } else {
+        await getMessaging().send({
+          topic: `partner_${partnerId}`,
+          notification: { title, body },
+          data: stringData,
+        });
+      }
       return true;
     } catch (error) {
-      this.logger.warn(`Failed to send push to partner ${partnerId}: ${error.message}`);
+      this.logger.warn(`FCM push failed for partner ${partnerId}: ${error}`);
       return false;
     }
   }
