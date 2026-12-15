@@ -4647,12 +4647,12 @@ export class VenuesService {
         );
       }
     }
-    if (!archive && (dto.slots !== undefined || dto.availability !== undefined)) {
+    if (!archive) {
       await this.notificationsService?.notify(
         partnerId,
-        NotificationType.VENUE_UPDATED,
-        "Slots updated",
-        `Slots for "${managed.title}" at ${managed.venues.name} have been updated.`,
+        'GENERAL' as NotificationType,
+        "Activity updated",
+        `"${managed.title}" at ${managed.venues.name} has been updated.`,
         { venueId: managed.venue_id, serviceId },
       );
     }
