@@ -6,6 +6,7 @@ import { CACHE_TTL_SECONDS } from '../../common/redis/redis-cache.keys';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { NotificationRecord as Notification, NotificationType } from '../../common/domain-types';
 import { PushNotificationsService } from '../push-notifications/push-notifications.service';
+import { Msg91WhatsappService } from './msg91-whatsapp.service';
 
 @Injectable()
 export class NotificationsService {
@@ -15,6 +16,7 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     @Optional() private readonly cache?: RedisCacheService,
     @Optional() private readonly pushNotificationsService?: PushNotificationsService,
+    @Optional() private readonly whatsappService?: Msg91WhatsappService,
   ) {}
 
   private mapNotification(notification: {
@@ -83,6 +85,23 @@ export class NotificationsService {
         body,
         data,
       );
+      if (this.whatsappService) {
+        void this.prisma.users
+          .findUnique({
+            where: { id: userId },
+            select: { phone_e164: true, name: true },
+          })
+          .then((owner) => {
+            if (owner?.phone_e164) {
+              return this.whatsappService!.sendNotification(
+                owner.phone_e164,
+                owner.name || 'Partner',
+                `${title}: ${body}`,
+              );
+            }
+          })
+          .catch(() => {});
+      }
     } catch (e) {
       this.logger.warn(`Failed to create notification (${type}): ${e}`);
     }

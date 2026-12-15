@@ -376,7 +376,14 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
             : const Color(0xFFE39700);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => _showPayout(record),
+      onTap: () => record['source'] == 'booking'
+          ? Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => PayoutTransactionDetailsScreen(
+                bookingId: record['id'].toString(),
+                client: widget.client,
+              ),
+            ))
+          : _showPayout(record),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
@@ -568,7 +575,7 @@ class _PayoutTransactionDetailsScreenState
                   alignment: Alignment.centerLeft,
                   fit: BoxFit.scaleDown,
                   child:
-                      Text(label, maxLines: 1, style: _text(10, bold: bold)))),
+                      Text(label, maxLines: 1, style: _text(14, bold: bold)))),
           const SizedBox(width: 8),
           Expanded(
               flex: 4,
@@ -578,7 +585,7 @@ class _PayoutTransactionDetailsScreenState
                   child: Text(value?.toString() ?? '-',
                       maxLines: 1,
                       textAlign: TextAlign.right,
-                      style: _text(10,
+                      style: _text(14,
                           bold: bold,
                           color: valueColor ?? const Color(0xFF202020)))))
         ]),

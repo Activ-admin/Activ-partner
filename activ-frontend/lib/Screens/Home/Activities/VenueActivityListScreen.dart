@@ -646,14 +646,14 @@ class _State extends State<VenueActivityListScreen> {
             child: Row(children: [
               ClipRRect(
                   borderRadius: BorderRadius.circular(20),
-                  child: SizedBox(
+                  child: Container(
                       width: 88,
                       height: 96,
-                      child: url == null || url.isEmpty
-                          ? fallback
-                          : Image.network(url,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => fallback))),
+                      color: const Color(0xFFF6F7F8),
+                      padding: const EdgeInsets.all(14),
+                      child: Center(
+                          child: SizedBox(
+                              width: 52, height: 52, child: fallback)))),
               const SizedBox(width: 12),
               Expanded(
                   child: Column(
