@@ -49,7 +49,9 @@ function fixture() {
         update: jest.fn(async ({ where, data }) => update('services', where, data)),
         updateMany: jest.fn(async ({ where, data }) => {
           check('activities');
-          for (const row of all('services').filter(row => row.venue_id === where.venue_id && where.status.in.includes(row.status))) write('services', { ...row, ...data });
+          for (const row of all('services').filter(row => row.venue_id === where.venue_id && row.status === where.status)) {
+            write('services', { ...row, ...data });
+          }
           return { count: 1 };
         }),
       },
@@ -126,6 +128,19 @@ function fixture() {
 }
 
 describe('atomic venue approval', () => {
+  it.each(['aadhaar_pending_review', 'pan_pending_review', 'gst_pending_review'])('blocks approval for %s', async flag => {
+    const f = fixture();
+    f.state.venues.venue.partner_venue_legal_documents = { [flag]: true };
+    await expect(f.approve()).rejects.toThrow('Approve pending KYC documents');
+    expect(f.state.venues.venue.status).toBe('DRAFT');
+    expect(f.state.partners.partner.status).toBe('PENDING');
+  });
+
+  it('blocks approval while a separate GST submission awaits review', async () => {
+    const f = fixture();
+    f.state.partners.partner.partner_gst_verification_requests = [{ status: 'PENDING' }];
+    await expect(f.approve()).rejects.toThrow('Approve pending KYC documents');
+  });
   it('commits publication, activation, credentials, activities, slots, audit and encrypted email before transport', async () => {
     const f = fixture();
     expect(await f.approve()).toMatchObject({ status: 'approved', address: 'Existing address', metadata: { existing: true } });

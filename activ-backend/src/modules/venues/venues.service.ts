@@ -727,19 +727,16 @@ export class VenuesService {
 
     const partnerId = venue.partner_id;
     const now = new Date();
-    const requiresDocumentReview = !isAdmin &&
-      (venue.review_status === VenueStatus.APPROVED ||
-        (!venue.review_status && venue.status === "PUBLISHED"));
     const documentData = {
       ...this.legalDocumentFields(legalData),
       ...(legalData.aadhaarCardUrl !== undefined && {
-        aadhaar_pending_review: requiresDocumentReview && Boolean(legalData.aadhaarCardUrl),
+        aadhaar_pending_review: !isAdmin && Boolean(legalData.aadhaarCardUrl),
       }),
       ...(legalData.panCardUrl !== undefined && {
-        pan_pending_review: requiresDocumentReview && Boolean(legalData.panCardUrl),
+        pan_pending_review: !isAdmin && Boolean(legalData.panCardUrl),
       }),
       ...(legalData.gstinDocUrl !== undefined && {
-        gst_pending_review: requiresDocumentReview && Boolean(legalData.gstinDocUrl),
+        gst_pending_review: !isAdmin && Boolean(legalData.gstinDocUrl),
       }),
       updated_at: now,
     };
@@ -761,6 +758,8 @@ export class VenuesService {
 
     const profile = await this.prisma.$transaction(async tx => {
       if (
+        legalData.aadhaarName !== undefined ||
+        legalData.gstName !== undefined ||
         legalData.aadhaarNumber !== undefined ||
         legalData.aadhaarCardUrl !== undefined ||
         legalData.panNumber !== undefined ||
@@ -773,10 +772,12 @@ export class VenuesService {
           where: { venue_id: venueId },
           select: {
             aadhaar_number: true,
+            aadhaar_name: true,
             aadhaar_card_url: true,
             pan_number: true,
             pan_card_url: true,
             gst_number: true,
+            gst_name: true,
             gstin_doc_url: true,
           },
         });
@@ -823,6 +824,17 @@ export class VenuesService {
           throw new BadRequestException(
             "Upload a GST certificate for the GST number.",
           );
+        }
+        if (!isAdmin && current) {
+          if (aadhaarCard && (aadhaarNumber !== current.aadhaar_number ||
+              (legalData.aadhaarName !== undefined && legalData.aadhaarName !== current.aadhaar_name))) {
+            documentData.aadhaar_pending_review = true;
+          }
+          if (panCard && panNumber !== current.pan_number) documentData.pan_pending_review = true;
+          if (gstinDoc && (gstNumber !== current.gst_number ||
+              (legalData.gstName !== undefined && legalData.gstName !== current.gst_name))) {
+            documentData.gst_pending_review = true;
+          }
         }
       }
       if (legalData.gstinDocUrl === null && tx.partner_gst_verification_requests) {
@@ -2988,7 +3000,12 @@ export class VenuesService {
         await tx.$queryRaw`SELECT id FROM venues WHERE id = ${id}::uuid FOR UPDATE`;
         const venue = await tx.venues.findUnique({
           where: { id },
-          include: { partner_venue_profiles: true },
+          include: {
+            partner_venue_profiles: true,
+            partner_venue_legal_documents: {
+              select: { aadhaar_pending_review: true, pan_pending_review: true, gst_pending_review: true },
+            },
+          },
         });
         if (!venue) throw new NotFoundException("Venue not found");
         if (venue.partner_id !== hint.partner_id)
@@ -3005,9 +3022,16 @@ export class VenuesService {
             deliveryId: null,
           };
 
+        const documents = venue.partner_venue_legal_documents;
+        if (documents?.aadhaar_pending_review || documents?.pan_pending_review || documents?.gst_pending_review) {
+          throw new BadRequestException("Approve pending KYC documents before approving the venue.");
+        }
         const partner = await tx.partners.findUnique({
           where: { id: venue.partner_id },
           include: {
+            partner_gst_verification_requests: {
+              orderBy: { created_at: "desc" }, take: 1, select: { status: true },
+            },
             partner_business_profiles: true,
             partner_users: {
               where: { role: "PARTNER_ADMIN" },
@@ -3016,6 +3040,9 @@ export class VenuesService {
           },
         });
         if (!partner) throw new NotFoundException("Partner not found");
+        if (partner.partner_gst_verification_requests?.[0]?.status === "PENDING") {
+          throw new BadRequestException("Approve pending KYC documents before approving the venue.");
+        }
         if (partner.status === "SUSPENDED")
           throw new BadRequestException(
             "Reactivate the partner account before approving its venue",
