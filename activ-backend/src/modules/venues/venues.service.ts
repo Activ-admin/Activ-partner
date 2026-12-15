@@ -1702,6 +1702,13 @@ export class VenuesService {
       };
     });
     // The user app needs activity content, not partner identity or legal documents.
+    await this.notificationsService?.notify(
+      venue.partner_id,
+      NotificationType.VENUE_APPROVED,
+      "Slots updated",
+      `Slots and pricing for ${venue.name} have been updated.`,
+      { venueId: venue.id },
+    );
     return {
       id: venue.id,
       venueReference: venue.publicReference ?? null,
@@ -1786,6 +1793,13 @@ export class VenuesService {
     const owner = venue.partners.partner_users[0]?.users;
     const ownerNames = (owner?.name || "").trim().split(/\s+/);
 
+    await this.notificationsService?.notify(
+      venue.partner_id,
+      NotificationType.VENUE_APPROVED,
+      "Slots updated",
+      `Slots and pricing for ${venue.name} have been updated.`,
+      { venueId: venue.id },
+    );
     return {
       id: venue.id,
       partnerId: venue.partner_id,
@@ -2393,6 +2407,13 @@ export class VenuesService {
         where: { venue_id: venueId },
         orderBy: [{ day: "asc" }, { sort_order: "asc" }],
       }),
+    );
+    await this.notificationsService?.notify(
+      venue.partner_id,
+      NotificationType.VENUE_APPROVED,
+      "Slots updated",
+      `Slots and pricing for ${venue.name} have been updated.`,
+      { venueId: venue.id },
     );
     return {
       id: venue.id,
