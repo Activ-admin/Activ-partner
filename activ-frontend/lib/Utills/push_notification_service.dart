@@ -77,4 +77,12 @@ class PushNotificationService {
       );
     });
   }
+
+  static Future<void> subscribePartnerTopic(String partnerId) async {
+    final id = partnerId.trim();
+    if (id.isEmpty) return;
+    try {
+      await FirebaseMessaging.instance.subscribeToTopic('partner_$id');
+    } catch (_) {}
+  }
 }

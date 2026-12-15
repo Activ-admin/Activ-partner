@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../Utills/push_notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -93,6 +94,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       final data = jsonDecode(response.body)['data'];
       final profile = _teamMember ? data['member'] : (data['partner'] ?? data);
+      final pid = (profile['id'] ?? '').toString();
+      if (pid.isNotEmpty) {
+        PushNotificationService.subscribePartnerTopic(pid);
+      }
       final names = [profile['firstName'], profile['lastName']]
           .where((value) => value != null && value.toString().trim().isNotEmpty)
           .join(' ');
