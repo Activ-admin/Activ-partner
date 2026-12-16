@@ -13,11 +13,12 @@ import { maxLength } from "class-validator";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CACHE_TTL_SECONDS } from "../../common/redis/redis-cache.keys";
 import { RedisCacheService } from "../../common/redis/redis-cache.service";
-import { TeamMemberRecord as TeamMember, TeamMemberStatus } from '../../common/domain-types';
+import { NotificationType, TeamMemberRecord as TeamMember, TeamMemberStatus } from '../../common/domain-types';
 import { CreateTeamMemberDto, TEAM_MEMBER_NAME_MAX_LENGTH, TEAM_MEMBER_NAME_PATTERN } from "./dto/create-team-member.dto";
 import { UpdateTeamMemberDto } from "./dto/update-team-member.dto";
 import { MailService } from "../mail/mail.service";
 import { PartnerRole } from "../../generated/prisma/client";
+import { NotificationsService } from "../notifications/notifications.service";
 
 @Injectable()
 export class TeamService {
@@ -26,6 +27,7 @@ export class TeamService {
     private readonly prisma: PrismaService,
     @Optional() private readonly mailService?: MailService,
     @Optional() private readonly cache?: RedisCacheService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   private readonly include = {
@@ -212,7 +214,15 @@ export class TeamService {
           include: this.include,
         });
       });
-      return this.deliverInvitation(row, password);
+      const member = await this.deliverInvitation(row, password);
+      await this.notificationsService?.notify(
+        partnerId,
+        NotificationType.TEAM_MEMBER_INVITED,
+        "Team member invited",
+        `${member.fullName} was invited to join your team as ${member.role}.`,
+        { teamMemberId: member.id },
+      );
+      return member;
     } catch (error) {
       if ((error as { code?: string }).code === "P2002")
         throw new ConflictException("Phone number is already in use");
@@ -288,7 +298,15 @@ export class TeamService {
       } });
       return row;
     });
-    return this.deliverInvitation(row, password);
+    const member = await this.deliverInvitation(row, password);
+    await this.notificationsService?.notify(
+      partnerId,
+      NotificationType.TEAM_MEMBER_INVITED,
+      "Team invitation resent",
+      `The invitation for ${member.fullName} was resent.`,
+      { teamMemberId: member.id },
+    );
+    return member;
   }
 
   async update(
@@ -330,7 +348,15 @@ export class TeamService {
         });
       });
       await this.cache?.invalidateTags(`partner:${partnerId}:team`, 'team');
-      return this.toMember(row);
+      const member = this.toMember(row);
+      await this.notificationsService?.notify(
+        partnerId,
+        NotificationType.TEAM_MEMBER_UPDATED,
+        "Team member updated",
+        `Team details for ${member.fullName} were updated.`,
+        { teamMemberId: member.id },
+      );
+      return member;
     } catch (error) {
       if ((error as { code?: string }).code === "P2002")
         throw new ConflictException("Phone number is already in use");
@@ -344,13 +370,26 @@ export class TeamService {
       where: { id: current.partner_user_id },
     });
     await this.cache?.invalidateTags(`partner:${partnerId}:team`, 'team');
+    const member = this.toMember(current);
+    await this.notificationsService?.notify(
+      partnerId,
+      NotificationType.TEAM_MEMBER_REMOVED,
+      "Team member removed",
+      `${member.fullName} was removed from your team.`,
+      { teamMemberId: member.id },
+    );
   }
 
   async markActive(id: string): Promise<void> {
-    await this.prisma.$transaction(async tx => {
+    const activation = await this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM partner_staff_profiles WHERE id = ${id}::uuid FOR UPDATE`;
       const row = await tx.partner_staff_profiles.findUnique({ where: { id } });
       if (!row) throw new NotFoundException("Team member not found");
+      const partnerUser = await tx.partner_users.findUnique({
+        where: { id: row.partner_user_id },
+        select: { partner_id: true },
+      });
+      const wasActive = (row.permissions as Record<string, any>)?.setupStatus === TeamMemberStatus.ACTIVE;
       await tx.partner_staff_profiles.update({
         where: { id },
         data: {
@@ -361,8 +400,22 @@ export class TeamService {
           updated_at: new Date(),
         },
       });
+      return {
+        partnerId: partnerUser?.partner_id,
+        wasActive,
+        memberName: row.display_name,
+      };
     });
     await this.cache?.invalidateTags('team');
+    if (activation.partnerId && !activation.wasActive) {
+      await this.notificationsService?.notify(
+        activation.partnerId,
+        NotificationType.TEAM_MEMBER_JOINED,
+        "Team member joined",
+        `${activation.memberName || "A team member"} has joined your team.`,
+        { teamMemberId: id },
+      );
+    }
   }
 
   async updateAvatar(id: string, avatarUrl: string | null): Promise<void> {

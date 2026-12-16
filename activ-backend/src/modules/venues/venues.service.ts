@@ -715,7 +715,10 @@ export class VenuesService {
   ): Promise<any> {
     const venue = await this.prisma.venues.findUnique({
       where: { id: venueId },
-      include: { partners: { include: { partner_business_profiles: true } } },
+      include: {
+        partners: { include: { partner_business_profiles: true } },
+        partner_venue_legal_documents: true,
+      },
     });
 
     if (!venue) {
@@ -862,6 +865,37 @@ export class VenuesService {
       });
     });
 
+    const legal = venue.partner_venue_legal_documents;
+    const business = venue.partners.partner_business_profiles;
+    const documentChanges = [
+      { label: "Aadhaar", value: legalData.aadhaarCardUrl, previous: legal?.aadhaar_card_url },
+      { label: "PAN", value: legalData.panCardUrl, previous: legal?.pan_card_url ?? business?.pan_document_url },
+      { label: "GST", value: legalData.gstinDocUrl, previous: legal?.gstin_doc_url ?? business?.gst_document_url },
+    ].filter(({ value, previous }) => value !== undefined && value !== previous);
+    const uploadedDocuments = documentChanges
+      .filter(({ value }) => typeof value === "string" && value.trim())
+      .map(({ label }) => label);
+    const removedDocuments = documentChanges
+      .filter(({ value, previous }) => value === null && Boolean(previous))
+      .map(({ label }) => label);
+    if (!isAdmin && uploadedDocuments.length) {
+      await this.notificationsService.notify(
+        partnerId,
+        NotificationType.BUSINESS_DOCUMENTS_SUBMITTED,
+        "Documents submitted",
+        `${uploadedDocuments.join(", ")} documents have been submitted for verification.`,
+        { venueId, documents: uploadedDocuments },
+      );
+    } else if (isAdmin && removedDocuments.length) {
+      await this.notificationsService.notify(
+        partnerId,
+        NotificationType.BUSINESS_DOCUMENTS_REMOVED,
+        "Business documents removed",
+        `ACTIV removed the ${removedDocuments.join(", ")} documents from your account. Please upload them again if requested.`,
+        { venueId, documents: removedDocuments },
+      );
+    }
+
     return {
       id: venue.partners.id,
       legalName: venue.partners.legal_name,
@@ -897,6 +931,19 @@ export class VenuesService {
     });
     if (!result.count) {
       throw new ConflictException("Documents changed. Reload and review the current files.");
+    }
+    const venue = await this.prisma.venues.findUnique({
+      where: { id: venueId },
+      select: { partner_id: true, name: true },
+    });
+    if (venue) {
+      await this.notificationsService.notify(
+        venue.partner_id,
+        NotificationType.BUSINESS_DOCUMENTS_APPROVED,
+        "Business documents approved",
+        `Your business documents for ${venue.name} have been verified.`,
+        { venueId },
+      );
     }
   }
 
@@ -2441,6 +2488,13 @@ export class VenuesService {
         where: { venue_id: venueId },
         orderBy: [{ day: "asc" }, { sort_order: "asc" }],
       }),
+    );
+    await this.notificationsService.notify(
+      partnerId,
+      NotificationType.SLOTS_UPDATED,
+      "Slots updated",
+      `Slots and pricing for ${venue.name} have been updated.`,
+      { venueId },
     );
     return {
       id: venue.id,

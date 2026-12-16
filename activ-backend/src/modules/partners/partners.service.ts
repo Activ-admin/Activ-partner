@@ -444,6 +444,7 @@ export class PartnersService {
       if (!current) throw new NotFoundException(`Partner with id ${id} not found`);
       const ownerLink = current.partner_users[0];
       if (!ownerLink) throw new NotFoundException('Partner owner not found');
+      const removedDocuments = new Set<string>();
 
       const currentName = (ownerLink.users.name || '').trim().split(/\s+/).filter(Boolean);
       const firstName = updatePartnerDto.firstName?.trim() ?? currentName[0] ?? '';
@@ -544,6 +545,17 @@ export class PartnersService {
         const now = new Date();
         for (const venue of partnerVenues) {
           if (tx.partner_venue_legal_documents) {
+            const existingDocuments = await tx.partner_venue_legal_documents.findUnique({
+              where: { venue_id: venue.id },
+              select: { aadhaar_card_url: true, pan_card_url: true, gstin_doc_url: true },
+            });
+            if (reviewerId) {
+              if (rawAadhaarUrl === null && existingDocuments?.aadhaar_card_url) removedDocuments.add('Aadhaar');
+              if (updatePartnerDto.panCardUrl?.trim() === '' &&
+                  (existingDocuments?.pan_card_url || current.partner_business_profiles?.pan_document_url)) removedDocuments.add('PAN');
+              if (updatePartnerDto.gstinDocUrl?.trim() === '' &&
+                  (existingDocuments?.gstin_doc_url || current.partner_business_profiles?.gst_document_url)) removedDocuments.add('GST');
+            }
             await tx.partner_venue_legal_documents.upsert({
               where: { venue_id: venue.id },
               create: {
@@ -611,10 +623,20 @@ export class PartnersService {
         profile,
         previousStatus: current.status,
         previousKycStatus: current.partner_business_profiles?.kyc_status,
+        removedDocuments: Array.from(removedDocuments),
       };
     });
 
     const saved = await this.findOne(id);
+    if (reviewerId && result.removedDocuments.length) {
+      await this.notificationsService?.notify(
+        id,
+        NotificationType.BUSINESS_DOCUMENTS_REMOVED,
+        'Business documents removed',
+        `ACTIV removed the ${result.removedDocuments.join(', ')} documents from your account. Please upload them again if requested.`,
+        { documents: result.removedDocuments },
+      );
+    }
     if (
       result.profile.kyc_status === PartnerKycStatus.APPROVED &&
       result.previousKycStatus !== PartnerKycStatus.APPROVED

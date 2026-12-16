@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import PDFDocument = require("pdfkit");
@@ -10,6 +11,8 @@ import { PayoutQueryDto } from "./dto/payout-query.dto";
 import { RecordPayoutDto } from "./dto/record-payout.dto";
 import { indiaDateBounds } from "../../common/time/india-time";
 import { Prisma } from "../../generated/prisma/client";
+import { NotificationType } from "../../common/domain-types";
+import { NotificationsService } from "../notifications/notifications.service";
 
 export interface FileExport {
   base64: string;
@@ -19,7 +22,10 @@ export interface FileExport {
 
 @Injectable()
 export class PayoutsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {}
 
   private where(partnerId: string, query: PayoutQueryDto) {
     const start = query.startDate
@@ -202,6 +208,28 @@ export class PayoutsService {
         },
         include: { bank_account: true },
       });
+      const notificationType = record.status === "SUCCESS"
+        ? NotificationType.PAYOUT_PROCESSED
+        : record.status === "FAILED"
+          ? NotificationType.PAYOUT_FAILED
+          : NotificationType.PAYOUT_INITIATED;
+      const title = record.status === "SUCCESS"
+        ? "Payout completed"
+        : record.status === "FAILED"
+          ? "Payout failed"
+          : "Payout initiated";
+      const statusMessage = record.status === "SUCCESS"
+        ? "has been credited"
+        : record.status === "FAILED"
+          ? "could not be processed"
+          : "is being processed";
+      await this.notificationsService?.notify(
+        dto.partnerId,
+        notificationType,
+        title,
+        `Your payout of ₹${dto.amount.toFixed(2)} ${statusMessage}.${record.failure_reason ? ` Reason: ${record.failure_reason}` : ""}`,
+        { payoutId: record.id, status: record.status },
+      );
       return this.map(record);
     } catch (error) {
       if (error.code === "P2002")

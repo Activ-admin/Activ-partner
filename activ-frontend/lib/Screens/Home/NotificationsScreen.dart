@@ -80,11 +80,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   String _category(String type) {
     if (type.contains('booking')) return 'Bookings';
-    if (type.contains('payment')) return 'Payments';
+    if (type.contains('payment') ||
+        type.contains('payout') ||
+        type.contains('settlement')) {
+      return 'Payments';
+    }
     if (type.contains('approved') ||
         type.contains('verified') ||
         type.contains('rejected') ||
-        type.contains('review')) {
+        type.contains('review') ||
+        type.contains('document') ||
+        type.contains('bank_account')) {
       return 'Approvals';
     }
     return 'Admin';
@@ -109,7 +115,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   IconData _icon(String type) {
     if (type.contains('booking')) return Icons.calendar_month_outlined;
-    if (type.contains('payment')) return Icons.currency_rupee;
+    if (type.contains('payment') ||
+        type.contains('payout') ||
+        type.contains('settlement')) {
+      return Icons.currency_rupee;
+    }
     if (type.contains('approved') || type.contains('verified')) {
       return Icons.verified_outlined;
     }
@@ -119,7 +129,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Color _iconColor(String type) {
     if (type.contains('booking')) return const Color(0xFF2DB84D);
-    if (type.contains('payment')) return _notificationPurple;
+    if (type.contains('payment') ||
+        type.contains('payout') ||
+        type.contains('settlement')) {
+      return _notificationPurple;
+    }
     if (type.contains('rejected')) return const Color(0xFFFF5757);
     if (type.contains('approved') || type.contains('verified')) {
       return const Color(0xFFFF8A3D);
@@ -129,7 +143,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Color _iconBackground(String type) {
     if (type.contains('booking')) return const Color(0xFFEFFFF1);
-    if (type.contains('payment')) return const Color(0xFFF6ECFF);
+    if (type.contains('payment') ||
+        type.contains('payout') ||
+        type.contains('settlement')) {
+      return const Color(0xFFF6ECFF);
+    }
     if (type.contains('rejected')) return const Color(0xFFFFEDEE);
     if (type.contains('approved') || type.contains('verified')) {
       return const Color(0xFFFFEBDD);
@@ -187,7 +205,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         raw.contains('aadhaar') ||
         raw.contains('document')) {
       target = const ViewDocumentScreen();
-    } else if (raw.contains('venue')) {
+    } else if (raw.contains('venue') || raw.contains('slot')) {
       target = const VenueInfoScreen();
     }
     if (target != null) {

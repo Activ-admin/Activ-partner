@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { BankAccountStatus } from "../../common/domain-types";
+import { BankAccountStatus, NotificationType } from "../../common/domain-types";
 import { SubmitBankAccountDto } from "./dto/submit-bank-account.dto";
 import { ReviewBankAccountDto } from "./dto/review-bank-account.dto";
 import { PaginationDto } from "../../common/dto/pagination.dto";
@@ -235,7 +235,7 @@ export class BankAccountsService {
       });
       await this.notificationsService?.notify(
         partnerId,
-        'VENUE_APPROVED' as any,
+        NotificationType.BANK_ACCOUNT_SUBMITTED,
         "Bank account submitted",
         `Your bank account ending in ${this.last4(record)} has been submitted for verification.`,
         { bankAccountId: record.id },
@@ -330,6 +330,13 @@ export class BankAccountsService {
       reference: id,
       deliveryKey: `bank-resubmitted:${id}:${saved.updatedAt.toISOString()}`,
     });
+    await this.notificationsService?.notify(
+      partnerId,
+      NotificationType.BANK_ACCOUNT_SUBMITTED,
+      "Bank account resubmitted",
+      `Your corrected bank account ending in ${dto.accountNumber.slice(-4)} has been resubmitted for verification.`,
+      { bankAccountId: id },
+    );
     return saved;
   }
 
@@ -481,6 +488,17 @@ export class BankAccountsService {
         reference: id,
         reason: dto.rejectionReason,
       },
+    );
+    await this.notificationsService?.notify(
+      record.partner_id,
+      approved
+        ? NotificationType.BANK_ACCOUNT_APPROVED
+        : NotificationType.BANK_ACCOUNT_REJECTED,
+      approved ? "Bank account approved" : "Bank account rejected",
+      approved
+        ? `Your bank account ending in ${this.last4(record)} has been approved for payouts.`
+        : `Your bank account ending in ${this.last4(record)} was rejected: ${dto.rejectionReason || "Please contact ACTIV support."}`,
+      { bankAccountId: id, status: record.status },
     );
     return this.findOne(id);
   }
