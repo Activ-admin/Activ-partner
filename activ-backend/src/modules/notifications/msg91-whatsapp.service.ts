@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 const TEMPLATE_BY_TYPE: Record<string, string> = {
+  PARTNER_WELCOME: 'activ_partner_notification',
+  PARTNER_VERIFIED: 'activ_partner_account_approved',
   VENUE_APPROVED: 'activ_partner_account_approved',
   VENUE_REJECTED: 'activ_partner_account_rejected',
   ACTIVITY_APPROVED: 'activ_partner_activity_approved',
@@ -28,14 +30,21 @@ export class Msg91WhatsappService {
     message: string,
     type?: string,
   ): Promise<void> {
-    const authKey = process.env.MSG91_AUTH_KEY?.trim();
+    const authKey =
+      process.env.MSG91_AUTHKEY?.trim() || process.env.MSG91_AUTH_KEY?.trim();
     const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim();
     const fallbackTemplate =
       process.env.MSG91_WHATSAPP_TEMPLATE?.trim() ||
       'activ_partner_notification';
-    const templateName = (type && TEMPLATE_BY_TYPE[type]) || fallbackTemplate;
+    const templateName =
+      (type && TEMPLATE_BY_TYPE[type.toUpperCase()]) || fallbackTemplate;
 
-    if (!authKey || !integratedNumber) return;
+    if (!authKey || !integratedNumber) {
+      this.logger.warn(
+        'WhatsApp notification skipped: MSG91 auth key or WhatsApp integrated number is not configured.',
+      );
+      return;
+    }
 
     const normalizedPhone = phone.replace(/\D/g, '');
     if (normalizedPhone.length < 10) return;
