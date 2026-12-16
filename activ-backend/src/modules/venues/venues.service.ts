@@ -1296,7 +1296,8 @@ export class VenuesService {
       venue.partner_venue_availability,
     );
     const partnerVerified =
-      venue.partners.partner_business_profiles?.kyc_status === "APPROVED";
+      venue.partners.partner_business_profiles?.kyc_status === "APPROVED" ||
+      venue.partners.status === "ACTIVE";
     const missing = missingLiveDetails(
       profile,
       legal,
