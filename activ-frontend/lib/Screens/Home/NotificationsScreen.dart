@@ -90,6 +90,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (type.contains('approved') ||
         type.contains('verified') ||
         type.contains('rejected') ||
+        type.contains('suspended') ||
         type.contains('review') ||
         type.contains('document') ||
         type.contains('bank_account')) {
@@ -122,7 +123,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         type.contains('settlement')) {
       return Icons.currency_rupee;
     }
-    if (type.contains('approved') || type.contains('verified')) {
+    if (type.contains('approved') ||
+        type.contains('verified') ||
+        type.contains('suspended')) {
       return Icons.verified_outlined;
     }
     if (type.contains('rejected')) return Icons.cancel_outlined;
@@ -137,7 +140,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return _notificationPurple;
     }
     if (type.contains('rejected')) return const Color(0xFFFF5757);
-    if (type.contains('approved') || type.contains('verified')) {
+    if (type.contains('approved') ||
+        type.contains('verified') ||
+        type.contains('suspended')) {
       return const Color(0xFFFF8A3D);
     }
     return const Color(0xFF006B78);

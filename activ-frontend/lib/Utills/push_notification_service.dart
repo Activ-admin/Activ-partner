@@ -26,6 +26,7 @@ class PushNotificationService {
   static bool _initialized = false;
   static bool _tokenRefreshListenerAdded = false;
   static bool _pendingNotificationTap = false;
+  static int _subscriptionGeneration = 0;
   static String? _partnerId;
 
   static Future<void> init() async {
@@ -133,6 +134,7 @@ class PushNotificationService {
     final id = partnerId.trim();
     if (id.isEmpty) return;
     _partnerId = id;
+    final generation = ++_subscriptionGeneration;
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null || token.isEmpty) {
@@ -141,7 +143,12 @@ class PushNotificationService {
         );
         return;
       }
+      if (_partnerId != id || generation != _subscriptionGeneration) return;
       await FirebaseMessaging.instance.subscribeToTopic('partner_$id');
+      if (_partnerId != id || generation != _subscriptionGeneration) {
+        await FirebaseMessaging.instance.unsubscribeFromTopic('partner_$id');
+        return;
+      }
       debugPrint('ACTIV Partner subscribed to its FCM topic.');
       if (!_tokenRefreshListenerAdded) {
         _tokenRefreshListenerAdded = true;
@@ -154,6 +161,19 @@ class PushNotificationService {
       }
     } catch (error) {
       debugPrint('FCM partner topic subscription failed: $error');
+    }
+  }
+
+  static Future<void> unsubscribeCurrentPartner() async {
+    final id = _partnerId;
+    _partnerId = null;
+    ++_subscriptionGeneration;
+    if (id == null || id.isEmpty || kIsWeb) return;
+    try {
+      await FirebaseMessaging.instance.unsubscribeFromTopic('partner_$id');
+      debugPrint('ACTIV Partner unsubscribed from its FCM topic.');
+    } catch (error) {
+      debugPrint('FCM partner topic unsubscribe failed: $error');
     }
   }
 }

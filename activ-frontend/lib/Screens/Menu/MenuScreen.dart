@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../Style/app_colors.dart';
 import '../../Utills/common_utilities.dart';
+import '../../Utills/push_notification_service.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
 import '../GetStartedScreen.dart';
@@ -688,6 +689,7 @@ class _MenuScreenState extends State<MenuScreen> {
     );
     if (confirmed != true || !mounted) return;
     try {
+      await PushNotificationService.unsubscribeCurrentPartner();
       try {
         await (widget.signOut?.call() ?? FirebaseAuth.instance.signOut())
             .timeout(const Duration(seconds: 5));

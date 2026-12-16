@@ -367,6 +367,8 @@ export type AdminNotificationType =
   | 'venue_auto_deactivated'
   | 'activity_added'
   | 'activity_removed'
+  | 'activity_suspended'
+  | 'activity_resumed'
   | 'venue_updated'
   | 'partner_profile_updated'
   | 'venue_bookings_paused'

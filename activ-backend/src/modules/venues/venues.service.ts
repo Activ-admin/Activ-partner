@@ -171,6 +171,22 @@ export class VenuesService {
     private readonly partnerEmailService?: PartnerEmailService,
   ) {}
 
+  private notifyPartnerOfAdminAction(
+    partnerId: string,
+    venueId: string,
+    title: string,
+    body: string,
+    details: Record<string, unknown> = {},
+  ): Promise<void> {
+    return this.notificationsService.notify(
+      partnerId,
+      NotificationType.ADMIN_UPDATE,
+      title,
+      body,
+      { venueId, ...details },
+    );
+  }
+
   async create(
     createVenueDto: CreateVenueDto,
     partnerId: string,
@@ -488,7 +504,7 @@ export class VenuesService {
       return saved;
     }
 
-    return {
+    const created = {
       id: venueId,
       partnerId,
       categoryIds,
@@ -499,6 +515,15 @@ export class VenuesService {
       createdAt: now,
       updatedAt: now,
     };
+    if (options?.rejectDuplicates) {
+      await this.notifyPartnerOfAdminAction(
+        partnerId,
+        venueId,
+        "Venue created by ACTIV",
+        `${venueData.name} was added to your partner account by ACTIV.`,
+      );
+    }
+    return created;
   }
 
   // Partner submits venue for admin review (draft → pending)
@@ -893,6 +918,13 @@ export class VenuesService {
         "Business documents removed",
         `ACTIV removed the ${removedDocuments.join(", ")} documents from your account. Please upload them again if requested.`,
         { venueId, documents: removedDocuments },
+      );
+    } else if (isAdmin && Object.values(legalData).some((value) => value !== undefined)) {
+      await this.notifyPartnerOfAdminAction(
+        partnerId,
+        venueId,
+        "Business documents updated by ACTIV",
+        `ACTIV updated the business verification details for ${venue.name}.`,
       );
     }
 
@@ -1427,6 +1459,12 @@ export class VenuesService {
     } catch {
       this.logger.warn("Venue is live; partner notification email is pending");
     }
+    await this.notifyPartnerOfAdminAction(
+      updated.partnerId,
+      id,
+      "Venue is live on ACTIV",
+      `${updated.name} is now live and ready to receive bookings.`,
+    );
     return updated;
   }
 
@@ -1467,6 +1505,13 @@ export class VenuesService {
         ].join(", ")}.`,
         deliveryKey: `venue-live-details:${id}:${new Date().toISOString()}`,
       },
+    );
+    await this.notifyPartnerOfAdminAction(
+      venue.partnerId,
+      id,
+      "Venue details requested by ACTIV",
+      `Please complete the remaining details for ${venue.name} before it can go live.`,
+      { missingDetails: missing },
     );
   }
 
@@ -2570,11 +2615,23 @@ export class VenuesService {
   }
 
   async editAdminAnswer(venueId: string, answerId: string, answer: any) {
+    const venue = await this.prisma.venues.findUnique({
+      where: { id: venueId },
+      select: { partner_id: true, name: true },
+    });
+    if (!venue) throw new NotFoundException("Venue not found");
     const updated = await this.prisma.partner_venue_answers.updateMany({
       where: { id: answerId, venue_id: venueId },
       data: { answer, updated_at: new Date() },
     });
     if (!updated.count) throw new NotFoundException("Venue answer not found");
+    await this.notifyPartnerOfAdminAction(
+      venue.partner_id,
+      venueId,
+      "Venue information updated by ACTIV",
+      `ACTIV updated information for ${venue.name}.`,
+      { answerId },
+    );
   }
 
   async editAdminCategories(
@@ -2601,7 +2658,8 @@ export class VenuesService {
 
     const [venue, categories, catalog] = await Promise.all([
       this.prisma.venues.findUnique({ where: { id: venueId }, select: {
-        id: true, partner_venue_services: currentServices,
+        id: true, name: true, partner_id: true,
+        partner_venue_services: currentServices,
       } }),
       addedIds.length ? this.prisma.partner_service_categories.findMany({
         where: { id: { in: addedIds }, status: "APPROVED" },
@@ -2684,6 +2742,13 @@ export class VenuesService {
       }
       await syncLegacyActivityVisibility(tx, venueId);
     });
+    await this.notifyPartnerOfAdminAction(
+      venue.partner_id,
+      venueId,
+      "Activity setup updated by ACTIV",
+      `ACTIV updated the activities for ${venue.name}.`,
+      { activityIds: addedIds },
+    );
   }
 
   async update(
@@ -2866,6 +2931,14 @@ export class VenuesService {
           fields: Object.keys(venueData),
         },
       );
+    } else if (currentUser.role === UserRole.ADMIN) {
+      await this.notifyPartnerOfAdminAction(
+        venue.partnerId,
+        id,
+        "Venue details updated by ACTIV",
+        `ACTIV updated the details for ${saved.name}.`,
+        { fields: Object.keys(updateVenueDto) },
+      );
     }
 
     return saved;
@@ -2978,6 +3051,13 @@ export class VenuesService {
         venue.review_status === VenueStatus.SUSPENDED
       )
     ) {
+      await this.notificationsService?.notify(
+        venue.partner_id,
+        NotificationType.VENUE_SUSPENDED,
+        "Venue suspended",
+        `${updatedVenue.name} has been suspended. Reason: ${approvalDto.reason}`,
+        { venueId: id, reason: approvalDto.reason },
+      );
       await this.mailService.sendSuspensionEmail({
         toEmail: updatedVenue.partner?.email,
         partnerName: [
@@ -3271,6 +3351,12 @@ export class VenuesService {
     const partnerUser =
       partner?.partner_users.find((link) => link.role === "PARTNER_ADMIN") ??
       partner?.partner_users[0];
+    await this.notifyPartnerOfAdminAction(
+      venue.partnerId,
+      venue.id,
+      "Venue rejected by ACTIV",
+      `${venue.name} was not approved: ${reason}`,
+    );
     if (!partner || !partnerUser?.users.email) return;
 
     const fullName =
@@ -3341,6 +3427,14 @@ export class VenuesService {
       },
       { maxWait: 10000, timeout: 60000, isolationLevel: "Serializable" },
     );
+    if (notice && currentUser.role === UserRole.ADMIN) {
+      await this.notifyPartnerOfAdminAction(
+        notice.partnerId,
+        id,
+        "Venue removed by ACTIV",
+        `${notice.venueName} was removed from ACTIV by the admin team.`,
+      );
+    }
     if (notice)
       await this.partnerEmailService?.send(notice.partnerId, "venue_deleted", {
         venueName: notice.venueName,
@@ -3430,7 +3524,7 @@ export class VenuesService {
       newUrls,
       venue.partner_id,
       replaceImages,
-      false,
+      userRole === UserRole.ADMIN,
       imageMetadata,
     );
   }
@@ -3474,7 +3568,7 @@ export class VenuesService {
     await this.findManagedActivity(serviceId, partnerId, isAdmin);
     if (typeof imageUrl !== "string" || !imageUrl.trim())
       throw new BadRequestException("A photo URL is required");
-    return this.prisma.$transaction(async (tx) => {
+    const images = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       await tx.partner_venue_images.deleteMany({
         where: { venue_service_id: serviceId, ...(photoId ? { id: photoId } : { url: imageUrl }) },
@@ -3491,6 +3585,7 @@ export class VenuesService {
       }
       return { id: serviceId, imageUrls: images.map((image) => image.url) };
     });
+    return images;
   }
 
   // Venue and activity photos share a table with explicit activity foreign keys.
@@ -3505,7 +3600,7 @@ export class VenuesService {
       throw new ForbiddenException(
         "You can only add images to your own venues",
       );
-    return this.prisma.$transaction(async (tx) => {
+    const images = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM venues WHERE id = ${venueId}::uuid FOR UPDATE`;
       const existing = await tx.partner_venue_images.findMany({
         where: { venue_id: venueId, venue_service_id: null },
@@ -3527,6 +3622,15 @@ export class VenuesService {
         isPrimary: row.is_primary,
       }));
     });
+    if (isAdmin) {
+      await this.notifyPartnerOfAdminAction(
+        venue.partnerId,
+        venueId,
+        "Venue photos updated by ACTIV",
+        `ACTIV added photos to ${venue.name}.`,
+      );
+    }
+    return images;
   }
 
   async removeImage(imageId: string, partnerId: string, isAdmin = false): Promise<void> {
@@ -3558,6 +3662,14 @@ export class VenuesService {
         }
       });
     }
+    if (isAdmin) {
+      await this.notifyPartnerOfAdminAction(
+        image.venues.partner_id,
+        image.venue_id,
+        "Venue photos updated by ACTIV",
+        `ACTIV removed a photo from ${image.venues.name}.`,
+      );
+    }
   }
 
   async setPrimaryImage(imageId: string, partnerId: string, isAdmin = false): Promise<any> {
@@ -3568,8 +3680,23 @@ export class VenuesService {
     if (!image) throw new NotFoundException("Image not found");
     if (!isAdmin && image.venues.partner_id !== partnerId)
       throw new ForbiddenException("Access denied");
-    if (isAdmin && image.venue_service_id)
-      return this.setServiceCover(image.venue_service_id, image.url, partnerId, true, image.id);
+    if (isAdmin && image.venue_service_id) {
+      const result = await this.setServiceCover(
+        image.venue_service_id,
+        image.url,
+        partnerId,
+        true,
+        image.id,
+      );
+      await this.notifyPartnerOfAdminAction(
+        image.venues.partner_id,
+        image.venue_id,
+        "Activity photo updated by ACTIV",
+        `ACTIV changed the cover photo for ${image.venues.name}.`,
+        { serviceId: image.venue_service_id },
+      );
+      return result;
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM venues WHERE id = ${image.venue_id}::uuid FOR UPDATE`;
       await tx.partner_venue_images.updateMany({
@@ -3581,6 +3708,14 @@ export class VenuesService {
         data: { is_primary: true, updated_at: new Date() },
       });
     });
+    if (isAdmin) {
+      await this.notifyPartnerOfAdminAction(
+        image.venues.partner_id,
+        image.venue_id,
+        "Venue photo updated by ACTIV",
+        `ACTIV changed the primary photo for ${image.venues.name}.`,
+      );
+    }
     return {
       id: imageId,
       venueId: image.venue_id,
@@ -3703,7 +3838,17 @@ export class VenuesService {
     }
     if (serviceDto.imageUrl)
       await this.setServiceCover(serviceId, serviceDto.imageUrl, partnerId);
-    return this.findOwnedActivity(serviceId, partnerId);
+    const saved = await this.findOwnedActivity(serviceId, partnerId);
+    if (isAdmin && serviceDto.isActive === undefined) {
+      await this.notifyPartnerOfAdminAction(
+        service.venues.partner_id,
+        service.venue_id,
+        "Activity updated by ACTIV",
+        `ACTIV updated ${service.title} at ${service.venues.name}.`,
+        { serviceId },
+      );
+    }
+    return saved;
   }
 
   async removeService(serviceId: string, partnerId: string): Promise<void> {
@@ -4749,6 +4894,20 @@ export class VenuesService {
           { partnerId, venueId: managed.venue_id },
         );
       }
+    } else if (dto.isActive === false) {
+      await this.adminNotificationsService.notify(
+        AdminNotificationType.ACTIVITY_SUSPENDED,
+        "Activity suspended by partner",
+        `"${managed.title}" at ${managed.venues.name} was set to inactive by the venue partner. Reason: ${dto.reason?.trim()}`,
+        { partnerId, venueId: managed.venue_id, serviceId },
+      );
+    } else if (dto.isActive === true) {
+      await this.adminNotificationsService.notify(
+        AdminNotificationType.ACTIVITY_RESUMED,
+        "Activity resumed by partner",
+        `"${managed.title}" at ${managed.venues.name} was resumed by the venue partner.`,
+        { partnerId, venueId: managed.venue_id, serviceId },
+      );
     }
     if (!archive) {
       await this.notificationsService?.notify(
@@ -4870,7 +5029,7 @@ export class VenuesService {
     imageMetadata?: ActivityPhoto[],
   ): Promise<any> {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
       if (replaceImages) {
         await tx.partner_venue_images.deleteMany({
@@ -4919,6 +5078,16 @@ export class VenuesService {
         amenities,
       };
     });
+    if (isAdmin) {
+      await this.notifyPartnerOfAdminAction(
+        service.venues.partner_id,
+        service.venue_id,
+        "Activity photos updated by ACTIV",
+        `ACTIV updated photos for ${service.title}.`,
+        { serviceId },
+      );
+    }
+    return result;
   }
 
   // Step 4 — Question set for the activity's category + any answers already saved

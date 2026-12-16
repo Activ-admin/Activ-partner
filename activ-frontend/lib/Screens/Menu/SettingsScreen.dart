@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../Style/app_colors.dart';
 import '../../Utills/common_utilities.dart';
+import '../../Utills/push_notification_service.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
 import '../GetStartedScreen.dart';
@@ -865,6 +866,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             'Unable to delete account. Please try again.');
       }
       try {
+        await PushNotificationService.unsubscribeCurrentPartner();
         await FirebaseAuth.instance.signOut();
       } catch (_) {
         CommonUtilities.showLog('Firebase sign-out unavailable after account deletion.');

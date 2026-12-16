@@ -515,6 +515,7 @@ class _State extends State<HomeScreen> {
       ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode != 200 && response.statusCode != 201) return;
+      if (await SharedPreference.readStr('jwt_token') != token) return;
       final body = jsonDecode(response.body);
       final data = body['data'];
       if (data is! Map) return;

@@ -92,6 +92,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (response.statusCode != 200 && response.statusCode != 201) {
         throw Exception('Could not load your details.');
       }
+      if (await SharedPreference.readStr('jwt_token') != token) return;
       final data = jsonDecode(response.body)['data'];
       final profile = _teamMember ? data['member'] : (data['partner'] ?? data);
       final pid = (profile['id'] ?? '').toString();

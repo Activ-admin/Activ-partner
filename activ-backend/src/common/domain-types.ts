@@ -22,6 +22,7 @@ export enum NotificationType {
   ACTIVITY_UNDER_REVIEW = 'activity_under_review',
   ADMIN_UPDATE = 'admin_update',
   VENUE_APPROVED = 'venue_approved',
+  VENUE_SUSPENDED = 'venue_suspended',
 }
 
 export enum AdminNotificationType {
@@ -36,6 +37,8 @@ export enum AdminNotificationType {
   VENUE_AUTO_DEACTIVATED = 'venue_auto_deactivated',
   ACTIVITY_ADDED = 'activity_added',
   ACTIVITY_REMOVED = 'activity_removed',
+  ACTIVITY_SUSPENDED = 'activity_suspended',
+  ACTIVITY_RESUMED = 'activity_resumed',
   VENUE_UPDATED = 'venue_updated',
   PARTNER_PROFILE_UPDATED = 'partner_profile_updated',
   VENUE_BOOKINGS_PAUSED = 'venue_bookings_paused',
