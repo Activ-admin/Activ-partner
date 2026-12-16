@@ -1,3 +1,4 @@
+import { ActivityPhoto, sameActivityPhoto } from "./activity-photo";
 import {
   Injectable,
   NotFoundException,
@@ -3302,6 +3303,7 @@ export class VenuesService {
     categoryId?: string,
     amenities?: string[],
     replaceImages = false,
+    imageMetadata?: ActivityPhoto[],
   ): Promise<any> {
     const venue = await this.prisma.venues.findUnique({
       where: { id: venueId },
@@ -3372,6 +3374,8 @@ export class VenuesService {
       newUrls,
       venue.partner_id,
       replaceImages,
+      false,
+      imageMetadata,
     );
   }
 
@@ -4777,68 +4781,30 @@ export class VenuesService {
   // Steps 2/3 — Upload images directly to a known activity (by id, not name lookup)
   private assertActivityImageFilesUnique(
     existingImages: Array<{ metadata: unknown; url?: string }>,
-    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+    incomingFiles: ActivityPhoto[],
   ) {
-    const existingNames = new Set<string>();
-    const existingHashes = new Set<string>();
-    const nameTokens = (value: string) => {
-      const normalized = value.trim().toLowerCase();
-      if (!normalized) return [];
-      const extensionless = normalized.replace(/\.[^./]+$/, "");
-      return [...new Set([normalized, extensionless])];
-    };
-    for (const image of existingImages) {
-      const metadata = this.asRecord(image.metadata);
-      const savedName = String(metadata.originalName ?? "");
-      const urlName = String(image.url ?? "")
-        .split("?")[0]
-        .split("/")
-        .pop() ?? "";
-      let decodedUrlName = urlName;
-      try {
-        decodedUrlName = decodeURIComponent(urlName);
-      } catch {
-        // Keep the encoded basename when it contains malformed escaping.
-      }
-      const hash = String(metadata.contentHash ?? "").trim().toLowerCase();
-      for (const name of [...nameTokens(savedName), ...nameTokens(decodedUrlName)]) {
-        existingNames.add(name);
-      }
-      if (hash) existingHashes.add(hash);
-    }
-    const seenNames = new Set<string>();
-    const seenHashes = new Set<string>();
     for (const file of incomingFiles) {
-      const names = nameTokens(file.originalName);
-      const hash = file.contentHash.trim().toLowerCase();
-      if (
-        names.some((name) => existingNames.has(name) || seenNames.has(name)) ||
-        (hash && (existingHashes.has(hash) || seenHashes.has(hash)))
-      ) {
+      if (existingImages.some(image => sameActivityPhoto(file, this.asRecord(image.metadata)))) {
         throw new BadRequestException("Upload different image.");
       }
-      names.forEach((name) => seenNames.add(name));
-      if (hash) seenHashes.add(hash);
     }
   }
 
   async assertActivityImageFilesUniqueForUpload(
     serviceId: string,
     partnerId: string,
-    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+    incomingFiles: ActivityPhoto[],
     isAdmin = false,
     replaceImages = false,
-    readLegacyHash?: (url: string) => Promise<string | undefined>,
+    readLegacyPhoto: (url: string) => Promise<ActivityPhoto | undefined>,
   ) {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     const existing = replaceImages ? [] : service.partner_venue_images;
     this.assertActivityImageFilesUnique(existing, incomingFiles);
-    if (!readLegacyHash) return;
-    const incomingHashes = new Set(incomingFiles.map(file => file.contentHash));
     for (const image of existing) {
-      if (this.asRecord(image.metadata).contentHash) continue;
-      const hash = await readLegacyHash(image.url);
-      if (hash && incomingHashes.has(hash)) {
+      if (this.asRecord(image.metadata).preview) continue;
+      const saved = await readLegacyPhoto(image.url);
+      if (saved && incomingFiles.some(file => sameActivityPhoto(file, saved))) {
         throw new BadRequestException("Upload different image.");
       }
     }
@@ -4850,7 +4816,7 @@ export class VenuesService {
     partnerId: string,
     replaceImages = false,
     isAdmin = false,
-    imageMetadata?: Array<{ originalName: string; contentHash: string }>,
+    imageMetadata?: ActivityPhoto[],
   ): Promise<any> {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     return this.prisma.$transaction(async (tx) => {

@@ -262,6 +262,25 @@ void main() {
     expect(uploads, 0);
   });
 
+  test('blocks a saved photo when the file bytes change but pixels match', () async {
+    final bytes = (await rootBundle.load('assets/activities/swimming.png')).buffer.asUint8List();
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      return http.Response.bytes(bytes, 200);
+    });
+    await expectLater(
+      ActivityPhotoUploader(client: client, baseUrl: BASE_URL).uploadImages(
+        token: 'session',
+        serviceId: 'activity',
+        images: [XFile.fromData(Uint8List.fromList([...bytes, 0]), name: 'copy.png')],
+        replaceImages: false,
+        existingImageUrls: ['https://images.test/original.png'],
+      ),
+      throwsA(isA<ActivityUploadException>().having(
+          (e) => e.message, 'message', contains('Photo already added'))),
+    );
+  });
+
   test('distinct content uploads even when filenames match', () async {
     var uploads = 0;
     final saved = ['https://images.test/old.png'];
@@ -371,14 +390,15 @@ void main() {
     tester.view.physicalSize = const Size(292, 642);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final bytes = (await rootBundle.load('assets/activities/swimming.png'))
-        .buffer
-        .asUint8List();
+    final retryPhotos = <XFile>[];
+    for (final name in ['swimming', 'boxing', 'badminton', 'archery']) {
+      final path = 'assets/activities/$name.png';
+      retryPhotos.add(XFile.fromData((await rootBundle.load(path)).buffer.asUint8List(), path: path));
+    }
     var calls = 0;
     await tester.pumpWidget(MaterialApp(
         home: AddVenuePhotoListViewScreen(
-      images: List.generate(4,
-          (_) => XFile.fromData(bytes, path: 'assets/activities/swimming.png')),
+      images: retryPhotos,
       activityId: 'activity',
       client: MockClient((request) async {
         if (request.url.path.endsWith('/questions')) return json([]);

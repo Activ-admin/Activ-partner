@@ -66,6 +66,7 @@ class VenuePhotoListViewScreen extends StatefulWidget {
 class _State extends State<VenuePhotoListViewScreen> {
   late List<XFile> _images;
   late List<Uint8List> _imageBytes;
+  bool _checkingPhotos = false;
   late List<String> _imageIds;
   final ImagePicker _picker = ImagePicker();
   int? _coverIndex = 0; // by default first image is cover
@@ -603,6 +604,20 @@ class _State extends State<VenuePhotoListViewScreen> {
                                               return;
                                             }
 
+                                            if (_checkingPhotos) return;
+                                            _checkingPhotos = true;
+                                            try {
+                                              final selection = ActivityPhotoSelection();
+                                              for (final bytes in List.of(_imageBytes)) {
+                                                if (await selection.isDuplicate(bytes)) {
+                                                  if (context.mounted) await showDuplicateVenuePhotoDialog(context);
+                                                  return;
+                                                }
+                                              }
+                                            } finally {
+                                              _checkingPhotos = false;
+                                            }
+                                            if (!context.mounted) return;
                                             final values = await Future.wait<String?>([
                                               SharedPreference.readStr("jwt_token"),
                                               SharedPreference.readStr("venue_id"),

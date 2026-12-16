@@ -117,7 +117,7 @@ class ActivityPhotoUploader {
     List<String> existingImageUrls = const [],
   }) async {
     final files = <http.MultipartFile>[];
-    final seenImages = <String>{};
+    final seenImages = ActivityPhotoSelection();
     for (var index = 0; index < images.length; index++) {
       final image = images[index];
       final bytes = await image.readAsBytes();
@@ -125,7 +125,7 @@ class ActivityPhotoUploader {
         throw const ActivityUploadException(
             'Each image must be non-empty and less than 5 MB.');
       }
-      if (!seenImages.add(venuePhotoFingerprint(bytes))) {
+      if (await seenImages.isDuplicate(bytes)) {
         throw const ActivityUploadException(
             'Photo already added. Please choose a different photo.');
       }
@@ -148,7 +148,7 @@ class ActivityPhotoUploader {
         throw const ActivityUploadException(
             'Unable to check saved photos. Please try again.');
       }
-      if (seenImages.contains(venuePhotoFingerprint(saved.bodyBytes))) {
+      if (await seenImages.isDuplicate(saved.bodyBytes, saved: true)) {
         throw const ActivityUploadException(
             'Photo already added. Please choose a different photo.');
       }
@@ -190,12 +190,17 @@ class ActivityPhotoUploader {
           'Please select between 4 and 12 images.');
     }
     final files = <http.MultipartFile>[];
+    final seenImages = ActivityPhotoSelection();
     for (var index = 0; index < images.length; index++) {
       final image = images[index];
       final bytes = await image.readAsBytes();
       if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
         throw const ActivityUploadException(
             'Each image must be non-empty and less than 5 MB.');
+      }
+      if (await seenImages.isDuplicate(bytes)) {
+        throw const ActivityUploadException(
+            'Photo already added. Please choose a different photo.');
       }
       final name = image.name.isEmpty ? 'activity_$index.jpg' : image.name;
       final extension = name.split('.').last.toLowerCase();
