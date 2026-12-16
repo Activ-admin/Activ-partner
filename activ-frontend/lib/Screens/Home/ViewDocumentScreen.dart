@@ -595,7 +595,9 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
           ]);
           final button = OutlinedButton(
               onPressed: url.isEmpty
-                  ? () => _uploadDocument(urlKey)
+                  ? () => urlKey == 'gstinDocUrl'
+                      ? _expandGstForm()
+                      : _uploadDocument(urlKey)
                   : () => _viewDocument(url, urlKey, dateKey),
               style: OutlinedButton.styleFrom(
                   foregroundColor: _purple,

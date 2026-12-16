@@ -1607,7 +1607,8 @@ export class VenuesService {
       legal,
       approvedBankAccount,
       hasConfiguredAvailability(venue.availability),
-      businessProfile?.kyc_status === "APPROVED",
+      businessProfile?.kyc_status === "APPROVED" ||
+        businessProfile?.partners?.status === "ACTIVE",
     );
     const meta = this.asRecord(venue.metadata);
     const liveReady = liveMissing.length === 0;

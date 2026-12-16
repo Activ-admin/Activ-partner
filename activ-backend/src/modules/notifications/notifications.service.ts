@@ -86,17 +86,27 @@ export class NotificationsService {
         data,
       );
       if (this.whatsappService) {
-        void this.prisma.users
-          .findUnique({
+        void Promise.all([
+          this.prisma.users.findUnique({
             where: { id: userId },
             select: { phone_e164: true, name: true },
-          })
-          .then((owner) => {
+          }),
+          this.prisma.partners.findUnique({
+            where: { id: partnerId },
+            select: { legal_name: true },
+          }),
+        ])
+          .then(([owner, partner]) => {
             if (owner?.phone_e164) {
+              const partnerName =
+                (partner?.legal_name && partner.legal_name !== 'Partner User'
+                  ? partner.legal_name
+                  : owner.name) || 'Partner';
               return this.whatsappService!.sendNotification(
                 owner.phone_e164,
-                owner.name || 'Partner',
+                partnerName,
                 `${title}: ${body}`,
+                type,
               );
             }
           })
