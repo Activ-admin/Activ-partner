@@ -365,6 +365,11 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
           booking.id.toLowerCase().contains(q) ||
           booking.activity.toLowerCase().contains(q);
     }).toList();
+    list.sort((a, b) {
+      final aDate = a.startsAt ?? DateTime(1970);
+      final bDate = b.startsAt ?? DateTime(1970);
+      return bDate.compareTo(aDate);
+    });
     final selected = _tabs[_selectedTab];
     if (selected == 'Today') {
       final today = formatIndiaDate(DateTime.now());

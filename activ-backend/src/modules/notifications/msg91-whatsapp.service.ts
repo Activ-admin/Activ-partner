@@ -1,5 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+const TEMPLATE_BY_TYPE: Record<string, string> = {
+  VENUE_APPROVED: 'activ_partner_account_approved',
+  VENUE_REJECTED: 'activ_partner_account_rejected',
+  ACTIVITY_APPROVED: 'activ_partner_activity_approved',
+  ACTIVITY_REJECTED: 'activ_partner_activity_rejected',
+  BOOKING_CONFIRMED: 'activ_partner_booking_confirmed',
+  BOOKING_CANCELLED: 'activ_partner_booking_cancelled',
+  BOOKING_RESCHEDULED: 'activ_partner_booking_rescheduled',
+  BOOKING_REMINDER: 'activ_partner_booking_reminder',
+  BOOKING_COMPLETED: 'activ_partner_booking_completed',
+  PAYOUT_INITIATED: 'activ_partner_settlement_initiated',
+  PAYOUT_PROCESSED: 'activ_partner_settlement_completed',
+  PAYOUT_FAILED: 'activ_partner_settlement_failed',
+  TEAM_INVITATION: 'activ_partner_team_invitation',
+};
+
 @Injectable()
 export class Msg91WhatsappService {
   private readonly logger = new Logger(Msg91WhatsappService.name);
@@ -10,17 +26,32 @@ export class Msg91WhatsappService {
     phone: string,
     partnerName: string,
     message: string,
+    type?: string,
   ): Promise<void> {
     const authKey = process.env.MSG91_AUTH_KEY?.trim();
     const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim();
-    const templateName =
+    const fallbackTemplate =
       process.env.MSG91_WHATSAPP_TEMPLATE?.trim() ||
       'activ_partner_notification';
+    const templateName = (type && TEMPLATE_BY_TYPE[type]) || fallbackTemplate;
 
     if (!authKey || !integratedNumber) return;
 
     const normalizedPhone = phone.replace(/\D/g, '');
     if (normalizedPhone.length < 10) return;
+
+    const components: Record<string, { type: 'text'; value: string }> = {
+      body_1: {
+        type: 'text',
+        value: partnerName || 'Partner',
+      },
+    };
+    if (templateName !== 'activ_partner_account_approved') {
+      components.body_2 = {
+        type: 'text',
+        value: message,
+      };
+    }
 
     try {
       const response = await fetch(this.endpoint, {
@@ -45,16 +76,7 @@ export class Msg91WhatsappService {
               to_and_components: [
                 {
                   to: [normalizedPhone],
-                  components: {
-                    body_1: {
-                      type: 'text',
-                      value: partnerName || 'Partner',
-                    },
-                    body_2: {
-                      type: 'text',
-                      value: message,
-                    },
-                  },
+                  components,
                 },
               ],
             },
@@ -64,7 +86,7 @@ export class Msg91WhatsappService {
       if (!response.ok) {
         const text = await response.text().catch(() => '');
         this.logger.warn(
-          `MSG91 WhatsApp failed (${response.status}): ${text}`,
+          `MSG91 WhatsApp failed (${response.status}) [${templateName}]: ${text}`,
         );
       }
     } catch (error) {
