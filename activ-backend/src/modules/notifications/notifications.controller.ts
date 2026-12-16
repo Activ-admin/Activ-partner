@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
+import { Controller, Delete, Get, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -36,6 +36,14 @@ export class NotificationsController {
     const partnerId = partner.role === 'team_member' ? partner.partnerId : partner.id;
     await this.service.markAllRead(partnerId, partner.userId);
     return { message: 'All notifications marked as read' };
+  }
+
+  @Delete('clear-all')
+  @ApiOperation({ summary: 'Clear all notifications' })
+  async clearAll(@CurrentUser() partner: any) {
+    const partnerId = partner.role === 'team_member' ? partner.partnerId : partner.id;
+    await this.service.clearAll(partnerId, partner.userId);
+    return { message: 'All notifications cleared' };
   }
 
   @Patch(':id/read')

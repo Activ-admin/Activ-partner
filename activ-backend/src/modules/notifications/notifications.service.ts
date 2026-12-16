@@ -134,6 +134,16 @@ export class NotificationsService {
     return this.mapNotification(updated, partnerId);
   }
 
+  async clearAll(partnerId: string, currentUserId?: string): Promise<void> {
+    const defaultUserId = await this.getPartnerUserId(partnerId);
+    const userIds = Array.from(new Set([defaultUserId, currentUserId].filter(Boolean))) as string[];
+    if (userIds.length === 0) return;
+    await this.prisma.notifications.deleteMany({
+      where: { user_id: { in: userIds } },
+    });
+    await this.cache?.invalidateTags(`notifications:${partnerId}`);
+  }
+
   async markAllRead(partnerId: string, currentUserId?: string): Promise<void> {
     const defaultUserId = await this.getPartnerUserId(partnerId);
     const userIds = Array.from(new Set([defaultUserId, currentUserId].filter(Boolean))) as string[];

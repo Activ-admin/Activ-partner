@@ -229,11 +229,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     icon: const Icon(Icons.arrow_back,
                                         size: 26))),
                             const SizedBox(width: 16),
-                            Text('Notifications',
-                                style: TextStyle(
+                            Expanded(
+                              child: Text('Notifications',
+                                  style: TextStyle(
+                                      fontFamily: 'Satoshi',
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w700)),
+                            ),
+                            if (_items.isNotEmpty)
+                              TextButton(
+                                onPressed: () async {
+                                  try {
+                                    final token = await SharedPreference.readStr('jwt_token') ?? '';
+                                    if (token.isEmpty) return;
+                                    final res = await (widget.client?.delete ?? http.delete)(
+                                      Uri.parse('$BASE_URL/notifications/clear-all'),
+                                      headers: {'Authorization': 'Bearer $token'},
+                                    ).timeout(const Duration(seconds: 15));
+                                    if (!mounted) return;
+                                    if (res.statusCode == 200 || res.statusCode == 201) {
+                                      setState(() => _items = []);
+                                    }
+                                  } catch (_) {}
+                                },
+                                child: const Text(
+                                  'Clear All',
+                                  style: TextStyle(
                                     fontFamily: 'Satoshi',
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w700))
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF9D38EB),
+                                  ),
+                                ),
+                              ),
                           ])),
                       Row(
                           crossAxisAlignment: CrossAxisAlignment.start,

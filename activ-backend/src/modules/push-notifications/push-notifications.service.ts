@@ -70,12 +70,22 @@ export class PushNotificationsService implements OnModuleInit {
           tokens,
           notification: { title, body },
           data: stringData,
+          android: {
+            priority: 'high',
+            notification: { channelId: 'activ_partner_high' },
+          },
+          apns: { payload: { aps: { sound: 'default' } } },
         });
       } else {
         await getMessaging().send({
           topic: `partner_${partnerId}`,
           notification: { title, body },
           data: stringData,
+          android: {
+            priority: 'high',
+            notification: { channelId: 'activ_partner_high' },
+          },
+          apns: { payload: { aps: { sound: 'default' } } },
         });
       }
       return true;
