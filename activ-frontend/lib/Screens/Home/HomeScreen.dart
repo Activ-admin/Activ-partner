@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:activ_app/Screens/StringExtensions.dart';
 import 'package:activ_app/Style/app_colors.dart';
+import '../../Utills/push_notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
@@ -520,6 +521,10 @@ class _State extends State<HomeScreen> {
           ? data['member']
           : (data['partner'] ?? data);
       if (profile is! Map) return;
+      final pid = (profile['id'] ?? '').toString();
+      if (pid.isNotEmpty) {
+        PushNotificationService.subscribePartnerTopic(pid);
+      }
 
       var avatar =
           (profile['avatarUrl'] ?? profile['profileImage'] ?? '').toString();

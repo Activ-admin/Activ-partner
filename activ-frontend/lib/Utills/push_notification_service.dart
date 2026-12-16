@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -67,6 +69,7 @@ class PushNotificationService {
             importance: Importance.max,
             priority: Priority.high,
             icon: '@mipmap/ic_launcher',
+            color: const Color(0xFF1F271B),
           ),
           iOS: const DarwinNotificationDetails(
             presentAlert: true,
