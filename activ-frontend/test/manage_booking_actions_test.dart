@@ -77,6 +77,58 @@ void main() {
         findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('loads approved activities only and shows a booking once',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'jwt_token': 'session'});
+    BASE_URL = 'https://backend.test/api/v1';
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final requestedServices = <String>[];
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/my-approved-venues')) {
+        return http.Response(jsonEncode({'data': [
+          {
+            'id': 'venue',
+            'name': 'Arena',
+            'services': [
+              {'id': 'cricket', 'status': 'approved'},
+              {'id': 'second-cricket', 'status': 'approved'},
+              {'id': 'pilates', 'status': 'draft'},
+              {'id': 'yoga', 'status': 'pending'},
+            ],
+          }
+        ]}), 200);
+      }
+      if (request.url.path.endsWith('/management')) {
+        requestedServices
+            .add(request.url.pathSegments[request.url.pathSegments.length - 2]);
+        return http.Response(jsonEncode({'data': {
+          'name': 'Cricket',
+          'bookings': [
+            {
+              'id': 'one-booking',
+              'customerName': 'Single Customer',
+              'startsAt': '2030-01-01T09:00:00Z',
+              'amount': 500,
+              'participants': 1,
+              'status': 'Upcoming',
+              'paymentMode': 'UPI',
+            }
+          ],
+        }}), 200);
+      }
+      throw StateError('Unexpected request ${request.url}');
+    });
+
+    await tester.pumpWidget(MaterialApp(
+        home: ManageBookingsScreen(venueId: 'venue', client: client)));
+    await tester.pumpAndSettle();
+
+    expect(requestedServices, unorderedEquals(['cricket', 'second-cricket']));
+    expect(find.text('Single Customer'), findsOneWidget);
+  });
   for (final action in ['no-show', 'check-in', 'complete', 'failed-no-show']) {
     testWidgets(
         '$action stays busy, blocks repeated taps, and refreshes the saved status',
