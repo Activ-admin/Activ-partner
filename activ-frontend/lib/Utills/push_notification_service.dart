@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 const AndroidNotificationChannel _highChannel = AndroidNotificationChannel(
@@ -57,28 +57,41 @@ class PushNotificationService {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
       if (notification == null) return;
-      _local.show(
-        notification.hashCode,
+      showLocalNotification(
         notification.title ?? 'ACTIV Partner',
         notification.body ?? '',
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            _highChannel.id,
-            _highChannel.name,
-            channelDescription: _highChannel.description,
-            importance: Importance.max,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
-            color: const Color(0xFF1F271B),
-          ),
-          iOS: const DarwinNotificationDetails(
-            presentAlert: true,
-            presentBadge: true,
-            presentSound: true,
-          ),
-        ),
+        id: notification.hashCode,
       );
     });
+  }
+
+  static Future<void> showLocalNotification(
+    String title,
+    String body, {
+    int? id,
+  }) async {
+    if (kIsWeb) return;
+    await _local.show(
+      id ?? DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _highChannel.id,
+          _highChannel.name,
+          channelDescription: _highChannel.description,
+          importance: Importance.max,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+          color: const Color(0xFF1F271B),
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+    );
   }
 
   static Future<void> subscribePartnerTopic(String partnerId) async {
@@ -86,6 +99,8 @@ class PushNotificationService {
     if (id.isEmpty) return;
     try {
       await FirebaseMessaging.instance.subscribeToTopic('partner_$id');
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('FCM partner topic subscription failed: $error');
+    }
   }
 }

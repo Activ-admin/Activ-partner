@@ -109,8 +109,11 @@ export class NotificationsService {
                 type,
               );
             }
+            this.logger.warn(`WhatsApp notification skipped (${type}): partner phone is missing.`);
           })
-          .catch(() => {});
+          .catch(() => {
+            this.logger.warn(`WhatsApp notification lookup failed (${type}).`);
+          });
       }
     } catch (e) {
       this.logger.warn(`Failed to create notification (${type}): ${e}`);

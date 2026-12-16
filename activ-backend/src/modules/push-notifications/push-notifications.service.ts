@@ -54,7 +54,10 @@ export class PushNotificationsService implements OnModuleInit {
     body: string,
     data?: Record<string, any>,
   ): Promise<boolean> {
-    if (!this.initialized) return false;
+    if (!this.initialized) {
+      this.logger.warn('FCM push skipped: Firebase Admin is not configured.');
+      return false;
+    }
 
     const stringData: Record<string, string> = {};
     if (data) {
@@ -66,7 +69,7 @@ export class PushNotificationsService implements OnModuleInit {
     const tokens = Array.from(this.tokensByPartner.get(partnerId) ?? []);
     try {
       if (tokens.length > 0) {
-        await getMessaging().sendEachForMulticast({
+        const result = await getMessaging().sendEachForMulticast({
           tokens,
           notification: { title, body },
           data: stringData,
@@ -76,8 +79,13 @@ export class PushNotificationsService implements OnModuleInit {
           },
           apns: { payload: { aps: { sound: 'default' } } },
         });
+        if (result.failureCount > 0) {
+          this.logger.warn(
+            `FCM push rejected for ${result.failureCount} device(s) of partner ${partnerId}.`,
+          );
+        }
       } else {
-        await getMessaging().send({
+        const messageId = await getMessaging().send({
           topic: `partner_${partnerId}`,
           notification: { title, body },
           data: stringData,
@@ -87,6 +95,7 @@ export class PushNotificationsService implements OnModuleInit {
           },
           apns: { payload: { aps: { sound: 'default' } } },
         });
+        this.logger.log(`FCM topic push accepted for partner ${partnerId}: ${messageId}`);
       }
       return true;
     } catch (error) {

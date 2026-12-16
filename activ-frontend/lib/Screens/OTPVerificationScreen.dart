@@ -21,6 +21,7 @@ import 'VenuePhotoListViewScreen.dart';
 import 'MobileNumberScreen.dart';
 import 'AuthWrapper.dart';
 import '../Utills/venue_onboarding_draft.dart';
+import '../Utills/push_notification_service.dart';
 import '../Database/auth_service.dart';
 import 'CommonCode.dart';
 
@@ -287,6 +288,7 @@ class _State extends State<OTPVerificationScreen> {
         final String token = _extractToken(body);
         final bool isProfileComplete =
             body['data']?['isProfileComplete'] == true;
+        final bool isNewPartner = body['data']?['isNewPartner'] == true;
         final bool isUserActive = body['data']?['partner']?['isActive'] == true;
         final bool isTeamMember = body['data']?['userType'] == 'team_member' ||
             body['data']?['member'] != null;
@@ -299,7 +301,7 @@ class _State extends State<OTPVerificationScreen> {
           return;
         }
 
-        if (body['data']?['isNewPartner'] == true && !isTeamMember) {
+        if (isNewPartner && !isTeamMember) {
           await SharedPreference.resetForNewPartner();
           VenuePhotoListViewScreen.cachedImageBytes.clear();
           VenuePhotoListViewScreen.cachedImagesByCategory.clear();
@@ -324,6 +326,16 @@ class _State extends State<OTPVerificationScreen> {
         } else {
           await SharedPreference.addStringToSF("user_type", "partner");
           await SharedPreference.addStringToSF("permissions", "{}");
+          final partnerId = body['data']?['partner']?['id']?.toString() ?? '';
+          if (partnerId.isNotEmpty) {
+            await PushNotificationService.subscribePartnerTopic(partnerId);
+          }
+          if (isNewPartner) {
+            await PushNotificationService.showLocalNotification(
+              'Welcome to ACTIV Partner',
+              'Your partner account is ready to get started.',
+            );
+          }
           await _syncFirebasePartnerMapping(body['data']?['partner']);
           await _restorePartnerDraft(body['data']?['partner']);
         }

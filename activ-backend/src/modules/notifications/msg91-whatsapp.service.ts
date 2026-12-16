@@ -22,7 +22,7 @@ const TEMPLATE_BY_TYPE: Record<string, string> = {
 export class Msg91WhatsappService {
   private readonly logger = new Logger(Msg91WhatsappService.name);
   private readonly endpoint =
-    'https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/';
+    'https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/';
 
   async sendNotification(
     phone: string,
@@ -66,6 +66,7 @@ export class Msg91WhatsappService {
       const response = await fetch(this.endpoint, {
         method: 'POST',
         headers: {
+          Accept: 'application/json',
           'Content-Type': 'application/json',
           authkey: authKey,
         },
@@ -93,9 +94,19 @@ export class Msg91WhatsappService {
         }),
       });
       if (!response.ok) {
-        const text = await response.text().catch(() => '');
         this.logger.warn(
-          `MSG91 WhatsApp failed (${response.status}) [${templateName}]: ${text}`,
+          `MSG91 WhatsApp request rejected (${response.status}) [${templateName}].`,
+        );
+        return;
+      }
+      const result = await response.json().catch(() => null);
+      if (result?.hasError || result?.status === 'error') {
+        this.logger.warn(
+          `MSG91 WhatsApp rejected [${templateName}] (request ${result?.request_id || 'unknown'}).`,
+        );
+      } else {
+        this.logger.log(
+          `MSG91 WhatsApp accepted [${templateName}] (request ${result?.request_id || 'unknown'}).`,
         );
       }
     } catch (error) {

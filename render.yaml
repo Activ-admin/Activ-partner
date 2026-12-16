@@ -47,3 +47,15 @@ services:
         sync: false
       - key: RAZORPAY_KEY_SECRET
         sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: MSG91_AUTHKEY
+        sync: false
+      - key: MSG91_WHATSAPP_NUMBER
+        sync: false
+      - key: MSG91_WHATSAPP_TEMPLATE
+        value: activ_partner_notification

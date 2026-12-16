@@ -523,7 +523,7 @@ class _State extends State<HomeScreen> {
       if (profile is! Map) return;
       final pid = (profile['id'] ?? '').toString();
       if (pid.isNotEmpty) {
-        PushNotificationService.subscribePartnerTopic(pid);
+        await PushNotificationService.subscribePartnerTopic(pid);
       }
 
       var avatar =
