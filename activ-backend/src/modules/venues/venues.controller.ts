@@ -39,6 +39,7 @@ import { memoryStorage } from "multer";
 import { plainToInstance } from "class-transformer";
 import { validateSync } from "class-validator";
 import { isValidGstin } from "../../common/utils/gstin-validation";
+import { activityPhoto, activityPhotoBatch } from "./activity-photo";
 import { VenuesService } from "./venues.service";
 import { CreateVenueDto } from "./dto/create-venue.dto";
 import { ManageActivityDto } from "./dto/manage-activity.dto";
@@ -710,6 +711,7 @@ export class VenuesController {
       replaceImages?: string;
     },
   ) {
+    const imageMetadata = await activityPhotoBatch(files);
     const urls = await this.cloudinaryService.uploadFiles(
       files,
       "activ/services",
@@ -737,6 +739,7 @@ export class VenuesController {
       body.categoryId,
       amenities,
       body.replaceImages === "true",
+      imageMetadata,
     );
     return { message: "Service images uploaded successfully", data };
   }
@@ -1021,13 +1024,7 @@ export class VenuesController {
     @UploadedFiles() files: Express.Multer.File[],
     @Body("replaceImages") replaceImages?: string,
   ) {
-    if (!files?.length) {
-      throw new BadRequestException("Please select at least one image");
-    }
-    const imageMetadata = files.map((file) => ({
-      originalName: String(file.originalname || "image").trim(),
-      contentHash: createHash("sha256").update(file.buffer).digest("hex"),
-    }));
+    const imageMetadata = await activityPhotoBatch(files);
     const replacing = replaceImages === "true";
     await this.venuesService.assertActivityImageFilesUniqueForUpload(
       serviceId,
@@ -1038,7 +1035,7 @@ export class VenuesController {
       async url => {
         try {
           const { bytes } = await this.cloudinaryService.downloadDocument(url);
-          return createHash("sha256").update(bytes).digest("hex");
+          return await activityPhoto(bytes);
         } catch (error) {
           if (error instanceof BadRequestException || error instanceof NotFoundException) return undefined;
           throw error;

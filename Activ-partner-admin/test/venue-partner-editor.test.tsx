@@ -13,7 +13,7 @@ import { questionsApi } from '../src/api/questions.api';
 
 vi.mock('../src/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('../src/api/venues.api', () => ({ venuesApi: {
-  getById: vi.fn(), delete: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
+  getById: vi.fn(), approveLegalDocuments: vi.fn(), delete: vi.fn(), update: vi.fn(), uploadPhotos: vi.fn(),
   removePhoto: vi.fn(), updateService: vi.fn(), updateAnswer: vi.fn(),
   updateCategories: vi.fn(), getActiveAmenities: vi.fn(), updateLegal: vi.fn(),
 } }));
@@ -523,6 +523,28 @@ it('opens the correct partner from the venue page and refreshes the displayed de
   await waitFor(() => expect(partnersApi.update).toHaveBeenCalledWith('owner-partner', { firstName: 'Updated' }));
   expect(await screen.findByText('Updated', { selector: 'span' })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Partner details' })).toBeNull();
+  client.clear();
+});
+
+it('reviews Aadhaar and PAN before venue approval without requiring GST', async () => {
+  let pending = true;
+  const version = '2026-12-15T10:00:00.000Z';
+  vi.mocked(venuesApi.getById).mockImplementation(async () => ({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'pending',
+    partner: { aadhaarCardUrl: '/id.pdf', panCardUrl: '/pan.pdf', documentsUpdatedAt: version,
+      aadhaarPendingReview: pending, panPendingReview: pending },
+  } } } as any));
+  vi.mocked(venuesApi.approveLegalDocuments).mockImplementation(async () => {
+    pending = false;
+    return { data: {} } as any;
+  });
+  const client = renderVenue();
+  const approve = await screen.findByRole('button', { name: 'Approve' }) as HTMLButtonElement;
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Approve pending documents' }));
+  await waitFor(() => expect(approve.disabled).toBe(false));
+  expect(venuesApi.approveLegalDocuments).toHaveBeenCalledWith('venue', version);
+  expect(gstVerificationApi.approve).not.toHaveBeenCalled();
   client.clear();
 });
 

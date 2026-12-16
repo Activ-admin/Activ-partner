@@ -1,3 +1,4 @@
+import { ActivityPhoto, sameActivityPhoto } from "./activity-photo";
 import {
   Injectable,
   NotFoundException,
@@ -727,19 +728,16 @@ export class VenuesService {
 
     const partnerId = venue.partner_id;
     const now = new Date();
-    const requiresDocumentReview = !isAdmin &&
-      (venue.review_status === VenueStatus.APPROVED ||
-        (!venue.review_status && venue.status === "PUBLISHED"));
     const documentData = {
       ...this.legalDocumentFields(legalData),
       ...(legalData.aadhaarCardUrl !== undefined && {
-        aadhaar_pending_review: requiresDocumentReview && Boolean(legalData.aadhaarCardUrl),
+        aadhaar_pending_review: !isAdmin && Boolean(legalData.aadhaarCardUrl),
       }),
       ...(legalData.panCardUrl !== undefined && {
-        pan_pending_review: requiresDocumentReview && Boolean(legalData.panCardUrl),
+        pan_pending_review: !isAdmin && Boolean(legalData.panCardUrl),
       }),
       ...(legalData.gstinDocUrl !== undefined && {
-        gst_pending_review: requiresDocumentReview && Boolean(legalData.gstinDocUrl),
+        gst_pending_review: !isAdmin && Boolean(legalData.gstinDocUrl),
       }),
       updated_at: now,
     };
@@ -761,6 +759,8 @@ export class VenuesService {
 
     const profile = await this.prisma.$transaction(async tx => {
       if (
+        legalData.aadhaarName !== undefined ||
+        legalData.gstName !== undefined ||
         legalData.aadhaarNumber !== undefined ||
         legalData.aadhaarCardUrl !== undefined ||
         legalData.panNumber !== undefined ||
@@ -773,10 +773,12 @@ export class VenuesService {
           where: { venue_id: venueId },
           select: {
             aadhaar_number: true,
+            aadhaar_name: true,
             aadhaar_card_url: true,
             pan_number: true,
             pan_card_url: true,
             gst_number: true,
+            gst_name: true,
             gstin_doc_url: true,
           },
         });
@@ -823,6 +825,17 @@ export class VenuesService {
           throw new BadRequestException(
             "Upload a GST certificate for the GST number.",
           );
+        }
+        if (!isAdmin && current) {
+          if (aadhaarCard && (aadhaarNumber !== current.aadhaar_number ||
+              (legalData.aadhaarName !== undefined && legalData.aadhaarName !== current.aadhaar_name))) {
+            documentData.aadhaar_pending_review = true;
+          }
+          if (panCard && panNumber !== current.pan_number) documentData.pan_pending_review = true;
+          if (gstinDoc && (gstNumber !== current.gst_number ||
+              (legalData.gstName !== undefined && legalData.gstName !== current.gst_name))) {
+            documentData.gst_pending_review = true;
+          }
         }
       }
       if (legalData.gstinDocUrl === null && tx.partner_gst_verification_requests) {
@@ -2988,7 +3001,12 @@ export class VenuesService {
         await tx.$queryRaw`SELECT id FROM venues WHERE id = ${id}::uuid FOR UPDATE`;
         const venue = await tx.venues.findUnique({
           where: { id },
-          include: { partner_venue_profiles: true },
+          include: {
+            partner_venue_profiles: true,
+            partner_venue_legal_documents: {
+              select: { aadhaar_pending_review: true, pan_pending_review: true, gst_pending_review: true },
+            },
+          },
         });
         if (!venue) throw new NotFoundException("Venue not found");
         if (venue.partner_id !== hint.partner_id)
@@ -3005,9 +3023,16 @@ export class VenuesService {
             deliveryId: null,
           };
 
+        const documents = venue.partner_venue_legal_documents;
+        if (documents?.aadhaar_pending_review || documents?.pan_pending_review || documents?.gst_pending_review) {
+          throw new BadRequestException("Approve pending KYC documents before approving the venue.");
+        }
         const partner = await tx.partners.findUnique({
           where: { id: venue.partner_id },
           include: {
+            partner_gst_verification_requests: {
+              orderBy: { created_at: "desc" }, take: 1, select: { status: true },
+            },
             partner_business_profiles: true,
             partner_users: {
               where: { role: "PARTNER_ADMIN" },
@@ -3016,6 +3041,9 @@ export class VenuesService {
           },
         });
         if (!partner) throw new NotFoundException("Partner not found");
+        if (partner.partner_gst_verification_requests?.[0]?.status === "PENDING") {
+          throw new BadRequestException("Approve pending KYC documents before approving the venue.");
+        }
         if (partner.status === "SUSPENDED")
           throw new BadRequestException(
             "Reactivate the partner account before approving its venue",
@@ -3275,6 +3303,7 @@ export class VenuesService {
     categoryId?: string,
     amenities?: string[],
     replaceImages = false,
+    imageMetadata?: ActivityPhoto[],
   ): Promise<any> {
     const venue = await this.prisma.venues.findUnique({
       where: { id: venueId },
@@ -3345,6 +3374,8 @@ export class VenuesService {
       newUrls,
       venue.partner_id,
       replaceImages,
+      false,
+      imageMetadata,
     );
   }
 
@@ -4750,68 +4781,30 @@ export class VenuesService {
   // Steps 2/3 — Upload images directly to a known activity (by id, not name lookup)
   private assertActivityImageFilesUnique(
     existingImages: Array<{ metadata: unknown; url?: string }>,
-    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+    incomingFiles: ActivityPhoto[],
   ) {
-    const existingNames = new Set<string>();
-    const existingHashes = new Set<string>();
-    const nameTokens = (value: string) => {
-      const normalized = value.trim().toLowerCase();
-      if (!normalized) return [];
-      const extensionless = normalized.replace(/\.[^./]+$/, "");
-      return [...new Set([normalized, extensionless])];
-    };
-    for (const image of existingImages) {
-      const metadata = this.asRecord(image.metadata);
-      const savedName = String(metadata.originalName ?? "");
-      const urlName = String(image.url ?? "")
-        .split("?")[0]
-        .split("/")
-        .pop() ?? "";
-      let decodedUrlName = urlName;
-      try {
-        decodedUrlName = decodeURIComponent(urlName);
-      } catch {
-        // Keep the encoded basename when it contains malformed escaping.
-      }
-      const hash = String(metadata.contentHash ?? "").trim().toLowerCase();
-      for (const name of [...nameTokens(savedName), ...nameTokens(decodedUrlName)]) {
-        existingNames.add(name);
-      }
-      if (hash) existingHashes.add(hash);
-    }
-    const seenNames = new Set<string>();
-    const seenHashes = new Set<string>();
     for (const file of incomingFiles) {
-      const names = nameTokens(file.originalName);
-      const hash = file.contentHash.trim().toLowerCase();
-      if (
-        names.some((name) => existingNames.has(name) || seenNames.has(name)) ||
-        (hash && (existingHashes.has(hash) || seenHashes.has(hash)))
-      ) {
+      if (existingImages.some(image => sameActivityPhoto(file, this.asRecord(image.metadata)))) {
         throw new BadRequestException("Upload different image.");
       }
-      names.forEach((name) => seenNames.add(name));
-      if (hash) seenHashes.add(hash);
     }
   }
 
   async assertActivityImageFilesUniqueForUpload(
     serviceId: string,
     partnerId: string,
-    incomingFiles: Array<{ originalName: string; contentHash: string }>,
+    incomingFiles: ActivityPhoto[],
     isAdmin = false,
     replaceImages = false,
-    readLegacyHash?: (url: string) => Promise<string | undefined>,
+    readLegacyPhoto: (url: string) => Promise<ActivityPhoto | undefined>,
   ) {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     const existing = replaceImages ? [] : service.partner_venue_images;
     this.assertActivityImageFilesUnique(existing, incomingFiles);
-    if (!readLegacyHash) return;
-    const incomingHashes = new Set(incomingFiles.map(file => file.contentHash));
     for (const image of existing) {
-      if (this.asRecord(image.metadata).contentHash) continue;
-      const hash = await readLegacyHash(image.url);
-      if (hash && incomingHashes.has(hash)) {
+      if (this.asRecord(image.metadata).preview) continue;
+      const saved = await readLegacyPhoto(image.url);
+      if (saved && incomingFiles.some(file => sameActivityPhoto(file, saved))) {
         throw new BadRequestException("Upload different image.");
       }
     }
@@ -4823,7 +4816,7 @@ export class VenuesService {
     partnerId: string,
     replaceImages = false,
     isAdmin = false,
-    imageMetadata?: Array<{ originalName: string; contentHash: string }>,
+    imageMetadata?: ActivityPhoto[],
   ): Promise<any> {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     return this.prisma.$transaction(async (tx) => {

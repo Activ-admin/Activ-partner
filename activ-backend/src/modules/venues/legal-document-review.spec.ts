@@ -27,6 +27,17 @@ describe('venue document review', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
+  it('queues first-time onboarding documents without a GST certificate', async () => {
+    (service as any).prisma.venues.findUnique.mockResolvedValueOnce({ ...venue, review_status: 'pending', status: 'DRAFT' });
+    await service.saveLegalInfo('venue', 'owner', {
+      aadhaarNumber: '234567890123', aadhaarCardUrl: '/id.pdf',
+      panNumber: 'ABCDE1234F', panCardUrl: '/pan.pdf',
+    });
+    expect(legal.upsert.mock.calls[0][0].create).toMatchObject({
+      aadhaar_pending_review: true, pan_pending_review: true,
+    });
+  });
+
   it.each([
     [{ aadhaarCardUrl: '/aadhaar.pdf' }, 'Enter the Aadhaar number for the Aadhaar card.'],
     [{ aadhaarNumber: '234567890123' }, 'Upload an Aadhaar card for the Aadhaar number.'],

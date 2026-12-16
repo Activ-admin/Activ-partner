@@ -184,10 +184,12 @@ export const VenueDetail: React.FC = () => {
         await gstVerificationApi.approve(gstVerificationId);
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue', id] });
-      queryClient.invalidateQueries({ queryKey: ['gst-verifications'] });
-      success('Documents approved successfully.');
+    onSuccess: () => success('Documents approved successfully.'),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['venue', id] }),
+        queryClient.invalidateQueries({ queryKey: ['gst-verifications'] }),
+      ]);
     },
     onError: (err: any) => error(err?.response?.data?.message ?? 'Failed to approve documents'),
   });
@@ -296,6 +298,9 @@ export const VenueDetail: React.FC = () => {
 
   // venue.partner is a flat merged user+partner object from the API
   const partner = typeof venue.partner === 'object' ? (venue.partner as any) : null;
+  const hasPendingLegalDocs = partner?.aadhaarPendingReview || partner?.panPendingReview || partner?.gstPendingReview;
+  const hasPendingGstVerification = partner?.gstVerificationStatus === 'pending';
+  const pendingDocuments = hasPendingLegalDocs || hasPendingGstVerification;
   const partnerId = venue.partnerId || partner?.id;
   const bankAccount: BankAccount | null | undefined = venue.bankAccount ?? (partner?.bankAccountNumber ? {
     id: '',
@@ -521,7 +526,8 @@ export const VenueDetail: React.FC = () => {
               </button>
               <button
                 onClick={() => setApproveOpen(true)}
-                className="min-h-10 rounded-lg bg-emerald-600 px-2 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 sm:px-4"
+                disabled={pendingDocuments || approveDocuments.isPending}
+                className="disabled:opacity-50 disabled:cursor-not-allowed min-h-10 rounded-lg bg-emerald-600 px-2 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 sm:px-4"
               >
                 Approve
               </button>
@@ -536,13 +542,18 @@ export const VenueDetail: React.FC = () => {
           ) : venue.status === 'rejected' || venue.status === 'suspended' ? (
             <button
               onClick={() => setApproveOpen(true)}
-              className="px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
+              disabled={pendingDocuments || approveDocuments.isPending}
+              className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
             >
               Re-approve
             </button>
           ) : null}
         </div>
       </div>
+
+      {pendingDocuments && venue.status !== 'approved' && (
+        <p className="text-sm text-amber-700">Approve the pending documents in <a className="underline" href="#kyc-documents">KYC Documents</a> before approving this venue.</p>
+      )}
 
       {venue.status === 'approved' && (venue.partner as { status?: string } | undefined)?.status?.toLowerCase() === 'suspended' && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4">
@@ -896,7 +907,7 @@ export const VenueDetail: React.FC = () => {
 
           {/* KYC Documents — data comes from venue.partner (flat object) */}
           {partner && (
-            <div className="bg-white rounded-xl border border-gray-100 p-5">
+            <div id="kyc-documents" className="scroll-mt-24 bg-white rounded-xl border border-gray-100 p-5">
               <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <ShieldCheck size={16} className="text-gray-400" /> KYC Documents
                 {editButton('legal')}
@@ -921,21 +932,14 @@ export const VenueDetail: React.FC = () => {
                 {(partner.gstPendingReview || partner.gstVerificationStatus === 'pending') && <Badge status="pending" />}
                 {!partner.gstPendingReview && partner.gstVerificationStatus === 'approved' && <Badge status="approved" />}
 
-                {(() => {
-                  const hasPendingLegalDocs = Boolean(
-                    partner.documentsUpdatedAt &&
-                      (partner.aadhaarPendingReview || partner.panPendingReview || partner.gstPendingReview),
-                  );
-                  const hasPendingGstVerification = Boolean(
-                    partner.gstVerificationStatus === 'pending' && partner.gstVerificationId,
-                  );
-                  if (!hasPendingLegalDocs && !hasPendingGstVerification) return null;
-                  return (
+                {pendingDocuments && (
                     <div className="flex justify-end border-t border-gray-100 pt-4">
                       <button
                         type="button"
                         className="btn-secondary inline-flex w-full items-center justify-center gap-2 sm:w-auto"
-                        disabled={approveDocuments.isPending || isFetching}
+                        disabled={approveDocuments.isPending || isFetching ||
+                          (hasPendingLegalDocs && !partner.documentsUpdatedAt) ||
+                          (hasPendingGstVerification && !partner.gstVerificationId)}
                         onClick={() =>
                           approveDocuments.mutate({
                             documentsUpdatedAt: hasPendingLegalDocs ? partner.documentsUpdatedAt : null,
@@ -947,8 +951,7 @@ export const VenueDetail: React.FC = () => {
                         {approveDocuments.isPending ? 'Approving…' : 'Approve pending documents'}
                       </button>
                     </div>
-                  );
-                })()}
+                )}
 
               </div>
             </div>
