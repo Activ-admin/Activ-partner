@@ -12,6 +12,18 @@ describe('LegacySlotResolver', () => {
     const result = await resolver([slot('slot', '2030-01-01T04:30:00Z', '2030-01-01T05:30:00Z')]).resolve(dto, 'Asia/Kolkata');
     expect(result.slotId).toBe('slot');
   });
+  it('requires the selected activity to be approved and active', async () => {
+    const prisma: any = {
+      partner_venue_services: { findFirst: jest.fn().mockResolvedValue(null) },
+      slots: { findMany: jest.fn() },
+    };
+    await expect(new LegacySlotResolver(prisma).resolve(dto, 'Asia/Kolkata'))
+      .rejects.toMatchObject({ code: 'OWNERSHIP' });
+    expect(prisma.partner_venue_services.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: 'APPROVED', is_active: true }) }),
+    );
+    expect(prisma.slots.findMany).not.toHaveBeenCalled();
+  });
   it('rejects missing and ambiguous matches', async () => {
     await expect(resolver([]).resolve(dto, 'Asia/Kolkata')).rejects.toMatchObject({ code: 'NO_MATCH' });
     await expect(resolver([slot('a', '2030-01-01T04:30:00Z', '2030-01-01T05:30:00Z'), slot('b', '2030-01-01T04:30:00Z', '2030-01-01T05:30:00Z')]).resolve(dto, 'Asia/Kolkata')).rejects.toMatchObject({ code: 'AMBIGUOUS' });

@@ -464,7 +464,7 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
       final collected = <_Booking>[];
       for (final service in services.whereType<Map>().where((service) {
         final status = service['status']?.toString().toLowerCase();
-        return status == null || status.isEmpty || status == 'approved';
+        return status == 'approved' && service['isActive'] != false;
       })) {
         final serviceId =
             (service['id'] ?? service['activityId'] ?? service['activity_id'])

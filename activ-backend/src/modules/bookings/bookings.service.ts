@@ -117,7 +117,9 @@ export class BookingsService {
           include: {
             venues: true,
             activities: true,
-            partner_venue_services: true,
+            partner_venue_services: {
+              where: { status: "APPROVED", is_active: true },
+            },
           },
         },
       },

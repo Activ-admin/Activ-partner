@@ -19,7 +19,12 @@ export class LegacySlotResolver {
     if (end <= start) throw new LegacySlotResolutionError('INVALID_DURATION');
 
     const service = await this.prisma.partner_venue_services.findFirst({
-      where: { id: dto.serviceId, venue_id: dto.venueId, is_active: true },
+      where: {
+        id: dto.serviceId,
+        venue_id: dto.venueId,
+        status: 'APPROVED',
+        is_active: true,
+      },
       select: { id: true, venue_id: true, facility_id: true, venues: { select: { id: true, booking_accept: true } } },
     });
     if (!service || service.venue_id !== dto.venueId) throw new LegacySlotResolutionError('OWNERSHIP');

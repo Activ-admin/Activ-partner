@@ -35,6 +35,20 @@ describe('normalized booking hold service', () => {
     expect(result.reused).toBe(true);
   });
 
+  it('requires expected activity ownership to be approved and active', async () => {
+    const database: any = tx();
+    database.partner_venue_services = { findFirst: jest.fn().mockResolvedValue(null) };
+    const service = new NormalizedBookingHoldService();
+    await expect(service.createHold(
+      database, 'user', 'slot', 'key', 1, 10,
+      new Date('2030-01-01T09:00:00Z'),
+      { venueId: 'venue', serviceId: 'service' },
+    )).rejects.toThrow('Slot does not belong to the requested venue or service');
+    expect(database.partner_venue_services.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: 'APPROVED', is_active: true }) }),
+    );
+  });
+
   it('expires only held attempts whose timestamp has passed', async () => {
     const service = new NormalizedBookingHoldService();
     const database = tx({ slot_id: 'slot' });

@@ -31,7 +31,7 @@ void main() {
             'id': 'venue',
             'name': 'Arena',
             'services': [
-              {'id': 'service'}
+              {'id': 'service', 'status': 'approved', 'isActive': true}
             ]
           }
         ];
@@ -93,8 +93,9 @@ void main() {
             'id': 'venue',
             'name': 'Arena',
             'services': [
-              {'id': 'cricket', 'status': 'approved'},
-              {'id': 'second-cricket', 'status': 'approved'},
+              {'id': 'cricket', 'status': 'approved', 'isActive': true},
+              {'id': 'second-cricket', 'status': 'approved', 'isActive': true},
+              {'id': 'inactive', 'status': 'approved', 'isActive': false},
               {'id': 'pilates', 'status': 'draft'},
               {'id': 'yoga', 'status': 'pending'},
             ],
@@ -170,7 +171,7 @@ void main() {
               'id': 'venue',
               'name': 'Arena',
               'services': [
-                {'id': 'service'}
+                {'id': 'service', 'status': 'approved', 'isActive': true}
               ]
             },
           ]);

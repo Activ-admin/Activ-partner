@@ -59,7 +59,16 @@ export class NormalizedBookingHoldService {
     });
     if (!slot) throw new NotFoundException('Slot not found');
     if (expectedOwnership) {
-      const ownedService = await tx.partner_venue_services.findFirst({ where: { id: expectedOwnership.serviceId, venue_id: expectedOwnership.venueId, facility_id: slot.facilities.id, is_active: true }, select: { id: true } });
+      const ownedService = await tx.partner_venue_services.findFirst({
+        where: {
+          id: expectedOwnership.serviceId,
+          venue_id: expectedOwnership.venueId,
+          facility_id: slot.facilities.id,
+          status: 'APPROVED',
+          is_active: true,
+        },
+        select: { id: true },
+      });
       if (!ownedService || slot.facilities.venue_id !== expectedOwnership.venueId) throw new ForbiddenException('Slot does not belong to the requested venue or service');
     }
     if (slot.status !== 'AVAILABLE' || !slot.facilities.venues.booking_accept) throw new ForbiddenException('Slot is not available');
