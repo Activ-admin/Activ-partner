@@ -20,18 +20,21 @@ class PushNotificationService {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+  static bool _tokenRefreshListenerAdded = false;
+  static String? _partnerId;
 
   static Future<void> init() async {
     if (_initialized || kIsWeb) return;
-    _initialized = true;
-
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-    await FirebaseMessaging.instance.requestPermission(
+    final permission = await FirebaseMessaging.instance.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
+    if (permission.authorizationStatus == AuthorizationStatus.denied) {
+      debugPrint('ACTIV Partner notifications are disabled in system settings.');
+    }
 
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinInit = DarwinInitializationSettings();
@@ -57,12 +60,14 @@ class PushNotificationService {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
       if (notification == null) return;
+      debugPrint('FCM foreground notification received.');
       showLocalNotification(
         notification.title ?? 'ACTIV Partner',
         notification.body ?? '',
         id: notification.hashCode,
       );
     });
+    _initialized = true;
   }
 
   static Future<void> showLocalNotification(
@@ -97,8 +102,26 @@ class PushNotificationService {
   static Future<void> subscribePartnerTopic(String partnerId) async {
     final id = partnerId.trim();
     if (id.isEmpty) return;
+    _partnerId = id;
     try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) {
+        debugPrint(
+          'FCM registration token is not available for partner topic subscription.',
+        );
+        return;
+      }
       await FirebaseMessaging.instance.subscribeToTopic('partner_$id');
+      debugPrint('ACTIV Partner subscribed to its FCM topic.');
+      if (!_tokenRefreshListenerAdded) {
+        _tokenRefreshListenerAdded = true;
+        FirebaseMessaging.instance.onTokenRefresh.listen((_) {
+          final currentPartnerId = _partnerId;
+          if (currentPartnerId != null) {
+            subscribePartnerTopic(currentPartnerId);
+          }
+        });
+      }
     } catch (error) {
       debugPrint('FCM partner topic subscription failed: $error');
     }

@@ -53,8 +53,8 @@ export class NotificationsService {
       ?? null;
   }
 
-  // Fire-and-forget: a failed notification must never break the flow
-  // (booking confirmation, activity approval, ...) that triggered it.
+  // Persist the event first, then wait for FCM acceptance so the mutation
+  // response does not finish before the tray push has been submitted.
   async notify(
     partnerId: string,
     type: NotificationType,
@@ -79,7 +79,7 @@ export class NotificationsService {
         },
       });
       await this.cache?.invalidateTags(`notifications:${partnerId}`);
-      void this.pushNotificationsService?.sendToPartner(
+      await this.pushNotificationsService?.sendToPartner(
         partnerId,
         title,
         body,

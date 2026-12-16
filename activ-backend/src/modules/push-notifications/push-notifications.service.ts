@@ -75,9 +75,17 @@ export class PushNotificationsService implements OnModuleInit {
           data: stringData,
           android: {
             priority: 'high',
-            notification: { channelId: 'activ_partner_high' },
+            notification: {
+              channelId: 'activ_partner_high',
+              priority: 'max',
+              sound: 'default',
+              defaultVibrateTimings: true,
+            },
           },
-          apns: { payload: { aps: { sound: 'default' } } },
+          apns: {
+            headers: { 'apns-priority': '10' },
+            payload: { aps: { sound: 'default' } },
+          },
         });
         if (result.failureCount > 0) {
           this.logger.warn(
@@ -91,9 +99,17 @@ export class PushNotificationsService implements OnModuleInit {
           data: stringData,
           android: {
             priority: 'high',
-            notification: { channelId: 'activ_partner_high' },
+            notification: {
+              channelId: 'activ_partner_high',
+              priority: 'max',
+              sound: 'default',
+              defaultVibrateTimings: true,
+            },
           },
-          apns: { payload: { aps: { sound: 'default' } } },
+          apns: {
+            headers: { 'apns-priority': '10' },
+            payload: { aps: { sound: 'default' } },
+          },
         });
         this.logger.log(`FCM topic push accepted for partner ${partnerId}: ${messageId}`);
       }
