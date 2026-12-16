@@ -86,34 +86,36 @@ export class NotificationsService {
         data,
       );
       if (this.whatsappService) {
-        void Promise.all([
-          this.prisma.users.findUnique({
-            where: { id: userId },
-            select: { phone_e164: true, name: true },
-          }),
-          this.prisma.partners.findUnique({
-            where: { id: partnerId },
-            select: { legal_name: true },
-          }),
-        ])
-          .then(([owner, partner]) => {
-            if (owner?.phone_e164) {
-              const partnerName =
-                (partner?.legal_name && partner.legal_name !== 'Partner User'
-                  ? partner.legal_name
-                  : owner.name) || 'Partner';
-              return this.whatsappService!.sendNotification(
-                owner.phone_e164,
-                partnerName,
-                `${title}: ${body}`,
-                type,
-              );
-            }
+        try {
+          const [owner, partner] = await Promise.all([
+            this.prisma.users.findUnique({
+              where: { id: userId },
+              select: { phone_e164: true, name: true },
+            }),
+            this.prisma.partners.findUnique({
+              where: { id: partnerId },
+              select: { legal_name: true },
+            }),
+          ]);
+          if (!owner?.phone_e164) {
             this.logger.warn(`WhatsApp notification skipped (${type}): partner phone is missing.`);
-          })
-          .catch(() => {
-            this.logger.warn(`WhatsApp notification lookup failed (${type}).`);
-          });
+            return;
+          }
+          const partnerName =
+            (partner?.legal_name && partner.legal_name !== 'Partner User'
+              ? partner.legal_name
+              : owner.name) || 'Partner';
+          await this.whatsappService.sendNotification(
+            owner.phone_e164,
+            partnerName,
+            `${title}: ${body}`,
+            type,
+          );
+        } catch (error) {
+          this.logger.warn(
+            `WhatsApp notification failed (${type}): ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
       }
     } catch (e) {
       this.logger.warn(`Failed to create notification (${type}): ${e}`);

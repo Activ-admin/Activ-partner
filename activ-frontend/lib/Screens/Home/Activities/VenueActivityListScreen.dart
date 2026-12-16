@@ -23,8 +23,9 @@ bool canDeleteActivityFromList(String? status) =>
     const {'draft', 'rejected'}.contains(status?.toLowerCase());
 
 class VenueActivityListScreen extends StatefulWidget {
-  const VenueActivityListScreen({super.key, this.client});
+  const VenueActivityListScreen({super.key, this.client, this.focusActivityId});
   final http.Client? client;
+  final String? focusActivityId;
 
   @override
   State<VenueActivityListScreen> createState() => _State();
@@ -33,6 +34,7 @@ class VenueActivityListScreen extends StatefulWidget {
 class _State extends State<VenueActivityListScreen> {
   List<ActivityModel> activities = [];
   bool isLoading = true;
+  bool _focusedActivityOpened = false;
   String? loadError;
   String selectedFilter = 'All';
   Map<String, Map<String, dynamic>> activityInfo = {};
@@ -165,6 +167,7 @@ class _State extends State<VenueActivityListScreen> {
           activities = result;
           activityInfo = info;
         });
+        _openFocusedActivity(result, info);
       }
     } on TimeoutException {
       if (mounted) {
@@ -181,6 +184,38 @@ class _State extends State<VenueActivityListScreen> {
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  void _openFocusedActivity(
+    List<ActivityModel> result,
+    Map<String, Map<String, dynamic>> info,
+  ) {
+    final id = widget.focusActivityId;
+    if (_focusedActivityOpened || id == null || id.isEmpty) return;
+    ActivityModel? activity;
+    for (final item in result) {
+      if (item.activityId == id) {
+        activity = item;
+        break;
+      }
+    }
+    final activityInfoForItem = info[id];
+    if (activity == null || activityInfoForItem == null) return;
+    _focusedActivityOpened = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ActivityManagementScreen(
+            activity: activity!,
+            initialStatus: activityInfoForItem['status'] as String,
+            venueId: activityInfoForItem['venueId'] as String,
+            client: widget.client,
+          ),
+        ),
+      );
+    });
   }
 
   List<ActivityModel> get visibleActivities => activities

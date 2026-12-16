@@ -47,7 +47,10 @@ export class Msg91WhatsappService {
     }
 
     const normalizedPhone = phone.replace(/\D/g, '');
-    if (normalizedPhone.length < 10) return;
+    if (normalizedPhone.length < 10) {
+      this.logger.warn(`WhatsApp notification skipped (${type || 'unknown'}): partner phone is invalid.`);
+      return;
+    }
 
     const components: Record<string, { type: 'text'; value: string }> = {
       body_1: {
@@ -70,6 +73,7 @@ export class Msg91WhatsappService {
           'Content-Type': 'application/json',
           authkey: authKey,
         },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           integrated_number: integratedNumber,
           content_type: 'template',

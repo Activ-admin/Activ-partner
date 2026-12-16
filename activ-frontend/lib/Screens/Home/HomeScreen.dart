@@ -168,6 +168,7 @@ class _State extends State<HomeScreen> {
     super.initState();
     _redirectTeamMemberIfNeeded();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      PushNotificationService.consumePendingNotificationTap();
       if (CommonUtilities.firstTimeLoginSignup == 'yes') {
         CommonUtilities.firstTimeLoginSignup = '';
         _showThankYouDialog();

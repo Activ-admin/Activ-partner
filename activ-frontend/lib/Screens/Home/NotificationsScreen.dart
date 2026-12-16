@@ -10,6 +10,8 @@ import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
 import 'Activities/VenueActivityListScreen.dart';
 import 'BankAccountScreen.dart';
+import 'ManageSlotsScreen.dart';
+import 'ManageTeamScreen.dart';
 import 'ManageBookingsScreen.dart';
 import 'PayoutHistoryScreen.dart';
 import 'VenueInfoScreen.dart';
@@ -193,19 +195,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     Widget? target;
     if (raw.contains('booking')) {
       target = const ManageBookingsScreen();
-    } else if (raw.contains('payout') || raw.contains('payment')) {
+    } else if (raw.contains('payout') ||
+        raw.contains('payment') ||
+        raw.contains('settlement')) {
       target = const PayoutHistoryScreen();
     } else if (raw.contains('bank')) {
       target = const BankAccountScreen();
     } else if (raw.contains('activity')) {
-      target = const VenueActivityListScreen();
+      final data = item['data'];
+      final activityId = data is Map
+          ? (data['serviceId'] ?? data['activityId'] ?? data['activity_id'])
+              ?.toString()
+          : null;
+      target = VenueActivityListScreen(focusActivityId: activityId);
+    } else if (raw.contains('slot') || raw.contains('pricing')) {
+      target = const ManageSlotsScreen();
+    } else if (raw.contains('team') || raw.contains('invitation')) {
+      target = const ManageTeamScreen();
     } else if (raw.contains('gst') ||
         raw.contains('kyc') ||
         raw.contains('pan') ||
         raw.contains('aadhaar') ||
         raw.contains('document')) {
       target = const ViewDocumentScreen();
-    } else if (raw.contains('venue') || raw.contains('slot')) {
+    } else if (raw.contains('venue')) {
       target = const VenueInfoScreen();
     }
     if (target != null) {

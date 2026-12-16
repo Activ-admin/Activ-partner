@@ -2,7 +2,11 @@ import 'dart:ui' show Color;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:no_context_navigation/no_context_navigation.dart';
+
+import '../Screens/Home/NotificationsScreen.dart';
 
 const AndroidNotificationChannel _highChannel = AndroidNotificationChannel(
   'activ_partner_high',
@@ -21,6 +25,7 @@ class PushNotificationService {
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
   static bool _tokenRefreshListenerAdded = false;
+  static bool _pendingNotificationTap = false;
   static String? _partnerId;
 
   static Future<void> init() async {
@@ -43,6 +48,7 @@ class PushNotificationService {
         android: androidInit,
         iOS: darwinInit,
       ),
+      onDidReceiveNotificationResponse: (_) => _openNotificationsScreen(),
     );
 
     await _local
@@ -67,7 +73,31 @@ class PushNotificationService {
         id: notification.hashCode,
       );
     });
+    FirebaseMessaging.onMessageOpenedApp.listen(
+      (_) => _openNotificationsScreen(),
+    );
+    final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+    if (initialMessage != null) _pendingNotificationTap = true;
     _initialized = true;
+  }
+
+  static void consumePendingNotificationTap() {
+    if (!_pendingNotificationTap) return;
+    _pendingNotificationTap = false;
+    _openNotificationsScreen();
+  }
+
+  static void _openNotificationsScreen() {
+    final navigator = NavigationService.navigationKey.currentState;
+    if (navigator == null) {
+      _pendingNotificationTap = true;
+      return;
+    }
+    navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
   }
 
   static Future<void> showLocalNotification(
