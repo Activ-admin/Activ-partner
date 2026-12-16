@@ -1218,7 +1218,7 @@ export class VenuesService {
         select: { metadata: true },
       });
       const meta = this.asRecord(record?.metadata);
-      if (!venue.liveReady || meta.liveByAdmin === false) {
+      if (!venue.liveReady || meta.liveByAdmin !== true) {
         throw new BadRequestException(
           "Only an admin can make this venue live",
         );
@@ -1347,6 +1347,9 @@ export class VenuesService {
           metadata: { ...currentMeta, liveByAdmin: true },
         },
       });
+      if ((tx as any).facilities && (tx as any).slots && (tx as any).activities) {
+        await this.syncLegacyActivitySlotsInTransaction(tx, id);
+      }
       await syncLegacyActivityVisibility(tx, id);
       await tx.audit_events.create({
         data: {
@@ -2014,7 +2017,8 @@ export class VenuesService {
 
     for (const service of services) {
       const category = service.partner_service_categories;
-      const activity = await prisma.activities.findFirst({
+      if (!category) continue;
+      let activity = await prisma.activities.findFirst({
         where: {
           status: "PUBLISHED",
           OR: [
@@ -2024,6 +2028,35 @@ export class VenuesService {
           ],
         },
       });
+      if (!activity) {
+        const activityName = (category.name || service.title || category.slug).trim();
+        if (typeof prisma.activities.upsert === "function") {
+          activity = await prisma.activities.upsert({
+            where: {
+              sport_code_name: {
+                sport_code: category.slug,
+                name: activityName,
+              },
+            },
+            create: {
+              id: randomUUID(),
+              sport_code: category.slug,
+              name: activityName,
+              status: "PUBLISHED",
+            },
+            update: { status: "PUBLISHED" },
+          });
+        } else if (typeof prisma.activities.create === "function") {
+          activity = await prisma.activities.create({
+            data: {
+              id: randomUUID(),
+              sport_code: category.slug,
+              name: activityName,
+              status: "PUBLISHED",
+            },
+          });
+        }
+      }
       if (!activity) {
         this.logger.warn(
           `No published catalogue activity found for ${service.title} (${category.slug}); legacy slots were not generated`,
@@ -3120,7 +3153,9 @@ export class VenuesService {
             "Durable approval email preparation did not return a delivery record",
           );
         const { bookingAcceptBeforeSuspension, ...metadata } = this.asRecord(venue.metadata);
-        const bookingAccept = venue.review_status === VenueStatus.SUSPENDED &&
+        const restoringSuspendedVenue =
+          venue.review_status === VenueStatus.SUSPENDED;
+        const bookingAccept = restoringSuspendedVenue &&
           (typeof bookingAcceptBeforeSuspension === "boolean"
             ? bookingAcceptBeforeSuspension
             : venue.booking_accept);
@@ -3129,7 +3164,9 @@ export class VenuesService {
           data: {
             status: "PUBLISHED",
             booking_accept: bookingAccept,
-            ...(bookingAcceptBeforeSuspension !== undefined ? { metadata } : {}),
+            metadata: restoringSuspendedVenue
+              ? metadata
+              : { ...metadata, liveByAdmin: false },
             approved_at: now,
             approved_by: adminId,
             rejection_reason: null,
@@ -4065,15 +4102,7 @@ export class VenuesService {
     ]);
     const coachingAvailable = answerFor(["Coaching Available", "Coaching"]);
     const recommendedFor = answerFor(["Recommended For"]);
-    const facilityId =
-      service.facility_id ??
-      (
-        await this.prisma.partner_venue_services.findFirst({
-          where: { venue_id: service.venue_id, facility_id: { not: null } },
-          select: { facility_id: true },
-        })
-      )?.facility_id ??
-      null;
+    const facilityId = service.facility_id;
     const where = { slots: { facility_id: facilityId! } };
     const [count, revenue, bookings, reviews, occupancy] = facilityId
       ? await Promise.all([
@@ -4679,6 +4708,9 @@ export class VenuesService {
         }
       }
       if (archive || dto.isActive !== undefined) {
+        if (!archive && dto.isActive === true && (tx as any).facilities && (tx as any).slots && (tx as any).activities) {
+          await this.syncLegacyActivitySlotsInTransaction(tx, managed.venue_id);
+        }
         await syncLegacyActivityVisibility(tx, managed.venue_id);
       }
       return { updated, autoDeactivated };

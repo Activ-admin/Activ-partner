@@ -49,9 +49,14 @@ function fixture() {
         update: jest.fn(async ({ where, data }) => update('services', where, data)),
         updateMany: jest.fn(async ({ where, data }) => {
           check('activities');
+<<<<<<< Updated upstream
           for (const row of all('services').filter(row => row.venue_id === where.venue_id && row.status === where.status)) {
             write('services', { ...row, ...data });
           }
+=======
+          for (const row of all('services').filter(row => row.venue_id === where.venue_id &&
+            (where.status?.in ? where.status.in.includes(row.status) : row.status === where.status))) write('services', { ...row, ...data });
+>>>>>>> Stashed changes
           return { count: 1 };
         }),
       },
@@ -128,6 +133,7 @@ function fixture() {
 }
 
 describe('atomic venue approval', () => {
+<<<<<<< Updated upstream
   it.each(['aadhaar_pending_review', 'pan_pending_review', 'gst_pending_review'])('blocks approval for %s', async flag => {
     const f = fixture();
     f.state.venues.venue.partner_venue_legal_documents = { [flag]: true };
@@ -141,9 +147,29 @@ describe('atomic venue approval', () => {
     f.state.partners.partner.partner_gst_verification_requests = [{ status: 'PENDING' }];
     await expect(f.approve()).rejects.toThrow('Approve pending KYC documents');
   });
+=======
+  it('does not let a partner make an approved legacy venue live without the admin marker', async () => {
+    const transaction = jest.fn();
+    const service = Object.assign(Object.create(VenuesService.prototype), {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'venue', partnerId: 'partner', bookingAccept: false, liveReady: true,
+      }),
+      prisma: {
+        venues: { findUnique: jest.fn().mockResolvedValue({ metadata: {} }) },
+        $transaction: transaction,
+      },
+    }) as VenuesService;
+
+    await expect(service.pauseBookings('venue', 'partner', true)).rejects.toThrow(
+      'Only an admin can make this venue live',
+    );
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+>>>>>>> Stashed changes
   it('commits publication, activation, credentials, activities, slots, audit and encrypted email before transport', async () => {
     const f = fixture();
-    expect(await f.approve()).toMatchObject({ status: 'approved', address: 'Existing address', metadata: { existing: true } });
+    expect(await f.approve()).toMatchObject({ status: 'approved', address: 'Existing address', metadata: { existing: true, liveByAdmin: false } });
     expect(f.state.partners.partner.status).toBe('ACTIVE');
     expect(f.state.venues.venue.booking_accept).toBe(false);
     expect(f.state.users.owner.password_hash).toBeTruthy();
@@ -162,6 +188,7 @@ describe('atomic venue approval', () => {
     await f.approve();
     const passwordHash = f.state.users.owner.password_hash;
     f.state.venues.venue.booking_accept = bookingAccept;
+    f.state.venues.venue.metadata.liveByAdmin = true;
     f.state.services.activity.is_active = false;
 
     const suspend = () => f.service.processApproval('venue', {
@@ -173,7 +200,7 @@ describe('atomic venue approval', () => {
       expect(f.state.venues.venue).toMatchObject({ status: 'ARCHIVED', booking_accept: false });
       await Promise.all([f.approve(), f.approve()]);
       expect(f.state.venues.venue).toMatchObject({ status: 'PUBLISHED', booking_accept: bookingAccept });
-      expect(f.state.venues.venue.metadata).toEqual({ existing: true });
+      expect(f.state.venues.venue.metadata).toEqual({ existing: true, liveByAdmin: true });
       expect(f.state.services.activity.is_active).toBe(false);
     }
     const reactivations = f.gmail.sendEmail.mock.calls.map(([message]) => message)

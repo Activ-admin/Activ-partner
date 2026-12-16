@@ -462,7 +462,10 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         return;
       }
       final collected = <_Booking>[];
-      for (final service in services.whereType<Map>()) {
+      for (final service in services.whereType<Map>().where((service) {
+        final status = service['status']?.toString().toLowerCase();
+        return status == null || status.isEmpty || status == 'approved';
+      })) {
         final serviceId =
             (service['id'] ?? service['activityId'] ?? service['activity_id'])
                 ?.toString();
@@ -492,7 +495,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
           _venueName = venueName;
           _bookings
             ..clear()
-            ..addAll(collected);
+            ..addAll(
+                {for (final booking in collected) booking.id: booking}.values);
         });
         _scheduleStatusUpdate();
       }

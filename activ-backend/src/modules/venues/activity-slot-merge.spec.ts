@@ -83,4 +83,59 @@ describe('merged facility slot availability', () => {
     const { load } = setup();
     expect((await load()).courts).toEqual(['Court 01']);
   });
+
+  it('auto-publishes a missing catalogue activity when syncing approved partner availability to slots', async () => {
+    const createdSlots: any[] = [];
+    const prisma: any = {
+      partner_venue_services: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'svc-1',
+            venue_id: 'venue-1',
+            service_category_id: 'cat-1',
+            title: 'Adventure Sports',
+            min_duration_minutes: 60,
+            capacity: 6,
+            price_per_hour_paise: BigInt(80000),
+            facility_id: null,
+            partner_service_categories: { id: 'cat-1', slug: 'adventure-sports', name: 'Adventure Sports' },
+          },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      activities: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({ id: 'act-1', sport_code: 'adventure-sports', name: 'Adventure Sports', status: 'PUBLISHED' }),
+      },
+      venue_activities: { upsert: jest.fn().mockResolvedValue({}) },
+      facilities: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'fac-1', venue_id: 'venue-1', activity_id: 'act-1' }),
+      },
+      partner_venue_availability: {
+        findMany: jest.fn().mockResolvedValue([
+          { day: 'monday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'tuesday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'wednesday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'thursday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'friday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'saturday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+          { day: 'sunday', open_time: '09:00 AM', close_time: '11:00 AM', capacity: 6, price_paise: BigInt(80000), discounted_price_paise: BigInt(50000) },
+        ]),
+      },
+      slots: {
+        findMany: jest.fn().mockResolvedValue([]),
+        createMany: jest.fn().mockImplementation(async ({ data }) => { createdSlots.push(...data); }),
+      },
+    };
+    const service = Object.assign(Object.create(VenuesService.prototype), { prisma }) as any;
+    await service.syncLegacyActivitySlotsInTransaction(prisma, 'venue-1');
+    expect(prisma.activities.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { sport_code_name: { sport_code: 'adventure-sports', name: 'Adventure Sports' } },
+      create: expect.objectContaining({ sport_code: 'adventure-sports', name: 'Adventure Sports', status: 'PUBLISHED' }),
+    }));
+    expect(prisma.facilities.create).toHaveBeenCalled();
+    expect(createdSlots.length).toBeGreaterThan(0);
+    expect(createdSlots[0].price_paise).toBe(BigInt(50000));
+  });
 });
