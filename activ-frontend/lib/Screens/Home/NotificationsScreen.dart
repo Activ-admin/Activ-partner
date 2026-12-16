@@ -82,6 +82,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (type.contains('booking')) return 'Bookings';
     if (type.contains('payment')) return 'Payments';
     if (type.contains('approved') ||
+        type.contains('verified') ||
         type.contains('rejected') ||
         type.contains('review')) {
       return 'Approvals';
@@ -109,7 +110,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   IconData _icon(String type) {
     if (type.contains('booking')) return Icons.calendar_month_outlined;
     if (type.contains('payment')) return Icons.currency_rupee;
-    if (type.contains('approved') || type.contains('venue_approved')) {
+    if (type.contains('approved') || type.contains('verified')) {
       return Icons.verified_outlined;
     }
     if (type.contains('rejected')) return Icons.cancel_outlined;
@@ -120,7 +121,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (type.contains('booking')) return const Color(0xFF2DB84D);
     if (type.contains('payment')) return _notificationPurple;
     if (type.contains('rejected')) return const Color(0xFFFF5757);
-    if (type.contains('approved')) return const Color(0xFFFF8A3D);
+    if (type.contains('approved') || type.contains('verified')) {
+      return const Color(0xFFFF8A3D);
+    }
     return const Color(0xFF006B78);
   }
 
@@ -128,7 +131,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (type.contains('booking')) return const Color(0xFFEFFFF1);
     if (type.contains('payment')) return const Color(0xFFF6ECFF);
     if (type.contains('rejected')) return const Color(0xFFFFEDEE);
-    if (type.contains('approved')) return const Color(0xFFFFEBDD);
+    if (type.contains('approved') || type.contains('verified')) {
+      return const Color(0xFFFFEBDD);
+    }
     return const Color(0xFFE9FAF1);
   }
 

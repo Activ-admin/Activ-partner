@@ -17,13 +17,14 @@ import { CreatePartnerDto } from './dto/create-partner.dto';
 import { AdminUpdatePartnerDto } from './dto/admin-update-partner.dto';
 import { UpdatePartnerDto } from './dto/update-partner.dto';
 import { AdminNotificationsService } from '../admin-notifications/admin-notifications.service';
-import { AdminNotificationType } from '../../common/domain-types';
+import { AdminNotificationType, NotificationType } from '../../common/domain-types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CACHE_TTL_SECONDS } from '../../common/redis/redis-cache.keys';
 import { RedisCacheService } from '../../common/redis/redis-cache.service';
 import { deletePartnerAccount } from './delete-partner-account';
 import { MailService } from '../mail/mail.service';
 import { PartnerKycStatus, PartnerRole, PartnerStatus, UserStatus } from '../../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class PartnersService {
@@ -32,6 +33,7 @@ export class PartnersService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     @Optional() private readonly cache?: RedisCacheService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async create(createPartnerDto: CreatePartnerDto): Promise<any> {
@@ -603,10 +605,28 @@ export class PartnersService {
           else await tx.partner_bank_accounts.create({ data: { ...data, id: randomUUID(), partner_id: id } });
         }
       }
-      return { partner, user, profile, previousStatus: current.status };
+      return {
+        partner,
+        user,
+        profile,
+        previousStatus: current.status,
+        previousKycStatus: current.partner_business_profiles?.kyc_status,
+      };
     });
 
     const saved = await this.findOne(id);
+    if (
+      result.profile.kyc_status === PartnerKycStatus.APPROVED &&
+      result.previousKycStatus !== PartnerKycStatus.APPROVED
+    ) {
+      await this.notificationsService?.notify(
+        id,
+        NotificationType.PARTNER_VERIFIED,
+        'Partner verified',
+        'Your partner account has been verified. You can continue setting up your venue.',
+        { partnerId: id },
+      );
+    }
     if (saved.status === 'suspended' && result.previousStatus !== PartnerStatus.SUSPENDED) {
       await this.mailService.sendSuspensionEmail({
         deliveryKey: `partner-suspended:${id}:${result.partner.updated_at.toISOString()}`,

@@ -1720,15 +1720,6 @@ export class VenuesService {
       };
     });
     // The user app needs activity content, not partner identity or legal documents.
-    if (venue.review_status === VenueStatus.APPROVED) {
-      await this.notificationsService?.notify(
-        venue.partner_id,
-        NotificationType.VENUE_APPROVED,
-        "Slots updated",
-        `Slots and pricing for ${venue.name} have been updated.`,
-        { venueId: venue.id },
-      );
-    }
     return {
       id: venue.id,
       venueReference: venue.publicReference ?? null,
@@ -1813,15 +1804,6 @@ export class VenuesService {
     const owner = venue.partners.partner_users[0]?.users;
     const ownerNames = (owner?.name || "").trim().split(/\s+/);
 
-    if (venue.review_status === VenueStatus.APPROVED) {
-      await this.notificationsService?.notify(
-        venue.partner_id,
-        NotificationType.VENUE_APPROVED,
-        "Slots updated",
-        `Slots and pricing for ${venue.name} have been updated.`,
-        { venueId: venue.id },
-      );
-    }
     return {
       id: venue.id,
       partnerId: venue.partner_id,
@@ -2460,15 +2442,6 @@ export class VenuesService {
         orderBy: [{ day: "asc" }, { sort_order: "asc" }],
       }),
     );
-    if (venue.review_status === VenueStatus.APPROVED) {
-      await this.notificationsService?.notify(
-        venue.partner_id,
-        NotificationType.VENUE_APPROVED,
-        "Slots updated",
-        `Slots and pricing for ${venue.name} have been updated.`,
-        { venueId: venue.id },
-      );
-    }
     return {
       id: venue.id,
       partnerId: venue.partner_id,
@@ -2893,12 +2866,6 @@ export class VenuesService {
         `${updated.name}: ${reason}`,
         { venueId: id },
       );
-      await this.pushNotificationsService.sendToPartner(
-        updated.partnerId,
-        "Changes requested for your venue",
-        `${updated.name}: ${reason}`,
-        { type: "venue_changes_requested", venueId: id },
-      );
       if (updated.partner?.email) {
         await this.mailService.sendVenueChangesRequestedEmail({
           toEmail: updated.partner.email,
@@ -3230,16 +3197,6 @@ export class VenuesService {
         );
       } catch {
         this.logger.warn("Approval committed; in-app notification failed");
-      }
-      try {
-        await this.pushNotificationsService.sendToPartner(
-          outcome.partnerId,
-          "Venue approved",
-          message,
-          { type: "venue_approved", venueId: id },
-        );
-      } catch {
-        this.logger.warn("Approval committed; push notification failed");
       }
     }
     return this.findOne(id);

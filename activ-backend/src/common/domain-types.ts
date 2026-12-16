@@ -1,4 +1,6 @@
 export enum NotificationType {
+  PARTNER_WELCOME = 'partner_welcome',
+  PARTNER_VERIFIED = 'partner_verified',
   BOOKING_RECEIVED = 'booking_received',
   PAYMENT_RECEIVED = 'payment_received',
   ACTIVITY_APPROVED = 'activity_approved',

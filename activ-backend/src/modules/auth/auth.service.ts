@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ForbiddenException,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -34,6 +35,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PartnerRole, PartnerStatus, UserStatus } from '../../generated/prisma/client';
 import { AdminNotificationsService } from '../admin-notifications/admin-notifications.service';
 import { AdminNotificationType } from '../../common/domain-types';
+import { NotificationType } from '../../common/domain-types';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class AuthService {
@@ -48,6 +51,7 @@ export class AuthService {
     private mailService: MailService,
     private prisma: PrismaService,
     private readonly adminNotificationsService: AdminNotificationsService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   // ─── User Auth ─────────────────────────────────────────────────────────────
@@ -314,6 +318,13 @@ export class AuthService {
         AdminNotificationType.PARTNER_REGISTERED,
         'New partner registered',
         `${businessName || fullName || 'A partner'} registered with ACTIV.`,
+        { partnerId: created.partner.id },
+      );
+      await this.notificationsService?.notify(
+        created.partner.id,
+        NotificationType.PARTNER_WELCOME,
+        'Welcome to ACTIV Partner',
+        `Welcome, ${fullName || businessName || 'Partner'}! Your partner account is ready to get started.`,
         { partnerId: created.partner.id },
       );
       return { partner: created.response, ...(await this.generatePartnerTokens(created.partner)) };
@@ -584,6 +595,13 @@ export class AuthService {
         AdminNotificationType.PARTNER_REGISTERED,
         'New partner registered',
         `${account.link.partners.legal_name || 'A partner'} registered with ACTIV.`,
+        { partnerId: account.link.partners.id },
+      );
+      await this.notificationsService?.notify(
+        account.link.partners.id,
+        NotificationType.PARTNER_WELCOME,
+        'Welcome to ACTIV Partner',
+        `Welcome, ${account.user.name || 'Partner'}! Your partner account is ready to get started.`,
         { partnerId: account.link.partners.id },
       );
     }

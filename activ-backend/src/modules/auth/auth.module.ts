@@ -10,6 +10,7 @@ import { UsersModule } from '../users/users.module';
 import { TeamModule } from '../team/team.module';
 import { AdminNotificationsModule } from '../admin-notifications/admin-notifications.module';
 import { MailModule } from '../mail/mail.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { MailModule } from '../mail/mail.module';
     TeamModule,
     AdminNotificationsModule,
     MailModule,
+    NotificationsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
