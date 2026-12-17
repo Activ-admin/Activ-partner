@@ -3,8 +3,10 @@ import { Injectable, Logger } from '@nestjs/common';
 const TEMPLATE_BY_TYPE: Record<string, string> = {
   PARTNER_WELCOME: 'activ_partner_notification',
   PARTNER_VERIFIED: 'activ_partner_account_approved',
-  VENUE_APPROVED: 'activ_partner_account_approved',
-  VENUE_REJECTED: 'activ_partner_account_rejected',
+  VENUE_APPROVED: 'activ_partner_venue_approved',
+  VENUE_REJECTED: 'activ_partner_venue_rejected',
+  VENUE_SUSPENDED: 'activ_partner_venue_suspended',
+  VENUE_REAPPROVED: 'activ_partner_venue_reapproved',
   ACTIVITY_APPROVED: 'activ_partner_activity_approved',
   ACTIVITY_REJECTED: 'activ_partner_activity_rejected',
   BOOKING_CONFIRMED: 'activ_partner_booking_confirmed',
