@@ -88,7 +88,10 @@ class PushNotificationService {
     _openNotificationsScreen();
   }
 
+  static bool isOnboarded = false;
+
   static void _openNotificationsScreen() {
+    if (!isOnboarded) return;
     final navigator = NavigationService.navigationKey.currentState;
     if (navigator == null) {
       _pendingNotificationTap = true;

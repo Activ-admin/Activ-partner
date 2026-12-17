@@ -194,6 +194,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       } catch (_) {}
     }
     if (!mounted) return;
+    final titleLower = (item['title'] ?? '').toString().trim().toLowerCase();
+    if (titleLower.startsWith('welcome') ||
+        titleLower == 'partner verified' ||
+        titleLower == 'venue approved') {
+      return;
+    }
     final raw = '${item['type'] ?? ''} ${item['category'] ?? ''} '
             '${item['title'] ?? ''} ${item['body'] ?? ''}'
         .toLowerCase();

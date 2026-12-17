@@ -597,13 +597,7 @@ export class AuthService {
         `${account.link.partners.legal_name || 'A partner'} registered with ACTIV.`,
         { partnerId: account.link.partners.id },
       );
-      await this.notificationsService?.notify(
-        account.link.partners.id,
-        NotificationType.PARTNER_WELCOME,
-        'Welcome to ACTIV Partner',
-        `Welcome, ${account.user.name || 'Partner'}! Your partner account is ready to get started.`,
-        { partnerId: account.link.partners.id },
-      );
+      // Welcome notification is sent after full onboarding is completed.
     }
     const response = await this.buildPartnerAuthResponse(
       account.link.partners,

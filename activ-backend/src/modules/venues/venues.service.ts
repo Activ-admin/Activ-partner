@@ -599,6 +599,13 @@ export class VenuesService {
         `${venue.name} is ready for admin review.`,
         { partnerId, venueId },
       );
+      await this.notificationsService?.notify(
+        partnerId,
+        NotificationType.PARTNER_WELCOME,
+        "Welcome to ACTIV Partner",
+        `Welcome! Your onboarding for ${venue.name} is complete and submitted for review.`,
+        { partnerId, venueId },
+      );
     }
     return {
       ...(await this.findOne(venueId)),

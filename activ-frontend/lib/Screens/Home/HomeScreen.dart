@@ -166,6 +166,7 @@ class _State extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    PushNotificationService.isOnboarded = true;
     _redirectTeamMemberIfNeeded();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       PushNotificationService.consumePendingNotificationTap();
