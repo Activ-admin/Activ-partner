@@ -68,7 +68,11 @@ export const ActivityApprovalList: React.FC = () => {
     },
   });
 
-  const items = data?.items ?? [];
+  const items = [...(data?.items ?? [])].sort((a, b) => {
+    const da = new Date(activitySubmittedAt(a) ?? 0).getTime();
+    const db = new Date(activitySubmittedAt(b) ?? 0).getTime();
+    return db - da;
+  });
   const total = data?.total ?? 0;
 
   return (

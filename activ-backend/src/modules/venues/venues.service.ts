@@ -5541,23 +5541,38 @@ export class VenuesService {
           }
         : { status: reviewStatus[status] }),
     };
-    const [records, total] = await Promise.all([
-      this.prisma.partner_venue_services.findMany({
-        where,
-        include: { venues: true },
-        orderBy: [
-          { submitted_at: { sort: "desc", nulls: "last" } },
-          { created_at: "desc" },
-          { id: "desc" },
-        ],
-        skip: pagination.skip,
-        take: pagination.limit,
-      }),
+    const statuses =
+      status === "all"
+        ? ["PENDING", "APPROVED", "REJECTED"]
+        : [reviewStatus[status]];
+
+    const [idRows, total] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT pvs.id
+        FROM partner_venue_services pvs
+        INNER JOIN venues v ON v.id = pvs.venue_id
+        WHERE v.deleted_at IS NULL
+          AND pvs.status::text = ANY(${statuses})
+        ORDER BY COALESCE(pvs.submitted_at, pvs.updated_at, pvs.created_at) DESC, pvs.id DESC
+        LIMIT ${pagination.limit}
+        OFFSET ${pagination.skip}
+      `,
       this.prisma.partner_venue_services.count({ where }),
     ]);
+    const ids = idRows.map((r) => r.id);
+    const records = ids.length
+      ? await this.prisma.partner_venue_services.findMany({
+          where: { id: { in: ids } },
+          include: { venues: true },
+        })
+      : [];
+    const recordMap = new Map(records.map((r) => [r.id, r]));
+    const orderedRecords = ids
+      .map((id) => recordMap.get(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
     return [
       await Promise.all(
-        records.map((record) =>
+        orderedRecords.map((record) =>
           this.findOwnedActivity(record.id, record.venues.partner_id),
         ),
       ),
