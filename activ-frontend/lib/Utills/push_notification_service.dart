@@ -67,6 +67,13 @@ class PushNotificationService {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
       if (notification == null) return;
+      final titleLower = (notification.title ?? '').trim().toLowerCase();
+      if (!isOnboarded &&
+          !titleLower.startsWith('welcome') &&
+          titleLower != 'partner verified' &&
+          titleLower != 'venue approved') {
+        return;
+      }
       debugPrint('FCM foreground notification received.');
       showLocalNotification(
         notification.title ?? 'ACTIV Partner',
