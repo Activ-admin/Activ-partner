@@ -366,6 +366,9 @@ export class CommissionService {
             location.state_code === null
               ? null
               : { equals: location.state_code, mode: "insensitive" },
+          // Ignore invalid legacy zero-rate overrides and fall through to
+          // the effective positive city/state/global policy.
+          commission_bps: { gt: 0 },
           effective_from: { lte: now },
           OR: [{ effective_to: null }, { effective_to: { gte: now } }],
         },

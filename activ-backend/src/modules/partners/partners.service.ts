@@ -865,6 +865,35 @@ export class PartnersService {
         },
         select: { partner_id: true, business_name: true, kyc_status: true, gst_number: true, gst_document_url: true },
       });
+      // The partner app renders the selected venue's legal-document record
+      // for Aadhaar/PAN/GST. Keep that projection aligned with the approved
+      // partner-wide GST verification in the same transaction.
+      if (tx.venues && tx.partner_venue_legal_documents) {
+        const venues = await tx.venues.findMany({
+          where: { partner_id: request.partner_id, deleted_at: null },
+          select: { id: true },
+        });
+        for (const venue of venues) {
+          await tx.partner_venue_legal_documents.upsert({
+            where: { venue_id: venue.id },
+            create: {
+              venue_id: venue.id,
+              gst_number: request.gst_number,
+              gst_name: request.legal_name,
+              gstin_doc_url: request.document_url,
+              gst_pending_review: false,
+              updated_at: approvedAt,
+            },
+            update: {
+              gst_number: request.gst_number,
+              gst_name: request.legal_name,
+              gstin_doc_url: request.document_url,
+              gst_pending_review: false,
+              updated_at: approvedAt,
+            },
+          });
+        }
+      }
       return { request, updatedProfile, reviewedAt: approvedAt };
     }, { isolationLevel: 'Serializable', maxWait: 10000, timeout: 30000 });
 

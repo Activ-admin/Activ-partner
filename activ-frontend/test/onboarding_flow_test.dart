@@ -636,6 +636,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ActivityManagementScreen), findsOneWidget);
     expect(find.text('Manage Slot & Pricing'), findsOneWidget);
+    expect(find.text('Booking Configuration'), findsNothing);
     expect(find.text('Indoor shuttle play arena'), findsOneWidget);
     // The management dashboard now owns the remaining actions in its dedicated
     // regression suites; this legacy composite flow is complete at the dashboard.

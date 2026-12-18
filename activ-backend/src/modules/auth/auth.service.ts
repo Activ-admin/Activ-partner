@@ -970,22 +970,35 @@ export class AuthService {
           const legal = venue.partner_venue_legal_documents;
           const verified = venue.review_status === VenueStatus.APPROVED ||
             (!venue.review_status && venue.status === 'PUBLISHED');
+          // Older approvals wrote GST only to the partner profile. Use that
+          // approved value to repair an older venue projection on read, but
+          // do not resurrect a document explicitly removed afterwards.
+          const gstProjectionStale = Boolean(approvedGst?.document_url) &&
+            (!legal?.updated_at || !approvedGst?.reviewed_at ||
+              legal.updated_at <= approvedGst.reviewed_at);
+          const gstDocumentUrl = legal?.gstin_doc_url ??
+            (gstProjectionStale ? approvedGst?.document_url ?? null : null);
+          const gstNumber = legal?.gst_number ??
+            (gstProjectionStale ? approvedGst?.gst_number ?? null : null);
+          const gstName = legal?.gst_name ??
+            (gstProjectionStale ? approvedGst?.legal_name ?? null : null);
           return {
             venueId: venue.id,
             isVerified: verified,
             aadhaarCardUrl: legal?.aadhaar_card_url ?? null,
             panCardUrl: legal?.pan_card_url ?? null,
-            gstNumber: legal?.gst_number ?? null,
-            gstName: legal?.gst_name ?? null,
-            gstinDocUrl: legal?.gstin_doc_url ?? null,
-            gstIsVerified: verified && Boolean(legal?.gstin_doc_url) && !legal?.gst_pending_review,
+            gstNumber,
+            gstName,
+            gstinDocUrl: gstDocumentUrl,
+            gstIsVerified: verified && Boolean(gstDocumentUrl) && !legal?.gst_pending_review,
             documentsUpdatedAt: legal?.updated_at ?? null,
             aadhaarPendingReview: legal?.aadhaar_pending_review ?? false,
             panPendingReview: legal?.pan_pending_review ?? false,
             gstPendingReview: legal?.gst_pending_review ?? false,
             aadhaarVerifiedAt: verified && legal?.aadhaar_card_url && !legal.aadhaar_pending_review ? venue.approved_at : null,
             panVerifiedAt: verified && legal?.pan_card_url && !legal.pan_pending_review ? venue.approved_at : null,
-            gstVerifiedAt: verified && legal?.gstin_doc_url && !legal.gst_pending_review ? venue.approved_at : null,
+            gstVerifiedAt: verified && gstDocumentUrl && !legal?.gst_pending_review ?
+              (approvedGst?.reviewed_at ?? venue.approved_at) : null,
           };
         }),
       },

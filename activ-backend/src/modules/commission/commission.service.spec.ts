@@ -88,6 +88,13 @@ describe("location commissions", () => {
     ).toMatchObject({ commissionPercentage: 5, isDefault: true });
   });
 
+  it("skips an invalid zero-rate location override", async () => {
+    table.findFirst.mockResolvedValue({ ...rule, commission_bps: 500 });
+    await expect(service.getCommissionByCity("Indore", "Madhya Pradesh"))
+      .resolves.toMatchObject({ commissionPercentage: 5, isDefault: false });
+    expect(table.findFirst.mock.calls[0][0].where.commission_bps).toEqual({ gt: 0 });
+  });
+
   it("uses the editable nationwide rule when one has been saved", async () => {
     table.findFirst
       .mockResolvedValueOnce(null)

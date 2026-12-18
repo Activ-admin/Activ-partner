@@ -87,6 +87,31 @@ describe('PartnersService Prisma GST writes', () => {
     expect(update).toHaveBeenCalled();
   });
 
+  it('copies approved GST documents into every active venue document projection', async () => {
+    const request = { id: 'gst-1', partner_id: 'partner-1', gst_number: 'GST', legal_name: 'Legal', document_url: '/gst.pdf', status: 'PENDING', rejection_reason: null, created_at: new Date(), updated_at: new Date() };
+    const upsert = jest.fn();
+    const prisma = { $transaction: jest.fn((callback) => callback({
+      partner_gst_verification_requests: { findUnique: jest.fn().mockResolvedValue(request), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      partner_business_profiles: {
+        findUnique: jest.fn().mockResolvedValue({ partner_id: 'partner-1', business_name: 'Club', kyc_status: 'PENDING' }),
+        update: jest.fn().mockResolvedValue({ partner_id: 'partner-1', business_name: 'Club', kyc_status: 'PENDING', gst_number: 'GST', gst_document_url: '/gst.pdf' }),
+      },
+      venues: { findMany: jest.fn().mockResolvedValue([{ id: 'venue-1' }, { id: 'venue-2' }]) },
+      partner_venue_legal_documents: { upsert },
+    })) };
+
+    await service(prisma).approveGstVerification('gst-1', 'admin-1');
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { venue_id: 'venue-1' },
+      update: expect.objectContaining({
+        gst_number: 'GST', gst_name: 'Legal', gstin_doc_url: '/gst.pdf',
+        gst_pending_review: false,
+      }),
+    }));
+  });
+
   it('rejects a repeated approval without updating the profile', async () => {
     const prisma = { $transaction: jest.fn((callback) => callback({
       partner_gst_verification_requests: { findUnique: jest.fn().mockResolvedValue({ id: 'gst-1', status: 'APPROVED' }) },

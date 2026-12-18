@@ -270,10 +270,6 @@ class _State extends State<ListActivityTypeScreen> {
         ? ownerPhone
         : venueContactRaw.replaceAll("-", "");
 
-    // Read commission percentage saved from VenueScreen
-    final commissionStr = checkString(storedValues[7]);
-    final double commissionPct = double.tryParse(commissionStr) ?? 0.0;
-
     // Read selected amenities from CustomerPlacesOffer
     final placeOfferStr = checkString(storedValues[8]);
     List<String> amenities = [];
@@ -322,7 +318,6 @@ class _State extends State<ListActivityTypeScreen> {
         "phone": ownerPhone,
         "venuePhone": venuePhone,
         "amenities": amenities,
-        "commission": commissionPct,
       };
       final response = existingVenueId.isEmpty
           ? await (widget.client?.post(

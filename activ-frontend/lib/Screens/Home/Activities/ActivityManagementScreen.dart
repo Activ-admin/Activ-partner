@@ -99,14 +99,13 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
             '')
         .toString()
         .toLowerCase();
+    // Venue go-live is a separate admin-controlled state. An approved
+    // activity must stay usable here so the partner can configure slots
+    // before ACTIV makes the venue visible to customers.
     final venueSuspended = venueStatus == 'suspended' ||
         venueStatus == 'inactive' ||
         _data['venue']?['isActive'] == false ||
-        _data['venue']?['is_active'] == false ||
-        _data['bookingAccept'] == false ||
-        _data['booking_accept'] == false ||
-        _data['venue']?['bookingAccept'] == false ||
-        _data['venue']?['booking_accept'] == false;
+        _data['venue']?['is_active'] == false;
     return switch (_data['status']) {
       'approved' =>
         (_data['isActive'] == false || venueSuspended) ? 'Inactive' : 'Active',
@@ -833,11 +832,6 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                                       'Update Slots, Availability & Pricing',
                                       Icons.calendar_today_outlined,
                                       _slots),
-                                  _action(
-                                      'Booking Configuration',
-                                      'Capacity, duration, units and charge model',
-                                      Icons.tune,
-                                      _bookingConfiguration),
                                   _action(
                                       'Book Slots',
                                       'Reserve slots for direct walk-ins',

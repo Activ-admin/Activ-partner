@@ -41,7 +41,9 @@ void main() {
   for (final scenario in [
     (status: 'approved', isActive: true, bookingAccept: true, visible: false),
     (status: 'approved', isActive: false, bookingAccept: true, visible: true),
-    (status: 'approved', isActive: true, bookingAccept: false, visible: true),
+    // Venue go-live is separate from activity approval; an approved activity
+    // remains configurable while the venue awaits admin go-live.
+    (status: 'approved', isActive: true, bookingAccept: false, visible: false),
     (status: 'pending', isActive: false, bookingAccept: false, visible: false),
     (status: 'rejected', isActive: false, bookingAccept: false, visible: false),
   ]) {
@@ -72,7 +74,8 @@ void main() {
   testWidgets(
       'notice disappears only after activity resume succeeds on the backend',
       (tester) async {
-    var accepting = false;
+    var active = false;
+    var accepting = true;
     final pending = Completer<http.Response>();
     await open(tester, MockClient((request) async {
       if (request.method == 'PATCH') {
@@ -80,11 +83,11 @@ void main() {
             request.url.path, '/api/v1/venues/activities/activity/management');
         expect(jsonDecode(request.body), {'isActive': true});
         final result = await pending.future;
-        accepting = true;
+        active = true;
         return result;
       }
       return response(
-          {'status': 'approved', 'isActive': true, 'bookingAccept': accepting});
+          {'status': 'approved', 'isActive': active, 'bookingAccept': accepting});
     }));
     expect(find.text('What happens next?'), findsOneWidget);
     await tester.ensureVisible(find.text('Resume Booking'));
