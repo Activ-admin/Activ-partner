@@ -21,6 +21,19 @@ TextStyle _text(double size,
         fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
         color: color);
 
+String _payoutStatusLabel(dynamic value) {
+  switch (value?.toString().toLowerCase()) {
+    case 'success':
+    case 'completed':
+      return 'Success';
+    case 'failed':
+    case 'reversed':
+      return 'Failed';
+    default:
+      return 'Pending';
+  }
+}
+
 DateTimeRange _defaultRange() {
   final today = DateUtils.dateOnly(nowInIndia());
   return DateTimeRange(
@@ -362,31 +375,23 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
       );
 
   Widget _record(Map<String, dynamic> record) {
-    final status = record['status'].toString(),
-        rawStatus = (record['rawStatus'] ?? '').toString().toUpperCase(),
+    final status = record['status'].toString().toLowerCase(),
         date = DateTime.tryParse((record['payoutDate'] ?? record['expectedSettlementDate'] ?? '').toString());
-    final statusLabel = _payoutStatusLabel(status, rawStatus);
-    final statusColor = rawStatus == 'HELD'
-        ? const Color(0xFF9C6B00)
-        : rawStatus == 'READY'
-            ? const Color(0xFF1976D2)
-            : rawStatus == 'PROCESSING' || rawStatus == 'UNKNOWN'
-                ? const Color(0xFFE39700)
-                : status == 'success'
-                    ? const Color(0xFF12D000)
-                    : status == 'failed'
-                        ? const Color(0xFFFF5757)
-                        : const Color(0xFFE39700);
+    final statusLabel = _payoutStatusLabel(status);
+    final statusColor = status == 'success'
+        ? const Color(0xFF12D000)
+        : status == 'failed'
+            ? const Color(0xFFFF5757)
+            : const Color(0xFFE39700);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => record['source'] == 'booking'
-          ? Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => PayoutTransactionDetailsScreen(
-                bookingId: record['id'].toString(),
-                client: widget.client,
-              ),
-            ))
-          : _showPayout(record),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => record['source'] == 'booking'
+              ? PayoutTransactionDetailsScreen(
+                  bookingId: record['id'].toString(),
+                  client: widget.client,
+                )
+              : PayoutSettlementDetailsScreen(record: record))),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
@@ -426,48 +431,19 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
     );
   }
 
-  Future<void> _showPayout(Map<String, dynamic> record) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Payout details', style: _text(22, bold: true)),
-          const SizedBox(height: 16),
-          _detailLine('Type', record['source'] == 'manual' ? 'Manual historical payout' : 'Automated settlement'),
-          _detailLine('Amount', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['amount'] as num?) ?? 0)}'),
-          _detailLine('Commission', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['commission'] as num?) ?? 0)}'),
-          _detailLine('Adjustments', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['adjustments'] as num?) ?? 0)}'),
-          _detailLine('Status', (record['rawStatus'] ?? record['status'] ?? '-').toString()),
-          if (record['holdReason'] != null)
-            _detailLine('Why it is on hold', _holdReason(record['holdReason'].toString())),
-          if ((record['allocatedBookingCount'] as num?)?.toInt() case final count? when count > 0)
-            _detailLine('Allocated bookings', count),
-          if ((record['creditedAmount'] as num?) case final credited? when credited > 0)
-            _detailLine('Bank credited', '₹${NumberFormat('#,##0.00', 'en_IN').format(credited)}'),
-          _detailLine('Expected settlement', _displayDate(record['expectedSettlementDate'])),
-          _detailLine('Completed at', _displayDate(record['payoutCompletionDate'] ?? record['payoutDate'])),
-          _detailLine('Reversed at', _displayDate(record['reversalDate'])),
-          _detailLine('Provider reference', record['providerReference'] ?? record['reference'] ?? '-'),
-          _detailLine('UTR', record['utr'] ?? '-'),
-          _detailLine('Bank', '${record['bankName'] ?? '-'} •••• ${record['accountLast4'] ?? '-'}'),
-          if (record['failureReason'] != null) _detailLine('Failure / reversal', record['failureReason']),
-        ]),
-      )));
+}
 
-  String _payoutStatusLabel(String status, String rawStatus) => switch (rawStatus) {
-        'HELD' => 'On Hold',
-        'READY' => 'Eligible',
-        'PROCESSING' || 'UNKNOWN' => 'Processing',
-        'COMPLETED' => 'Completed',
-        'REVERSED' => 'Reversed',
-        'FAILED' => 'Failed',
-        _ => status == 'success'
-            ? 'Completed'
-            : status == 'failed'
-                ? 'Failed'
-                : 'Pending',
-      };
+class PayoutSettlementDetailsScreen extends StatelessWidget {
+  const PayoutSettlementDetailsScreen({super.key, required this.record});
+  final Map<String, dynamic> record;
+
+  String _money(dynamic value) => NumberFormat('#,##0.00', 'en_IN')
+      .format((value as num?)?.toDouble() ?? 0);
+
+  String _date(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    return parsed == null ? '-' : formatIndiaDateTime(parsed, 'd MMM yyyy, hh:mm a');
+  }
 
   String _holdReason(String reason) => switch (reason.toUpperCase()) {
         'SETTLEMENT_PROVIDER_DISABLED' =>
@@ -483,17 +459,288 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
         _ => 'This settlement is on hold for review.',
       };
 
-  Widget _detailLine(String label, dynamic value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Text(label, style: _text(14, color: Colors.grey.shade700))),
-      Expanded(child: Text(value?.toString() ?? '-', textAlign: TextAlign.right, style: _text(14, bold: true))),
-    ]),
-  );
+  Widget _card(Widget child, {Color color = Colors.white, EdgeInsets? padding}) =>
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFD5DADA))),
+        child: child,
+      );
 
-  String _displayDate(dynamic value) {
-    final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null ? '-' : formatIndiaDateTime(date, 'd MMM yyyy, hh:mm a');
+  Widget _line(String label, dynamic value, {Color? valueColor, bool bold = false}) =>
+      Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text(label, style: _text(15, bold: bold))),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Text(value?.toString() ?? '-',
+                    textAlign: TextAlign.right,
+                    style: _text(15,
+                        bold: bold, color: valueColor ?? const Color(0xFF202020))))
+          ]));
+
+  Widget _chip(String label, Color color,
+          {double fontSize = 11.5, double horizontalPadding = 12}) =>
+      Container(
+          padding:
+              EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 5),
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(20)),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: _text(fontSize, bold: true, color: Colors.white),
+          ));
+
+  Widget _venueChip() {
+    final gst = record['isGstRegistered'];
+    final Widget chip;
+    if (gst == true) {
+      chip = _chip('GST Registered Venue', _purple,
+          fontSize: 11, horizontalPadding: 11);
+    } else if (gst == false) {
+      chip = _chip('Non-GST Registered Venue', const Color(0xFFFF5757),
+          fontSize: 11, horizontalPadding: 11);
+    } else {
+      chip = _chip('Venue classification unavailable', const Color(0xFF8A8A8A),
+          fontSize: 11, horizontalPadding: 11);
+    }
+    return FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: chip);
+  }
+
+  String _formatPercent(num percent) {
+    final value = percent.toDouble();
+    if ((value - value.roundToDouble()).abs() < 0.005) {
+      return value.round().toString();
+    }
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Widget _breakdownLine(
+    String label,
+    dynamic value, {
+    Color? valueColor,
+    bool bold = false,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: _text(14, bold: bold),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            value?.toString() ?? '-',
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.right,
+            style: _text(14,
+                bold: bold, color: valueColor ?? const Color(0xFF202020)),
+          ),
+        ]),
+      );
+
+  Widget _gstBreakdownRow(
+    BuildContext context, {
+    required bool gstRegistered,
+    required String value,
+  }) {
+    const heading = 'GST on Commission (18%):';
+    final message = gstRegistered
+        ? '$heading GST is charged on the ACTIV Platform '
+            'Service Fee (Commission). GST-registered venues may claim this '
+            'amount as Input Tax Credit (ITC), subject to applicable GST laws.'
+        : '$heading GST is charged on the ACTIV Platform '
+            'Service Fee (Commission). Since this venue is not registered '
+            'under GST, this amount is not eligible for Input Tax Credit (ITC).';
+    final richMessage = TextSpan(children: [
+      const TextSpan(
+          text: heading, style: TextStyle(fontWeight: FontWeight.w700)),
+      TextSpan(text: message.substring(heading.length)),
+    ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: Text(
+                'GST on Commission (18%)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _text(14),
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => showDialog<void>(
+                context: context,
+                barrierColor: Colors.black54,
+                builder: (dialogContext) => Dialog(
+                  backgroundColor: Colors.transparent,
+                  insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 18),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1ECF6),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          gstRegistered
+                              ? 'GST Registered Venue'
+                              : 'Non-GST Registered Venue',
+                          style: _text(20, bold: true),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          richMessage,
+                          style: _text(15).copyWith(height: 1.45),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF6D4CB3),
+                            backgroundColor: const Color(0xFFE7DDF2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            textStyle: _text(15),
+                          ),
+                          child: const Text('Close'),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+              child: const Icon(Icons.info_outline, color: _purple, size: 18),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Text(value, style: _text(14, color: _purple)),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = record['status']?.toString().toLowerCase() ?? 'pending';
+    final statusColor = status == 'success'
+        ? const Color(0xFF12D000)
+        : status == 'failed'
+            ? const Color(0xFFFF5757)
+            : const Color(0xFFE39700);
+    final amount = (record['amount'] as num?)?.toDouble() ?? 0;
+    final commission = (record['commission'] as num?)?.toDouble() ?? 0;
+    final adjustments = (record['adjustments'] as num?)?.toDouble() ?? 0;
+    final credited = (record['creditedAmount'] as num?)?.toDouble() ?? 0;
+    final grossAmount = (record['grossBookingAmount'] as num?)?.toDouble() ??
+        (amount + commission);
+    final num? rawCommissionPercent = record['commissionPercent'] is num
+        ? record['commissionPercent'] as num
+        : (grossAmount > 0 && commission > 0)
+            ? (commission / grossAmount) * 100
+            : null;
+    final commissionLabel = rawCommissionPercent != null
+        ? ' (${_formatPercent(rawCommissionPercent)}%)'
+        : '';
+    final hasGstAmount = record['gstOnCommission'] is num;
+    final gstValueText = hasGstAmount
+        ? '-  ₹${_money(record['gstOnCommission'])}'
+        : '-';
+    return _shell(
+        context,
+        'Transaction Details',
+        ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+          _card(
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _chip(_payoutStatusLabel(status), statusColor,
+                      fontSize: 12, horizontalPadding: 16),
+                  const SizedBox(width: 8),
+                  Flexible(child: _venueChip()),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(credited > 0 ? 'Amount Received' : 'Settlement Amount',
+                  style: _text(12)),
+              const SizedBox(height: 2),
+              Text('₹${_money(credited > 0 ? credited : amount)}',
+                  style: _text(24, bold: true)),
+              const SizedBox(height: 10),
+              Text('Payout Date', style: _text(12, bold: true)),
+              const SizedBox(height: 2),
+              Text(_date(record['payoutDate'] ?? record['expectedSettlementDate']),
+                  style: _text(12)),
+            ]),
+            color: Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          ),
+          _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Payout Breakdown', style: _text(16, bold: true)),
+            const SizedBox(height: 8),
+            _breakdownLine('Total Booking Amount', '+  ₹${_money(grossAmount)}',
+                valueColor: const Color(0xFF12C900)),
+            _breakdownLine('ACTIV Commission$commissionLabel', '-  ₹${_money(commission)}',
+                valueColor: const Color(0xFFFF5757)),
+            _gstBreakdownRow(
+              context,
+              gstRegistered: record['isGstRegistered'] == true,
+              value: gstValueText,
+            ),
+            if (adjustments != 0)
+              _breakdownLine('Adjustments', '₹${_money(adjustments)}',
+                  valueColor: _purple),
+            const Divider(color: Color(0xFF8BC48B)),
+            _breakdownLine('Net Received', credited > 0 ? '₹${_money(credited)}' : '-',
+                bold: true),
+          ])),
+          _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Payout & Settlement Details', style: _text(20, bold: true)),
+            const SizedBox(height: 8),
+            _line('Status', _payoutStatusLabel(status)),
+            _line('Expected settlement', _date(record['expectedSettlementDate'])),
+            _line('Completed at', _date(record['payoutCompletionDate'] ?? record['payoutDate'])),
+            _line('Reversed at', _date(record['reversalDate'])),
+            _line('Allocated bookings', record['allocatedBookingCount'] ?? 0),
+            _line('Provider reference', record['providerReference'] ?? record['reference'] ?? '-'),
+            _line('UTR', record['utr'] ?? '-'),
+            _line('Bank', '${record['bankName'] ?? '-'} •••• ${record['accountLast4'] ?? '-'}'),
+            if (record['holdReason'] != null)
+              _line('Why it is on hold', _holdReason(record['holdReason'].toString())),
+            if (record['failureReason'] != null)
+              _line('Failure / reversal', record['failureReason']),
+          ])),
+        ]),
+        action: const SizedBox(width: 30));
   }
 }
 
@@ -850,9 +1097,13 @@ class _PayoutTransactionDetailsScreenState
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
           color: color ??
-              (value == 'success' ? Colors.green : const Color(0xFFE19400)),
+              (_payoutStatusLabel(value) == 'Success'
+                  ? const Color(0xFF12D000)
+                  : _payoutStatusLabel(value) == 'Failed'
+                      ? const Color(0xFFFF5757)
+                      : const Color(0xFFE39700)),
           borderRadius: BorderRadius.circular(22)),
-      child: Text(value == 'success' ? 'Success' : value.toString(),
+      child: Text(color == null ? _payoutStatusLabel(value) : value.toString(),
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,

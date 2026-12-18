@@ -94,6 +94,14 @@ export class PayoutsService {
           (SELECT count(DISTINCT allocation.booking_id)::int
             FROM settlement_allocations allocation
             WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) allocated_booking_count,
+          (SELECT CASE WHEN count(DISTINCT allocation.venue_id) = 1 THEN bool_and(
+              NULLIF(trim(legal.gst_number), '') IS NOT NULL AND
+              NULLIF(trim(legal.gstin_doc_url), '') IS NOT NULL AND
+              COALESCE(legal.gst_pending_review, false) = false
+            ) ELSE NULL END
+            FROM settlement_allocations allocation
+            LEFT JOIN partner_venue_legal_documents legal ON legal.venue_id = allocation.venue_id
+            WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) venue_gst_registered,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
             WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) payout_at,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
@@ -121,7 +129,7 @@ export class PayoutsService {
         SELECT payout.id, payout.partner_id, 'manual', payout.reference,
           payout.amount_paise, CASE payout.status
             WHEN 'SUCCESS' THEN 'success' WHEN 'FAILED' THEN 'failed' ELSE 'pending' END,
-          payout.status::text, payout.payout_date, NULL::text, 0,
+          payout.status::text, payout.payout_date, NULL::text, 0, NULL::boolean,
           payout.payout_date, NULL::timestamptz, NULL::text, NULL::text,
           payout.failure_reason, bank.bank_name,
           COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint,
@@ -131,6 +139,7 @@ export class PayoutsService {
         UNION ALL
         SELECT b.id, v.partner_id, 'booking', b.booking_reference,
           b.total_paise, 'pending', 'PENDING', b.created_at, NULL::text, 0,
+          NULL::boolean,
           NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text,
           NULL::text, NULL::text, NULL::text, 0::bigint, 0::bigint, 0::bigint
         FROM bookings b
@@ -163,6 +172,10 @@ export class PayoutsService {
         rawStatus: row.raw_status,
         holdReason: row.hold_reason,
         allocatedBookingCount: Number(row.allocated_booking_count ?? 0),
+        isGstRegistered:
+          row.venue_gst_registered == null
+            ? null
+            : Boolean(row.venue_gst_registered),
         settlementAmount: Number(row.amount_paise) / 100,
         creditedAmount: Number(row.credited_paise ?? 0) / 100,
         expectedSettlementDate: row.expected_at,

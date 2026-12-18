@@ -120,6 +120,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('payout cards use normalized Success, Pending and Failed labels',
+      (tester) async {
+    await show(
+        tester,
+        PayoutHistoryScreen(
+            client: MockClient((_) async => history([
+                  {
+                    ...record,
+                    'status': 'success',
+                    'rawStatus': 'COMPLETED',
+                    'payoutDate': '2026-10-10T09:00:00Z',
+                  },
+                  {
+                    ...record,
+                    'status': 'pending',
+                    'rawStatus': 'HELD',
+                    'payoutDate': '2026-10-09T09:00:00Z',
+                  },
+                  {
+                    ...record,
+                    'status': 'failed',
+                    'rawStatus': 'REVERSED',
+                    'payoutDate': '2026-10-08T09:00:00Z',
+                  },
+                ])),
+            initialRange: range));
+    expect(find.text('Success'), findsOneWidget);
+    expect(find.text('Pending'), findsNWidgets(2));
+    expect(find.text('Failed'), findsNWidgets(2));
+    expect(find.text('Processing'), findsNothing);
+    expect(find.text('On Hold'), findsNothing);
+    expect(find.text('Completed'), findsNothing);
+    expect(find.text('Reversed'), findsNothing);
+  });
+
+  testWidgets('aggregate payout opens full transaction details page',
+      (tester) async {
+    await show(
+        tester,
+        PayoutHistoryScreen(
+            client: MockClient((_) async => history([
+                  {
+                    ...record,
+                    'source': 'automated',
+                    'status': 'pending',
+                    'rawStatus': 'HELD',
+                    'amount': 2560,
+                    'commission': 640,
+                    'adjustments': 0,
+                    'allocatedBookingCount': 3,
+                    'isGstRegistered': true,
+                    'expectedSettlementDate': '2026-12-18T21:00:00Z',
+                    'bankName': 'HDFC Bank',
+                    'accountLast4': '1111',
+                  }
+                ])),
+            initialRange: range));
+    await tester.tap(find.text('10 Oct 2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction Details'), findsOneWidget);
+    expect(find.text('Payout & Settlement Details'), findsOneWidget);
+    expect(find.text('GST Registered Venue'), findsOneWidget);
+    expect(find.text('Payout details'), findsNothing);
+    expect(find.text('₹2,560.00'), findsOneWidget);
+    expect(find.textContaining('640.00'), findsOneWidget);
+    expect(find.text('Allocated bookings'), findsOneWidget);
+  });
+
   testWidgets('range Save reloads and cancellation preserves filters',
       (tester) async {
     var requests = 0;
