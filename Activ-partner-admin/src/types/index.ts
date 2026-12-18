@@ -81,8 +81,6 @@ export interface Category {
   order: number;
   createdAt: string;
   updatedAt: string;
-  bookingConfigDefaultsJson?: string;
-  bookingConfigRestrictionsJson?: string;
 }
 
 export type QuestionType = 'text' | 'textarea' | 'number' | 'number_stepper' | 'select' | 'multiselect' | 'radio' | 'checkbox' | 'file' | 'date';

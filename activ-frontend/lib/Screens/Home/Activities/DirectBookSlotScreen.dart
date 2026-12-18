@@ -18,8 +18,7 @@ const _purple = Color(0xFFA536F5);
 const _border = Color(0xFFDCE2E5);
 const _lime = Color(0xFFD8F34A);
 
-PageRoute<T> _slideRoute<T>({required WidgetBuilder builder}) =>
-    PageRouteBuilder<T>(
+PageRoute<T> _slideRoute<T>({required WidgetBuilder builder}) => PageRouteBuilder<T>(
       pageBuilder: (context, _, __) => builder(context),
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 200),
@@ -63,7 +62,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
   late DateTime _selectedDate;
   late String _selectedCourt;
   final List<_BookableSlot> _selectedSlots = [];
-  final bool _saving = false;
+  bool _saving = false;
   bool _loadingSlots = false;
   String? _slotError;
   List<_BookableSlot>? _serverSlots;
@@ -79,9 +78,8 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
       widget.activity.activityId;
 
   List<String> get _courts {
-    if (_serverCourts != null && _serverCourts!.isNotEmpty) {
+    if (_serverCourts != null && _serverCourts!.isNotEmpty)
       return _serverCourts!;
-    }
     final count = int.tryParse(widget.activity.numberOfCourt) ??
         int.tryParse(widget.activityData['numberOfCourt']?.toString() ?? '') ??
         int.tryParse(
@@ -99,9 +97,8 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
   }
 
   List<_BookableSlot> get _slots {
-    if (_serverSlots != null) {
+    if (_serverSlots != null)
       return _serverSlots!.where((slot) => !_hasEnded(slot)).toList();
-    }
     final day = DateFormat('EEEE').format(_selectedDate).toLowerCase();
     final raw = _readTimingForSelectedActivity();
     final matches = <_BookableSlot>[];
@@ -538,8 +535,6 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
           date: _selectedDate,
           court: _courtLabel,
           slots: _selectedSlots.map((slot) => slot.label).toList(),
-          bookingConfig: Map<String, dynamic>.from(
-              widget.activityData['bookingConfig'] as Map? ?? const {}),
           onReserve: (participant) async {
             if (_selectedSlots.isEmpty || chosenSlots.any(_hasEnded)) {
               throw Exception(
@@ -565,10 +560,6 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
               'paymentStatus': 'PAID',
               'participantName': participant['participantName']!,
               'participantPhone': participant['participantPhone']!,
-              'participantCount':
-                  int.parse(participant['participantCount'] ?? '1'),
-              'resourceQuantity':
-                  int.parse(participant['resourceQuantity'] ?? '1'),
               if (participant['participantEmail']?.isNotEmpty == true)
                 'participantEmail': participant['participantEmail']!,
             };
@@ -685,9 +676,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
           .map((slot) => '${slot['startTime']}|${slot['endTime']}')
           .toSet();
       if (expected.length != savedSlots.length ||
-          !savedSlots.containsAll(expected)) {
-        return null;
-      }
+          !savedSlots.containsAll(expected)) return null;
       return Map<String, dynamic>.from(matches.first);
     } catch (_) {
       // An unsuccessful lookup must never be treated as a confirmed booking.
@@ -751,7 +740,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
                 title: const Text('Payment details'),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
                   DropdownButtonFormField<String>(
-                      initialValue: method,
+                      value: method,
                       decoration:
                           const InputDecoration(labelText: 'Payment method'),
                       items: const [
@@ -763,7 +752,7 @@ class _DirectBookSlotScreenState extends State<DirectBookSlotScreen>
                       onChanged: (value) =>
                           setDialogState(() => method = value ?? method)),
                   DropdownButtonFormField<String>(
-                      initialValue: status,
+                      value: status,
                       decoration:
                           const InputDecoration(labelText: 'Payment status'),
                       items: const [
@@ -1043,7 +1032,6 @@ class _WalkInParticipantScreen extends StatefulWidget {
     this.court = '',
     this.date,
     this.onReserve,
-    this.bookingConfig = const {},
   });
 
   final List<String> slots;
@@ -1051,7 +1039,6 @@ class _WalkInParticipantScreen extends StatefulWidget {
   final String court;
   final DateTime? date;
   final Future<dynamic> Function(Map<String, String> participant)? onReserve;
-  final Map<String, dynamic> bookingConfig;
 
   @override
   State<_WalkInParticipantScreen> createState() =>
@@ -1063,8 +1050,6 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
   late final TextEditingController _name;
   late final TextEditingController _phone;
   late final TextEditingController _email;
-  late final TextEditingController _participantCount;
-  late final TextEditingController _resourceQuantity;
   bool _showValidation = false;
   bool _saving = false;
   String? _error;
@@ -1075,10 +1060,6 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
     _name = TextEditingController();
     _phone = TextEditingController();
     _email = TextEditingController();
-    _participantCount = TextEditingController(
-        text: '${widget.bookingConfig['minParticipants'] ?? 1}');
-    _resourceQuantity = TextEditingController(
-        text: '${widget.bookingConfig['minResourceQuantity'] ?? 1}');
   }
 
   @override
@@ -1086,8 +1067,6 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
     _name.dispose();
     _phone.dispose();
     _email.dispose();
-    _participantCount.dispose();
-    _resourceQuantity.dispose();
     super.dispose();
   }
 
@@ -1154,8 +1133,6 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
       'participantName': _name.text.trim(),
       'participantPhone': '+91$digits',
       'participantEmail': _email.text.trim(),
-      'participantCount': _participantCount.text.trim(),
-      'resourceQuantity': _resourceQuantity.text.trim(),
     };
 
     if (widget.onReserve == null) {
@@ -1414,57 +1391,6 @@ class _WalkInParticipantScreenState extends State<_WalkInParticipantScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 18),
-                      Row(children: [
-                        Expanded(
-                            child: TextFormField(
-                          controller: _participantCount,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
-                          decoration: _input(hint: 'Participants')
-                              .copyWith(labelText: 'Participants'),
-                          validator: (value) {
-                            final count = int.tryParse(value ?? '');
-                            final min = int.tryParse(
-                                    '${widget.bookingConfig['minParticipants'] ?? 1}') ??
-                                1;
-                            final max = int.tryParse(
-                                    '${widget.bookingConfig['maxParticipants'] ?? 1000000}') ??
-                                1000000;
-                            return count == null || count < min || count > max
-                                ? 'Use $min–$max'
-                                : null;
-                          },
-                        )),
-                        const SizedBox(width: 12),
-                        Expanded(
-                            child: TextFormField(
-                          controller: _resourceQuantity,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
-                          decoration: _input(hint: 'Resources').copyWith(
-                              labelText: widget
-                                      .bookingConfig['resourceLabelPlural']
-                                      ?.toString() ??
-                                  'Resources'),
-                          validator: (value) {
-                            final count = int.tryParse(value ?? '');
-                            final min = int.tryParse(
-                                    '${widget.bookingConfig['minResourceQuantity'] ?? 1}') ??
-                                1;
-                            final max = int.tryParse(
-                                    '${widget.bookingConfig['maxResourceQuantity'] ?? 1000000}') ??
-                                1000000;
-                            return count == null || count < min || count > max
-                                ? 'Use $min–$max'
-                                : null;
-                          },
-                        )),
-                      ]),
                       if (_error != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 14),
@@ -2076,9 +2002,8 @@ class _WalkInReservationDetailsScreenState
             .timeout(const Duration(seconds: 35));
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final json = jsonDecode(res.body);
-          if (json['data'] is Map) {
+          if (json['data'] is Map)
             data = Map<String, dynamic>.from(json['data']);
-          }
         }
       }
       if (data == null &&
@@ -2687,12 +2612,11 @@ class _WalkInReviewScreenState extends State<_WalkInReviewScreen> {
       setState(() => _confirming = false);
       Navigator.pop(context, result);
     } catch (error) {
-      if (mounted) {
+      if (mounted)
         setState(() {
           _confirming = false;
           _error = error.toString().replaceFirst('Exception: ', '');
         });
-      }
     }
   }
 

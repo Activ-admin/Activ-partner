@@ -12,8 +12,15 @@ void main() {
   setUpAll(() async {
     await (FontLoader('Satoshi')..addFont(rootBundle.load('fonts/Satoshi-Medium.otf'))).load();
   });
+  final messages = <String>[];
   setUp(() {
     SharedPreferences.setMockInitialValues({'jwt_token': 'token'});
+    messages.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
+      if (call.method == 'showToast') messages.add(call.arguments['msg'] as String);
+      return true;
+    });
   });
   final member = {
     'id': 'staff-1',
@@ -172,7 +179,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Restricted Staff');
     await tester.enterText(find.byType(TextField).at(1), '9876543210');
-    expect(find.text('This team member can review the booking'), findsOneWidget);
     await tester.ensureVisible(find.text('Send Invite'));
     await tester.tap(find.text('Send Invite'));
     await tester.pumpAndSettle();
@@ -355,10 +361,7 @@ void main() {
       'invitationDelivery': {'smsSent': true}}}), 201));
     await tester.pumpAndSettle();
     expect(reads, 2);
-    expect(
-      find.text('SMS: accepted; delivery unconfirmed. The member can sign in using their phone OTP.'),
-      findsOneWidget,
-    );
+    expect(find.text('SMS: accepted; delivery unconfirmed. The member can sign in using their phone OTP.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

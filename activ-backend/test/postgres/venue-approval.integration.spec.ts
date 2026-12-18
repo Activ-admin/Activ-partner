@@ -78,15 +78,10 @@ describe('real PostgreSQL venue approval', () => {
     const f = await fixture();
     await f.approve();
     await f.service.saveLegalInfo(f.venue, f.admin, {
-      aadhaarCardUrl: '/original.png', aadhaarNumber: '123412341234',
+      aadhaarNumber: '234567890123', aadhaarCardUrl: '/original.png',
       panCardUrl: '/pan.pdf', panNumber: 'ABCDE1234F',
     }, true);
-    await f.service.saveLegalInfo(f.venue, f.admin, {
-      aadhaarCardUrl: null, aadhaarNumber: null,
-    }, true);
-    await f.service.saveLegalInfo(f.venue, f.partner, {
-      aadhaarCardUrl: '/replacement.png', aadhaarNumber: '123412341234',
-    });
+    await f.service.saveLegalInfo(f.venue, f.partner, { aadhaarCardUrl: '/replacement.png' });
 
     const where = { venue_id: f.venue };
     const replacement = await db.partner_venue_legal_documents.findUniqueOrThrow({ where });

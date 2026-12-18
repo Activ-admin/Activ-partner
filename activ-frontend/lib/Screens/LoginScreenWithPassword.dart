@@ -1,3 +1,4 @@
+import 'dart:developer';
 import 'dart:io';
 
 import 'package:activ_app/Screens/LoginScreen.dart';
@@ -7,13 +8,18 @@ import 'package:activ_app/Style/constants_messages.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../Database/auth_service.dart';
+import '../Database/database_service.dart';
 import '../Style/app_size.dart';
 import '../Utills/common_utilities.dart';
+import '../api_calling/api_request.dart';
 import 'CommonCode.dart';
 import 'ForgotPasswordScreen.dart';
+import 'ListActivityTypeScreen.dart';
+import 'MobileNumberFormatter.dart';
 import 'OTPVerificationScreen.dart';
 import 'onboarding_widgets.dart';
 
@@ -147,7 +153,7 @@ class _State extends State<LoginScreenWithPassword> {
                                         child: getText('Login to your account')),
 
                                    // getSubText('We’ll send you a verification code'),
-                              
+
                                     getEmailText(),
                                     getEmailField(context),
 
@@ -599,7 +605,7 @@ class _State extends State<LoginScreenWithPassword> {
 
   bool validation(BuildContext context)
   {
-    
+
     String input = emailController.text.trim();
 
     if (input.isEmpty) {

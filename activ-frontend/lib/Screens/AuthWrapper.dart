@@ -154,9 +154,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       if (!hasToken) {
         if (stack.isNotEmpty &&
             stack.every(SessionNavigation.isPublic) &&
-            _restoreStack(stack)) {
-          return;
-        }
+            _restoreStack(stack)) return;
         _finish(const GetStartedScreen());
         return;
       }
@@ -279,9 +277,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
       final needsReviewRefresh = apiIsProfileComplete &&
           !apiIsActive &&
           stack.any((entry) => entry['page'] == 'submitted');
-      if (!needsReviewRefresh && stack.isNotEmpty && _restoreStack(stack)) {
+      if (!needsReviewRefresh && stack.isNotEmpty && _restoreStack(stack))
         return;
-      }
 
       if (!apiIsProfileComplete) {
         _finish(TellUsAboutScreen());

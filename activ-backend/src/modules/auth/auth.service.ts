@@ -970,9 +970,6 @@ export class AuthService {
           const legal = venue.partner_venue_legal_documents;
           const verified = venue.review_status === VenueStatus.APPROVED ||
             (!venue.review_status && venue.status === 'PUBLISHED');
-          // Older approvals wrote GST only to the partner profile. Use that
-          // approved value to repair an older venue projection on read, but
-          // do not resurrect a document explicitly removed afterwards.
           const gstProjectionStale = Boolean(approvedGst?.document_url) &&
             (!legal?.updated_at || !approvedGst?.reviewed_at ||
               legal.updated_at <= approvedGst.reviewed_at);

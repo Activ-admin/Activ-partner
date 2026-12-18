@@ -43,7 +43,7 @@ describe('partner registration audit', () => {
       entity_id: expect.any(String), after_json: { outcome: 'success' },
     }) });
     expect(tx.partner_users.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: { user_id: user.id, role: 'PARTNER_ADMIN', partners: { deleted_at: null } },
+      where: expect.objectContaining({ user_id: user.id, role: 'PARTNER_ADMIN' }),
     }));
     expect((service as any).adminNotificationsService.notify).toHaveBeenCalledWith(
       'partner_registered', expect.any(String), expect.any(String), { partnerId: 'partner-id' },

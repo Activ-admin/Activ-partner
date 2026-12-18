@@ -78,9 +78,7 @@ class SharedPreference
       final payload = jsonDecode(utf8.decode(base64Url.decode(
           base64Url.normalize(parts[1]))));
       if (payload is! Map || payload['sub'] is! String ||
-          (payload['sub'] as String).isEmpty) {
-        return null;
-      }
+          (payload['sub'] as String).isEmpty) return null;
       return '${payload['type'] ?? payload['role']}:${payload['sub']}';
     } catch (_) {
       return null;
@@ -92,7 +90,7 @@ class SharedPreference
     return SharedPreferences.getInstance();
   }
 
-  static Future<void> addStringToSF(String key, String value) async
+  static addStringToSF(String key, String value) async
   {
     if (key == 'jwt_token') {
       final nextAccount = _accountIdentity(value);
@@ -115,7 +113,7 @@ class SharedPreference
     await prefs.setString(key, value);
   }
 
-  static Future<String?> getStringValuesSF(String key) async
+  static getStringValuesSF(String key) async
   {
     if (isBrowserSession) {
       final value = readBrowserSession(key);
@@ -131,7 +129,7 @@ class SharedPreference
     //return Future.delayed(Duration(seconds: 2), () => stringValue);
   }
 
-  static Future<void> clearSF() async
+  static clearSF() async
   {
     if (isBrowserSession) {
       clearBrowserSession();
@@ -141,7 +139,7 @@ class SharedPreference
     await prefs.clear();
   }
 
-  static Future<void> remove(String key) async
+  static remove(String key) async
   {
     if (key == 'jwt_token') {
       // Login clears the old token before the new account is authenticated.

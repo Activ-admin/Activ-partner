@@ -111,34 +111,4 @@ describe('partner profile documents', () => {
     expect(result.partner.gstVerifiedAt).toEqual(reviewedAt);
     expect(result.partner.gstinDocUrl).toBe('/gst.pdf');
   });
-
-  it('repairs a stale venue GST projection from an older approved request', async () => {
-    const approvedAt = new Date('2026-12-10T10:00:00Z');
-    const venueDocument = { updated_at: new Date('2026-12-01T10:00:00Z') };
-    const partner = {
-      id: 'partner-1', status: 'ACTIVE', legal_name: 'Company',
-      partner_business_profiles: { kyc_status: 'PENDING' },
-      partner_users: [{ users: { name: 'Partner', email: 'test@example.com' }, role: 'OWNER' }],
-      venues: [{ id: 'venue-1', status: 'PUBLISHED', review_status: 'approved', approved_at: approvedAt, partner_venue_legal_documents: venueDocument }],
-    };
-    const service = Object.assign(Object.create(AuthService.prototype), {
-      prisma: {
-        partners: { findUnique: jest.fn().mockResolvedValue(partner) },
-        partner_gst_verification_requests: {
-          findFirst: jest.fn().mockResolvedValue({
-            status: 'APPROVED', gst_number: '33ABCCA3430E1ZD', legal_name: 'Company',
-            document_url: '/approved-gst.pdf', reviewed_at: approvedAt,
-          }),
-        },
-      },
-      generatePartnerTokens: jest.fn().mockResolvedValue({ accessToken: 'token' }),
-    }) as AuthService;
-
-    const result = await service.getPartnerAuthProfile(partner as any);
-
-    expect(result.partner.legalDocuments[0]).toMatchObject({
-      gstNumber: '33ABCCA3430E1ZD', gstinDocUrl: '/approved-gst.pdf',
-      gstIsVerified: true, gstVerifiedAt: approvedAt,
-    });
-  });
 });

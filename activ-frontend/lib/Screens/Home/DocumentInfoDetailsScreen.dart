@@ -38,7 +38,7 @@ class _State extends State<DocumentInfoDetailsScreen> {
     loadShimmer();
   }
 
-  Future<void> getData() async
+  getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     setState(() {});

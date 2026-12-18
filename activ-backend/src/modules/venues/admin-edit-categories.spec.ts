@@ -31,8 +31,7 @@ function fixture() {
   const cloud = {
     uploadFiles: jest.fn(async (files: Express.Multer.File[]) => files.map((file) => `https://media.test/${file.originalname}`)),
   };
-  const service = new VenuesService(null as any, questions as any,
-    { notify: jest.fn().mockResolvedValue(undefined) } as any, null as any,
+  const service = new VenuesService(null as any, questions as any, { notify: jest.fn() } as any, null as any,
     null as any, prisma as any, null as any);
   const controller = new VenuesController(service, cloud as any);
   const photos = [0, 1, 2, 3].map((index) => ({

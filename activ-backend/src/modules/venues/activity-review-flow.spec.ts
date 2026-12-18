@@ -10,10 +10,10 @@ describe('post-onboarding activity review', () => {
     const service = Object.assign(Object.create(VenuesService.prototype), { prisma }) as VenuesService;
     await service.findPendingActivities({ skip: 15, limit: 15 } as any, status);
     const where = {
+      venues: { deleted_at: null },
       ...(status === 'all'
         ? { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } }
         : { status: status.toUpperCase() }),
-      venues: { deleted_at: null },
     };
     expect(prisma.partner_venue_services.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 15, take: 15 }));
     expect(prisma.partner_venue_services.count).toHaveBeenCalledWith({ where });

@@ -8,11 +8,7 @@ describe('venue deletion', () => {
       venues: { update: jest.fn(), delete: jest.fn() },
     };
     const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
-    const service = Object.assign(Object.create(VenuesService.prototype), {
-      prisma,
-      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
-      partnerEmailService: { send: jest.fn().mockResolvedValue(true) },
-    }) as VenuesService;
+    const service = Object.assign(Object.create(VenuesService.prototype), { prisma, partnerEmailService: { send: jest.fn().mockResolvedValue(true) }, notificationsService: { notify: jest.fn().mockResolvedValue(undefined) } }) as VenuesService;
     return { tx, prisma, service };
   };
   const admin = { id: 'admin', role: 'admin' };

@@ -88,11 +88,8 @@ void main() {
     // 3. Now on "Reserve Walk-In Slot" screen
     expect(find.text('Reserve Walk-In Slot'), findsOneWidget);
 
-    final textFields = find.descendant(
-      of: find.byType(Form),
-      matching: find.byType(TextFormField),
-    );
-    expect(textFields, findsNWidgets(5));
+    final textFields = find.byType(TextFormField);
+    expect(textFields, findsNWidgets(3));
 
     // Enter valid name and 10-digit phone
     await tester.enterText(textFields.at(0), 'nikhil');

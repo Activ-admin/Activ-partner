@@ -77,8 +77,8 @@ export function assertCategoryApprovesBookingConfig(
       throw new BadRequestException(
         `The activity category has not approved this ${label}`,
       );
+    }
   }
-}
 
 const hasConfiguredAvailability = (availability: any): boolean => {
   if (Array.isArray(availability)) {
@@ -3988,7 +3988,7 @@ export class VenuesService {
             throw new ConflictException("Booking configuration cannot change while future bookings or active holds exist");
         }
         await tx.partner_venue_services.update(serviceUpdate);
-      });
+    });
     } else {
       await this.prisma.partner_venue_services.update(serviceUpdate);
     }
@@ -6385,17 +6385,17 @@ export class VenuesService {
                       status: { in: ["HELD", "PAYMENT_PROCESSING"] },
                       expires_at: { gt: new Date() },
                     },
-                  },
+              },
                   select: { inventory_quantity: true },
                 })
               : tx.booking_attempts.findMany({
-                  where: {
-                    slot_id: normalizedSlot.id,
-                    status: { in: ["HELD", "PAYMENT_PROCESSING"] },
-                    expires_at: { gt: new Date() },
-                  },
+              where: {
+                slot_id: normalizedSlot.id,
+                status: { in: ["HELD", "PAYMENT_PROCESSING"] },
+                expires_at: { gt: new Date() },
+              },
                   select: { quantity: true },
-                }),
+            }),
             tx.partner_walk_in_reservations.findMany({
               where: {
                 facility_id: normalizedSlot.facility_id,
@@ -6509,18 +6509,18 @@ export class VenuesService {
       });
       if (!service.booking_config_enabled ||
           (service.booking_mode === "EXCLUSIVE_RESOURCE" && !!dto.court)) {
-        for (const res of existing) {
-          for (const newSlot of requestedSlots) {
-            if (
-              newSlot.startsAt < res.ends_at &&
-              newSlot.endsAt > res.starts_at
-            ) {
-              throw new ConflictException(
-                "One or more selected slots are already walk-in reserved",
-              );
-            }
+      for (const res of existing) {
+        for (const newSlot of requestedSlots) {
+          if (
+            newSlot.startsAt < res.ends_at &&
+            newSlot.endsAt > res.starts_at
+          ) {
+            throw new ConflictException(
+              "One or more selected slots are already walk-in reserved",
+            );
           }
         }
+      }
       }
       return Promise.all(
         requestedSlots.map((slot) =>

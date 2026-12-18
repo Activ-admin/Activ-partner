@@ -91,6 +91,7 @@ void main() {
       ];
 
       List<XFile>? updatedPhotos;
+      List<Uint8List>? updatedBytes;
       int? updatedCover;
 
       await tester.pumpWidget(
@@ -101,6 +102,7 @@ void main() {
             currentCategory: const {'id': 'gym', 'name': 'Gym'},
             onPhotosChanged: (imgs, bts, cov) {
               updatedPhotos = imgs;
+              updatedBytes = bts;
               updatedCover = cov;
             },
           ),

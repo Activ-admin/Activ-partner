@@ -125,10 +125,9 @@ class _State extends State<AddActivitySubmitReviewScreen> {
         ),
       );
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Unable to save draft progress. Please retry.')));
-      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

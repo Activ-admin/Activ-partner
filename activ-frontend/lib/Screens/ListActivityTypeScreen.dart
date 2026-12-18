@@ -38,7 +38,7 @@ class _State extends State<ListActivityTypeScreen> {
   int page = 1;
   String noDataFound = NO_DATA_FOUND;
   ScrollController scrollController = ScrollController();
-  final TextEditingController _searchController = TextEditingController();
+  TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'All';
 
   static const List<String> _filterLabels = [
@@ -177,7 +177,7 @@ class _State extends State<ListActivityTypeScreen> {
       }
     } catch (e) {
       CommonUtilities.showLog("Error fetching categories: $e");
-      if (!mounted) return;
+      if (!mounted) return null;
       setState(() => isShimmerLoading = false);
     }
   }
@@ -270,6 +270,10 @@ class _State extends State<ListActivityTypeScreen> {
         ? ownerPhone
         : venueContactRaw.replaceAll("-", "");
 
+    // Read commission percentage saved from VenueScreen
+    final commissionStr = checkString(storedValues[7]);
+    final double commissionPct = double.tryParse(commissionStr) ?? 0.0;
+
     // Read selected amenities from CustomerPlacesOffer
     final placeOfferStr = checkString(storedValues[8]);
     List<String> amenities = [];
@@ -318,6 +322,7 @@ class _State extends State<ListActivityTypeScreen> {
         "phone": ownerPhone,
         "venuePhone": venuePhone,
         "amenities": amenities,
+        "commission": commissionPct,
       };
       final response = existingVenueId.isEmpty
           ? await (widget.client?.post(
@@ -891,7 +896,7 @@ class _State extends State<ListActivityTypeScreen> {
 
   /// Image Layout.
   Widget getImage(VenueTypeModel model, BuildContext context) {
-    return SizedBox(
+    return Container(
       width: 72,
       height: 72,
       child: _activityArtwork(model),

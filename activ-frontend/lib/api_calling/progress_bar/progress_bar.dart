@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 class ProgressBar {
   /*============exit alert dialog============*/
-  Future<dynamic> showLoader(context) {
+  showLoader(context) {
     return showDialog(
           context: context,
           builder: (context) =>

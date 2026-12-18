@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:activ_app/Screens/Home/Activities/AddActivities/AddVenueTimingScreen.dart';
 import 'package:activ_app/Utills/slot_price_validation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -38,11 +39,23 @@ void main() {
     }
   });
 
+  String? toast;
   var requests = 0;
   setUp(() {
     SharedPreferences.setMockInitialValues({'jwt_token': 'session'});
     requests = 0;
+    toast = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
+      toast = call.arguments['msg'] as String?;
+      return true;
+    });
   });
+  tearDown(() => TestDefaultBinaryMessengerBinding
+      .instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+          const MethodChannel('PonnamKarthik/fluttertoast'), null));
 
   Map<String, String> slot([Map<String, String> changes = const {}]) => {
         'open': '09:00 AM',
@@ -149,8 +162,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(requests, 0);
-    expect(find.text('Time ranges for Mon must not overlap or repeat.'),
-        findsOneWidget);
+    expect(find.text('Time ranges for Mon must not overlap or repeat.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -180,7 +192,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(requests, greaterThan(0));
-    expect(find.byType(SnackBar), findsNothing);
+    expect(toast, isNull);
     expect(tester.takeException(), isNull);
   });
 }

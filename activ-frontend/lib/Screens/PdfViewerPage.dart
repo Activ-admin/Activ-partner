@@ -8,9 +8,9 @@ import 'CommonCode.dart';
 
 class PdfViewerPage extends StatefulWidget {
   final File pdfFile;
-  final String documentType;
+  String documentType = "";
 
-  const PdfViewerPage(this.pdfFile, this.documentType, {super.key});
+  PdfViewerPage(this.pdfFile, this.documentType, {super.key});
 
   @override
   _PdfViewerPageState createState() => _PdfViewerPageState();
@@ -22,7 +22,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
 
   @override
   Widget build(BuildContext context) {
-    
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: AppColors.white,
@@ -38,7 +38,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
                 color: AppColors.white,
               ),
             ),
-        
+
             /*To Set Bottom Header Color*/
             Align(
               alignment: Alignment.bottomCenter,

@@ -87,7 +87,7 @@ class _State extends State<AddVenuePhotoListViewScreen> {
     }
   }
 
-  Future<void> getData() async
+  getData() async
   {
     final raw = checkString(await SharedPreference.readStr("operate_value"));
     if (raw.isNotEmpty) {

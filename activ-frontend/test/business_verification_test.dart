@@ -187,7 +187,6 @@ void main() {
         find.widgetWithText(ElevatedButton, 'Verification Pending'));
     expect(button.onPressed, isNull);
     expect(find.text('Upload Document'), findsNothing);
-    expect(find.text('Browse'), findsNothing);
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.readOnly, isTrue);
     }

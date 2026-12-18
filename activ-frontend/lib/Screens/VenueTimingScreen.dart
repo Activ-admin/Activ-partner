@@ -1156,7 +1156,7 @@ class _VenueTimingScreenState extends State<VenueTimingScreen> {
     );
   }
 
-  void customAlertDialog(BuildContext context,String day, int index, String description)
+  customAlertDialog(BuildContext context,String day, int index, String description)
   {
     showDialog(
       context: context,

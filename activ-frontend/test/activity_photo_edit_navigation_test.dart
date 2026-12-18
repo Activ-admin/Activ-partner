@@ -145,9 +145,8 @@ void main() {
     final urls = images();
     final client = MockClient((request) async {
       if (request.method == 'DELETE') {
-        if (++calls == 1) {
+        if (++calls == 1)
           return http.Response('{"message":"Internal server error"}', 500);
-        }
         return pending.future;
       }
       return response(request.url.path.endsWith('/questions')

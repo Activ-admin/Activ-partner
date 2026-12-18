@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
 
@@ -38,7 +39,7 @@ class _State extends State<VenueOwnerDetailsScreen> {
     loadShimmer();
   }
 
-  Future<void> getData() async
+  getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     setState(() {});

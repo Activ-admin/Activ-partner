@@ -147,8 +147,7 @@ void main() {
             })));
     expect(picker.saved, isNull);
     expect(
-        find.text(
-            'No signed partnership agreement is available for your venues.'),
+        find.text('No signed partnership agreement is available for your venues.'),
         findsOneWidget);
   });
 

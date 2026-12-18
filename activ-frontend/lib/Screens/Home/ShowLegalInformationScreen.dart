@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'package:activ_app/Screens/PdfViewerPage.dart';
 import 'package:activ_app/Screens/StringExtensions.dart';
 import 'package:activ_app/Style/app_colors.dart';
 import 'package:activ_app/Style/constants_messages.dart';
+import 'package:activ_app/api_calling/progress_bar/progress_bar.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -80,7 +82,7 @@ class _State extends State<ShowLegalInformationScreen> {
     isShimmerLoading = true;
   }
 
-  Future<void> getData() async
+  getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));

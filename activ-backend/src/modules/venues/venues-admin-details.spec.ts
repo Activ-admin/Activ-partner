@@ -37,7 +37,6 @@ describe('admin venue detail access', () => {
 
   beforeAll(async () => {
     service = Object.assign(Object.create(VenuesService.prototype), {
-      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       prisma: {
         venues: { findUnique: jest.fn(async ({ where }) => reviews[where.id] ?? null) },
         partner_venue_services: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -45,6 +44,8 @@ describe('admin venue detail access', () => {
         partner_venue_answers: { updateMany: jest.fn(async () => ({ count: 1 })) },
         partner_bank_accounts: { findFirst: jest.fn(async () => ({ id: 'bank-1', partner_id: 'partner', account_holder_name: 'Test Holder', bank_name: 'HDFC Bank', account_number: '1234567890', ifsc_code: 'HDFC0001234', account_type: 'SAVINGS', branch_name: 'Indore', cancelled_cheque_url: '/cheque.jpg', status: 'APPROVED', is_primary: true })) },
       },
+      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
+      adminNotificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       findOne: jest.fn(async (id: string) => {
         const review = reviews[id];
         if (!review) throw new NotFoundException('Venue not found');
@@ -231,6 +232,7 @@ describe('admin venue detail access', () => {
     expect(venueWithoutSlots.liveMissing).toContain('availability slots');
 
     const liveService = Object.assign(Object.create(VenuesService.prototype), {
+      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       prisma: {
         venues: {
           findUnique: jest.fn().mockResolvedValue({
@@ -284,6 +286,7 @@ describe('admin venue detail access', () => {
     expect(venueUnverified.liveMissing).toContain('partner verification');
 
     const liveService = Object.assign(Object.create(VenuesService.prototype), {
+      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       prisma: {
         venues: {
           findUnique: jest.fn().mockResolvedValue({

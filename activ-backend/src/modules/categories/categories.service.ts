@@ -16,6 +16,17 @@ import { UpdateCategoryDto } from './dto/update-category.dto';
 const slugify = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
+const parseConfigJson = (value: string | undefined, label: string) => {
+  if (value === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') throw new Error();
+    return parsed;
+  } catch {
+    throw new BadRequestException(`${label} must be a JSON object`);
+  }
+};
+
 const toActivityType = (type?: string): ActivityType => {
   const types: Record<string, ActivityType> = {
     single_booking: ActivityType.SINGLE,
@@ -38,17 +49,6 @@ const fromActivityType = (type?: ActivityType): string => {
   return types[type || ActivityType.SINGLE];
 };
 
-const parseConfigJson = (value: string | undefined, label: string) => {
-  if (value === undefined) return undefined;
-  try {
-    const parsed = JSON.parse(value);
-    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') throw new Error();
-    return parsed;
-  } catch {
-    throw new BadRequestException(`${label} must be a JSON object`);
-  }
-};
-
 @Injectable()
 export class CategoriesService {
   constructor(
@@ -68,8 +68,6 @@ export class CategoriesService {
       order: category.sort_order,
       createdAt: category.created_at,
       updatedAt: category.updated_at,
-      bookingConfigDefaultsJson: JSON.stringify(category.booking_config_defaults ?? {}, null, 2),
-      bookingConfigRestrictionsJson: JSON.stringify(category.booking_config_restrictions ?? {}, null, 2),
     };
   }
 
@@ -91,8 +89,6 @@ export class CategoriesService {
           ? PartnerVenueServiceStatus.ARCHIVED
           : PartnerVenueServiceStatus.APPROVED,
         updated_at: now,
-        booking_config_defaults: parseConfigJson(dto.bookingConfigDefaultsJson, 'Booking defaults') ?? {},
-        booking_config_restrictions: parseConfigJson(dto.bookingConfigRestrictionsJson, 'Booking restrictions') ?? {},
       },
     });
     const activity = await this.prisma.activities.create({
@@ -197,8 +193,6 @@ export class CategoriesService {
         sort_order: dto.order,
         status,
         updated_at: new Date(),
-        booking_config_defaults: parseConfigJson(dto.bookingConfigDefaultsJson, 'Booking defaults'),
-        booking_config_restrictions: parseConfigJson(dto.bookingConfigRestrictionsJson, 'Booking restrictions'),
       },
     });
 

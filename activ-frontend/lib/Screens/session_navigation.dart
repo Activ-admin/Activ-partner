@@ -35,35 +35,27 @@ class SessionNavigation extends NavigatorObserver {
   static Map<String, dynamic>? describe(Widget page) {
     if (page is GetStartedScreen) return {'page': 'welcome'};
     if (page is LoginScreen) return {'page': 'login'};
-    if (page is MobileNumberScreen) {
+    if (page is MobileNumberScreen)
       return {'page': 'mobile', 'create': page.isCreatingAccount};
-    }
-    if (page is OTPVerificationScreen) {
+    if (page is OTPVerificationScreen)
       return {'page': 'otp', 'create': page.isCreatingAccount};
-    }
-    if (page is ForgotPasswordScreen) {
+    if (page is ForgotPasswordScreen)
       return {'page': 'forgot', 'email': page.emailId};
-    }
-    if (page is ResetPasswordScreen) {
+    if (page is ResetPasswordScreen)
       return {'page': 'reset', 'email': page.emailId};
-    }
-    if (page is TellUsAboutScreen) {
+    if (page is TellUsAboutScreen)
       return {'page': 'partner', 'review': page.reviewMode};
-    }
-    if (page is VenueScreen) {
+    if (page is VenueScreen)
       return {'page': 'venue', 'review': page.reviewMode, if (page.changeReason != null) 'changeReason': page.changeReason};
-    }
-    if (page is CustomerPlacesOffer) {
+    if (page is CustomerPlacesOffer)
       return {'page': 'amenities', 'review': page.reviewMode};
-    }
-    if (page is ListActivityTypeScreen) {
+    if (page is ListActivityTypeScreen)
       return {
         'page': 'sports',
         'review': page.reviewMode,
         'category': page.initialCategoryId
       };
-    }
-    if (page is CategoryQuestionsScreen) {
+    if (page is CategoryQuestionsScreen)
       return {
         'page': 'questions',
         'venueId': page.venueId,
@@ -74,8 +66,7 @@ class SessionNavigation extends NavigatorObserver {
         'timings': page.accumulatedTimings,
         'review': page.reviewMode,
       };
-    }
-    if (page is VenueTimingScreen) {
+    if (page is VenueTimingScreen)
       return {
         'page': 'timings',
         'activityId': page.activityId,
@@ -86,8 +77,7 @@ class SessionNavigation extends NavigatorObserver {
         'total': page.totalCategories,
         'timings': page.accumulatedTimings,
       };
-    }
-    if (page is VenuePhotoUploadScreen) {
+    if (page is VenuePhotoUploadScreen)
       return {
         'page': 'photos',
         'current': page.currentCategory,
@@ -97,8 +87,7 @@ class SessionNavigation extends NavigatorObserver {
         'timings': page.accumulatedTimings,
         'replace': page.replaceOnlyCurrentCategory,
       };
-    }
-    if (page is VenuePhotoListViewScreen) {
+    if (page is VenuePhotoListViewScreen)
       return {
         'page': 'photoReview',
         'current': page.currentCategory,
@@ -108,8 +97,7 @@ class SessionNavigation extends NavigatorObserver {
         'timings': page.accumulatedTimings,
         'replace': page.replaceOnlyCurrentCategory,
       };
-    }
-    if (page is ActivityReviewScreen) {
+    if (page is ActivityReviewScreen)
       return {
         'page': 'activityReview',
         'activityId': page.activityId,
@@ -117,15 +105,13 @@ class SessionNavigation extends NavigatorObserver {
         'timings': page.categoryTimings,
         'index': page.initialActivityIndex,
       };
-    }
-    if (page is AddActivityConfigureScreen) {
+    if (page is AddActivityConfigureScreen)
       return {
         'page': 'activityConfigure',
         'activityId': page.activityId,
         'timingMap': page.timing,
         'activityName': page.activityName,
       };
-    }
     if (page is LegalInformationScreen) return {'page': 'legal'};
     if (page is ReviewVenueDetailsScreen) return {'page': 'review'};
     if (page is ReviewSignAgreement) return {'page': 'agreement'};
@@ -282,9 +268,8 @@ class SessionNavigation extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
     if (index >= 0) _routes.removeAt(index);
-    if (newRoute != null) {
+    if (newRoute != null)
       _routes.insert(index < 0 ? _routes.length : index, newRoute);
-    }
     _save();
   }
 }

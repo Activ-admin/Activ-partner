@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:activ_app/Screens/VenuePhotoUploadScreen.dart';

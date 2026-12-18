@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -62,9 +63,10 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
       _partner['gstIsVerified'] == true ||
       _gstRequest?['status']?.toString().toLowerCase() == 'approved';
   bool get _gstDocumentMissing =>
-      !_gstVerified &&
       (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
-      (_gstRequest?['status']?.toString().toLowerCase() == 'rejected' ||
+      !_gstPending &&
+      (_gstVerified ||
+          _gstRequest?['status']?.toString().toLowerCase() == 'rejected' ||
           (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isEmpty);
   bool get _gstPending =>
       _gstRequest?['status']?.toString().toLowerCase() == 'pending';
@@ -468,9 +470,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                     _documentCard('GST Certificate',
                                         'gstinDocUrl', 'gstVerifiedAt'),
                                   if (!_gstDocumentUnderReview &&
-                                      (_gstExpanded ||
-                                          !_gstVerified ||
-                                          _gstDocumentMissing))
+                                      (!_gstVerified || _gstDocumentMissing))
                                     (_gstExpanded || _gstDocumentMissing)
                                         ? _gstForm()
                                         : _gstPending

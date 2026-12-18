@@ -56,7 +56,7 @@ void main() {
               }),
               200);
         }
-        if (request.method == 'GET') {
+        if (request.method == 'GET')
           return http.Response(
               jsonEncode({
                 'data': {
@@ -77,7 +77,6 @@ void main() {
                 }
               }),
               200);
-        }
         expect(request.url.path,
             '/api/v1/venues/venue/activities/service/walk-in');
         payloads.add(Map<String, dynamic>.from(jsonDecode(request.body)));
@@ -104,9 +103,8 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('09:00 AM - 10:00 AM'));
-      if (recovery == 'partial') {
+      if (recovery == 'partial')
         await tester.tap(find.text('10:00 AM - 11:00 AM'));
-      }
       await tester.pump();
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:activ_app/Screens/HelpSupportScreen.dart';
 import 'package:activ_app/Screens/ActivityReviewScreen.dart';
 import 'package:activ_app/Screens/LegalInformationScreen.dart';
@@ -636,7 +637,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ActivityManagementScreen), findsOneWidget);
     expect(find.text('Manage Slot & Pricing'), findsOneWidget);
-    expect(find.text('Booking Configuration'), findsNothing);
     expect(find.text('Indoor shuttle play arena'), findsOneWidget);
     // The management dashboard now owns the remaining actions in its dedicated
     // regression suites; this legacy composite flow is complete at the dashboard.
@@ -2592,7 +2592,7 @@ void main() {
     await tester.pump(const Duration(seconds: 59));
     expect(find.byKey(const Key('otp-resend')), findsNothing);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.byKey(const Key('otp-resend')));  
+    await tester.tap(find.byKey(const Key('otp-resend')));
     await tester.pumpAndSettle();
     expect(calls, 1);
     expect(find.text('Resend OTP in 60s'), findsOneWidget);

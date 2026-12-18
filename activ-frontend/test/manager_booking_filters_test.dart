@@ -44,10 +44,8 @@ void main() {
     final labels = ['Today', 'Upcoming', 'Past', 'All'];
     for (var i = 0; i < labels.length; i++) {
       expect(tab(labels[i]), findsOneWidget);
-      if (i > 0) {
-        expect(tester.getCenter(tab(labels[i])).dx,
+      if (i > 0) expect(tester.getCenter(tab(labels[i])).dx,
           greaterThan(tester.getCenter(tab(labels[i - 1])).dx));
-      }
     }
     expect(find.text('Today Customer'), findsOneWidget);
     expect(find.text('Future Customer'), findsNothing);

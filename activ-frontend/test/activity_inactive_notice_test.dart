@@ -41,8 +41,6 @@ void main() {
   for (final scenario in [
     (status: 'approved', isActive: true, bookingAccept: true, visible: false),
     (status: 'approved', isActive: false, bookingAccept: true, visible: true),
-    // Venue go-live is separate from activity approval; an approved activity
-    // remains configurable while the venue awaits admin go-live.
     (status: 'approved', isActive: true, bookingAccept: false, visible: false),
     (status: 'pending', isActive: false, bookingAccept: false, visible: false),
     (status: 'rejected', isActive: false, bookingAccept: false, visible: false),
@@ -72,33 +70,23 @@ void main() {
   }
 
   testWidgets(
-      'notice disappears only after activity resume succeeds on the backend',
+      'approved activity stays configurable while venue is paused and keeps activity control',
       (tester) async {
-    var active = false;
-    var accepting = true;
-    final pending = Completer<http.Response>();
     await open(tester, MockClient((request) async {
-      if (request.method == 'PATCH') {
-        expect(
-            request.url.path, '/api/v1/venues/activities/activity/management');
-        expect(jsonDecode(request.body), {'isActive': true});
-        final result = await pending.future;
-        active = true;
-        return result;
-      }
       return response(
-          {'status': 'approved', 'isActive': active, 'bookingAccept': accepting});
+          {'status': 'approved', 'isActive': true, 'bookingAccept': false});
     }));
-    expect(find.text('What happens next?'), findsOneWidget);
-    await tester.ensureVisible(find.text('Resume Booking'));
-    await tester.tap(find.text('Resume Booking'));
-    await tester.pump();
-    expect(find.text('What happens next?'), findsOneWidget);
-    pending.complete(http.Response('{"data":{}}', 200));
-    await tester.pumpAndSettle();
     expect(find.text('What happens next?'), findsNothing);
-    expect(find.text('Venue will be hidden from search & discovery'),
-        findsNothing);
+    final quickAction = find.text('Manage Slot & Pricing');
+    expect(
+        tester
+            .widget<InkWell>(find
+                .ancestor(of: quickAction, matching: find.byType(InkWell))
+                .first)
+            .onTap,
+        isNotNull);
+    expect(find.text('Make Venue Live'), findsNothing);
+    expect(find.text('Activity Control'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

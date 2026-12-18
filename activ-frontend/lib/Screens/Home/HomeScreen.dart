@@ -476,9 +476,8 @@ class _State extends State<HomeScreen> {
 
   String _displayStatus(String? value) {
     final normalized = (value ?? '').trim().toLowerCase();
-    if (normalized == 'cancelled' || normalized == 'canceled') {
+    if (normalized == 'cancelled' || normalized == 'canceled')
       return 'Cancelled';
-    }
     if (normalized == 'no_show' || normalized == 'no show') return 'No Show';
     if (normalized.isEmpty) return 'Upcoming';
     return normalized

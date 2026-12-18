@@ -865,9 +865,6 @@ export class PartnersService {
         },
         select: { partner_id: true, business_name: true, kyc_status: true, gst_number: true, gst_document_url: true },
       });
-      // The partner app renders the selected venue's legal-document record
-      // for Aadhaar/PAN/GST. Keep that projection aligned with the approved
-      // partner-wide GST verification in the same transaction.
       if (tx.venues && tx.partner_venue_legal_documents) {
         const venues = await tx.venues.findMany({
           where: { partner_id: request.partner_id, deleted_at: null },

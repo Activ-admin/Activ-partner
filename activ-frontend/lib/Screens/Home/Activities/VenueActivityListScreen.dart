@@ -523,9 +523,7 @@ class _State extends State<VenueActivityListScreen> {
 
   Future<void> _deleteActivity(ActivityModel activity) async {
     if (!canDeleteActivityFromList(
-        activityInfo[activity.activityId]?['rawStatus']?.toString())) {
-      return;
-    }
+        activityInfo[activity.activityId]?['rawStatus']?.toString())) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => Dialog(

@@ -6,6 +6,7 @@ import 'package:activ_app/Utills/common_utilities.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -74,9 +75,8 @@ class _State extends State<AddVenuePhotoUploadScreen> {
       );
     }
     final saved = await ActivityImageDraftStore.read(_imageDraftKey);
-    if (saved.isNotEmpty && mounted) {
+    if (saved.isNotEmpty && mounted)
       setState(() => _selectedImages.addAll(saved));
-    }
   }
 
   Future<void> _persistImageDraft() async {
@@ -252,7 +252,7 @@ class _State extends State<AddVenuePhotoUploadScreen> {
 
     final List<XFile> images = await _picker.pickMultiImage();
 
-    if (images.isNotEmpty) {
+    if (images != null && images.isNotEmpty) {
       var duplicateFound = false;
       for (var img in images) {
         final isValid = await _isValidImage(img);
@@ -282,9 +282,8 @@ class _State extends State<AddVenuePhotoUploadScreen> {
         await _persistImageDraft();
       }
       _updateButtonStatus();
-      if (duplicateFound && mounted) {
+      if (duplicateFound && mounted)
         await showDuplicateVenuePhotoDialog(context);
-      }
     }
 
     _updateButtonStatus(); // ✅ update button state
@@ -694,9 +693,8 @@ class _State extends State<AddVenuePhotoUploadScreen> {
                                                   ),
                                                 ),
                                               ).then((value) {
-                                                if (mounted) {
+                                                if (mounted)
                                                   _isStartingUpload = false;
-                                                }
                                                 refresh();
                                               });
                                             } else {

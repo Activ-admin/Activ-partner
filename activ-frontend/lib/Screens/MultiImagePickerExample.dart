@@ -17,20 +17,22 @@ class _MultiImagePickerExampleState extends State<MultiImagePickerExample> {
   Future<void> pickImages() async {
     final List<XFile> selectedImages = await _picker.pickMultiImage();
 
-    if (selectedImages.length < 4) {
-      // Agar 4 se kam hai to error
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select at least 4 images")),
-      );
-    } else if (selectedImages.length > 4) {
-      // Agar 4 se zyada select kare to error
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("You can select only 4 images")),
-      );
-    } else {
-      setState(() {
-        _images = selectedImages;
-      });
+    if (selectedImages != null) {
+      if (selectedImages.length < 4) {
+        // Agar 4 se kam hai to error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Please select at least 4 images")),
+        );
+      } else if (selectedImages.length > 4) {
+        // Agar 4 se zyada select kare to error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("You can select only 4 images")),
+        );
+      } else {
+        setState(() {
+          _images = selectedImages;
+        });
+      }
     }
   }
 

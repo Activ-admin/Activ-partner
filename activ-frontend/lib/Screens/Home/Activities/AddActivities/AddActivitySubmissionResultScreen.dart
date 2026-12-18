@@ -6,11 +6,13 @@ import 'package:http/http.dart' as http;
 
 import '../../../../Style/app_colors.dart';
 import '../../../../Style/activity_logos.dart';
+import '../../../../Style/app_size.dart';
 import '../../../../Utills/common_utilities.dart';
 import '../../../../api_calling/api_request.dart';
 import '../../../StringExtensions.dart';
 import '../VenueActivityListScreen.dart';
 import 'AddListActivityTypeScreen.dart';
+import 'AddActivitySubmitReviewScreen.dart';
 import '../../../../api_calling/activity_setup_api.dart';
 import '../../../../Utills/activity_flow_checkpoint.dart';
 import '../../../../Utills/activity_image_draft_store.dart';
@@ -75,9 +77,8 @@ class _AddActivitySubmissionResultScreenState
         _description = _activityDescription(value);
         if (_description.isEmpty) _description = 'Ready for admin verification';
         final images = value['imageUrls'];
-        if (images is List && images.isNotEmpty && images.first is String) {
+        if (images is List && images.isNotEmpty && images.first is String)
           _imageUrl = images.first as String;
-        }
       });
     } catch (_) {}
   }
@@ -214,10 +215,9 @@ class _AddActivitySubmissionResultScreenState
         widget.client,
       );
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Unable to resume this draft. Please retry.')));
-      }
     } finally {
       if (mounted) setState(() => _resuming = false);
     }
@@ -248,10 +248,9 @@ class _AddActivitySubmissionResultScreenState
       } catch (_) {}
       if (mounted) _backToActivities();
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Unable to discard this draft. Please retry.')));
-      }
     } finally {
       api.dispose();
       if (mounted) setState(() => _discarding = false);

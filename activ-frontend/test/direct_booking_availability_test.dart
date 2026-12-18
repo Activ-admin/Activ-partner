@@ -47,9 +47,8 @@ void main() {
             request.url.path, '/api/v1/venues/venue/activities/activity/slots');
         expect(request.method, 'GET');
         calls++;
-        if (calls == 1 || !recovered) {
+        if (calls == 1 || !recovered)
           return http.Response('Internal server error', 500);
-        }
         return http.Response(
             jsonEncode({
               'data': {

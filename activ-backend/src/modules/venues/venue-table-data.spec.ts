@@ -13,6 +13,7 @@ describe('relational venue data', () => {
     const service = Object.assign(Object.create(VenuesService.prototype), {
       prisma,
       commissionService: { getCommissionByCity: jest.fn(async () => ({ commissionPercentage: 10 })) },
+      notificationsService: { notify: jest.fn() },
     });
     const amenities = ['Parking', 'Monitored Parking', 'Drinking Water', 'Changing Rooms',
       'Restrooms', 'Seating Area', 'Charging Stations', 'Caf\u00e9', 'Wheelchair Support',
@@ -110,10 +111,8 @@ describe('relational venue data', () => {
       partner_venue_services: { findMany: jest.fn(async () => [{ service_category_id: 'badminton' }]) },
       partner_venue_availability: { findMany: jest.fn(async () => []) },
       $transaction: jest.fn(async (callback) => callback(tx)) };
-    const service = Object.assign(Object.create(VenuesService.prototype), {
-      prisma,
-      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
-    });
+    const service = Object.assign(Object.create(VenuesService.prototype), { prisma,
+      notificationsService: { notify: jest.fn() } });
     await service.setAvailability('venue', { badminton: { Monday: [{ open: '-', close: '-' }] } }, 'partner');
     expect(tx.partner_venue_availability.deleteMany).toHaveBeenCalledWith({ where: {
       venue_id: 'venue', service_category_id: { in: ['badminton'] },

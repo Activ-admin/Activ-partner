@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import '../../Utills/common_utilities.dart';
 import '../../Utills/india_time.dart';
 import '../../api_calling/api_constant.dart';
 import '../../api_calling/api_request.dart';
@@ -60,9 +61,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
     try {
       final response = await _request('GET', NOTIFICATIONS_URL);
-      if (response.statusCode != 200) {
+      if (response.statusCode != 200)
         throw Exception('Unable to load notifications');
-      }
       final raw = jsonDecode(response.body)['data'];
       final items = raw is List
           ? raw
@@ -72,10 +72,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           : <Map<String, dynamic>>[];
       if (mounted) setState(() => _items = items);
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         setState(
             () => _error = 'Unable to load notifications. Please try again.');
-      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
