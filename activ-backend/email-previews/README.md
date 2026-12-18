@@ -1,6 +1,6 @@
 # ACTIV Partner email templates
 
-Open [index.html](index.html) to review all 27 templates. Each template has a standalone HTML preview and a plain-text alternative using fictitious data. Previews never access the database or send email.
+Open [index.html](index.html) to review all templates. Each template has a standalone HTML preview and a plain-text alternative using fictitious data. Previews never access the database or send email.
 
 Regenerate from `activ-backend`:
 

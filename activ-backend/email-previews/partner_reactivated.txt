@@ -1,0 +1,24 @@
+Subject: Your ACTIV Partner Account Has Been Reactivated
+
+Hi Seemant,
+
+Your Partner Account Has Been Reactivated
+
+Great news! Your ACTIV Partner account has been reactivated by the administrator.
+
+You can now sign in to ACTIV Partner to manage your venues, activities, and bookings as usual.
+
+Partner Name: Seemant
+
+Venue: Sports Arena Complex
+
+Account Status: Active
+
+Regards,
+Team ACTIV
+
+Questions? Contact support@activ.live
+
+ACTIV Partner: https://activ-partner.vercel.app/
+
+Official website: https://activ.live/
