@@ -509,18 +509,28 @@ export function renderPartnerEmail(
   const logo = brand.logoUrl?.startsWith("cid:")
     ? brand.logoUrl
     : safeUrl(brand.logoUrl, "cid:activ-partner-logo");
-  const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(template.subject)}</title></head><body style="margin:0;padding:0;background:#f3f7fa;font-family:Arial,Helvetica,sans-serif;">
+  const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(template.subject)}</title>
+<style>
+@media screen and (max-width:480px) {
+  .content { padding:20px 16px !important; }
+  .content h1 { font-size:22px !important; }
+  .details td, .footer td { display:block !important; width:auto !important; }
+  .details td:first-child { padding-bottom:4px !important; border-bottom:0 !important; }
+  .details td:last-child { padding-top:0 !important; }
+  .footer td { padding:0 0 14px !important; border:0 !important; text-align:center; }
+}
+</style></head><body style="margin:0;padding:0;background:#f3f7fa;font-family:Arial,Helvetica,sans-serif;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(template.heading)} ${escapeHtml(template.highlight)}</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f7fa;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #edf1f3;"><tr><td style="padding:32px 28px 22px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f7fa;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;table-layout:fixed;background:#fff;border:1px solid #edf1f3;"><tr><td class="content" style="padding:32px 28px 22px;word-break:break-word;overflow-wrap:anywhere;">
 <table role="presentation" width="100%"><tr><td align="center" style="padding:0 0 28px;"><img src="${escapeHtml(logo)}" alt="ACTIV Partner" width="136" style="display:block;width:136px;max-width:100%;height:auto;border:0;"></td></tr></table>
 ${paragraph(`Hi ${id === "callback_request" ? "ACTIV Support" : data.partnerName?.trim() || "Partner"},`)}
 <h1 style="font-size:25px;line-height:1.18;margin:0 0 22px;font-weight:700;letter-spacing:-.5px;color:#101714;">${escapeHtml(template.heading)}<br><span style="color:${template.tone === "amber" ? "#13c83f" : color};">${escapeHtml(template.highlight)}</span></h1>
 ${template.paragraphs.map(paragraph).join("")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;background:#f5f7f5;border-radius:8px;overflow:hidden;">${detailRows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="details" style="table-layout:fixed;margin:20px 0;background:#f5f7f5;border-radius:8px;overflow:hidden;">${detailRows}</table>
 ${data.reason ? `<div style="padding:14px 16px;margin-bottom:18px;border-left:3px solid ${color};background:#fafaf8;"><strong style="font-size:13px;">${template.tone === "red" ? "Reason / review notes" : "Requested changes / notes"}</strong>${paragraph(data.reason)}</div>` : ""}
 ${data.message ? `${id === "callback_request" ? '<h2 style="font-size:16px;margin:20px 0 10px;color:#17231d;">Partner query</h2>' : ""}${paragraph(data.message)}` : ""}
 ${paragraph("Regards,")}<p style="font-size:14px;margin:-10px 0 22px;font-weight:700;color:#17231d;">Team ACTIV</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6ebea;padding-top:16px;"><tr><td width="60%" style="vertical-align:top;padding-right:8px;"><p style="font-size:11px;margin:0 0 3px;color:#374740;">Download ACTIV Partner App</p>${store("App Store", "Download on the", brand.appStoreUrl)}${store("Google Play", "GET IT ON", brand.playStoreUrl)}</td><td style="vertical-align:top;border-left:1px solid #edf0ee;padding-left:14px;"><p style="font-size:11px;margin:0;color:#374740;">Follow us on</p>${social}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="footer" style="border-top:1px solid #e6ebea;padding-top:16px;"><tr><td width="60%" style="vertical-align:top;padding-right:8px;"><p style="font-size:11px;margin:0 0 3px;color:#374740;">Download ACTIV Partner App</p>${store("App Store", "Download on the", brand.appStoreUrl)}${store("Google Play", "GET IT ON", brand.playStoreUrl)}</td><td style="vertical-align:top;border-left:1px solid #edf0ee;padding-left:14px;"><p style="font-size:11px;margin:0;color:#374740;">Follow us on</p>${social}</td></tr></table>
 <p style="text-align:center;font-size:10px;line-height:1.6;color:#727d76;margin:22px 0 0;">Questions? Contact <a href="mailto:${escapeHtml(support)}" style="color:#467dba;">${escapeHtml(support)}</a> &nbsp; | &nbsp; Official website: <a href="${escapeHtml(website)}" style="color:#467dba;">${escapeHtml(website.replace(/\/$/, ""))}</a></p>
 </td></tr></table></td></tr></table></body></html>`;
   const text = [

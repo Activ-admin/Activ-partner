@@ -601,3 +601,17 @@ it('shows the latest Q&A answer in the edit modal when older duplicate rows exis
   expect((dialog.getByLabelText('Answer') as HTMLTextAreaElement).value).toBe('Abc');
   client.clear();
 });
+
+it('keeps the suspension warning outside the venue action buttons', async () => {
+  vi.mocked(venuesApi.getById).mockResolvedValue({ data: { data: {
+    id: 'venue', name: 'Arena', status: 'approved', liveReady: false,
+    partner: { id: 'owner', status: 'suspended' }, liveMissing: ['partner verification'],
+  } } } as any);
+  const client = renderVenue();
+  const actions = (await screen.findByRole('button', { name: 'Delete Venue' })).parentElement!;
+  expect(Array.from(actions.children, el => el.textContent?.trim())).toEqual([
+    'Delete Venue', 'Live Venue', 'Request Details', 'Suspend',
+  ]);
+  expect(screen.getByRole('button', { name: 'Activate partner' })).toBeTruthy();
+  client.clear();
+});
