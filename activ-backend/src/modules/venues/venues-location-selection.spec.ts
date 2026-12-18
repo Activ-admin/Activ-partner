@@ -23,6 +23,7 @@ describe('venue location rates and selected categories', () => {
       prisma: { $transaction: jest.fn((callback) => callback(tx)) },
       commissionService: { getCommissionByCity },
       findOne: jest.fn().mockResolvedValue(venue),
+      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       adminNotificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
     });
   });

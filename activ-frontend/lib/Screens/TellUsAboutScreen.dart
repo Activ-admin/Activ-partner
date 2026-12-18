@@ -76,7 +76,7 @@ class _State extends State<TellUsAboutScreen> {
     writeBrowserSession('same_as_owner_number', isChecked ? 'true' : venueOwnerMobileNumberController.text.trim());
   }
 
-  getData() async
+  Future<void> getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));

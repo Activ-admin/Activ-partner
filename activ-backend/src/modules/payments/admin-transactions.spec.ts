@@ -10,6 +10,7 @@ describe('admin transactions API', () => {
   const date = new Date('2026-11-27T12:00:00Z');
   const booking = {
     booking_reference: 'ACT-123', total_paise: 100000n,
+      financial_snapshot: null,
     users: { id: 'user-id', name: 'Customer', password_hash: 'private' },
     slots: { facilities: { venues: {
       id: 'arena-id', name: 'Arena', commission_percent: 7.5,
@@ -103,7 +104,7 @@ describe('admin transactions API', () => {
     ] } } });
     expect(data.items[0].commission).toEqual({
       commissionPercent: 7.5, grossPlatformFee: 75, gstOnCommission: 13.5,
-      partnerEntitlement: 911.5, settlementStatus: 'NOT_TRACKED',
+      partnerEntitlement: 911.5, settlementStatus: 'NOT_TRACKED', financialAmountsVerified: false,
     });
   });
 

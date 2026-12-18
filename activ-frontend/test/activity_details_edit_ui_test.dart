@@ -119,6 +119,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CategoryQuestionsScreen), findsOneWidget);
     expect(writes, isEmpty);
+    expect(find.byType(SnackBar), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(CategoryQuestionsScreen)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(writes, isEmpty);

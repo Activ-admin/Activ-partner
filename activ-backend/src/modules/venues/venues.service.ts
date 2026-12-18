@@ -56,12 +56,29 @@ import { syncLegacyActivityVisibility } from "./activity-visibility";
 import { attendanceStatus, INDIA_OFFSET_MS } from "../bookings/booking-expiry";
 import { paymentMethodLabel } from "../payments/payment-method";
 import { lockSlotsForCapacity } from "../bookings/slot-capacity-coordinator";
-import { effectiveSlotOccupancy } from "../bookings/slot-capacity";
 import {
   indiaDateBounds,
   weekdayForIndiaDate,
   formatIndiaDate,
 } from "../../common/time/india-time";
+
+export function assertCategoryApprovesBookingConfig(
+  restrictions: Record<string, unknown>,
+  config: Record<string, unknown>,
+) {
+  for (const [rule, field, label] of [
+    ["allowedChargeModels", "chargeModel", "charge model"],
+    ["allowedBookingModes", "bookingMode", "booking mode"],
+    ["allowedPricingBases", "pricingBasis", "pricing basis"],
+    ["allowedInventoryTypes", "inventoryType", "inventory type"],
+  ] as const) {
+    const allowed = restrictions[rule];
+    if (!Array.isArray(allowed) || !allowed.includes(config[field]))
+      throw new BadRequestException(
+        `The activity category has not approved this ${label}`,
+      );
+  }
+}
 
 const hasConfiguredAvailability = (availability: any): boolean => {
   if (Array.isArray(availability)) {
@@ -2011,6 +2028,26 @@ export class VenuesService {
             null,
           amenities: service.partner_service_amenities.map((a) => a.title),
           availability: availability[service.service_category_id] ?? [],
+          bookingConfig: {
+            enabled: service.booking_config_enabled,
+            version: service.booking_config_version,
+            chargeModel: service.charge_model,
+            bookingMode: service.booking_mode,
+            pricingBasis: service.pricing_basis,
+            inventoryType: service.inventory_type,
+            resourceType: service.resource_type,
+            resourceLabelSingular: service.resource_label_singular,
+            resourceLabelPlural: service.resource_label_plural,
+            resourceCount: service.resource_count,
+            minParticipants: service.min_participants,
+            maxParticipants: service.max_participants,
+            maxParticipantsPerResource: service.max_participants_per_resource,
+            minResourceQuantity: service.min_resource_quantity,
+            maxResourceQuantity: service.max_resource_quantity,
+            baseSlotMinutes: service.base_slot_minutes,
+            durationIncrementMinutes: service.duration_increment_minutes,
+            billingIntervalMinutes: service.billing_interval_minutes,
+          },
         })) as unknown as VenueService[],
       answers: venue.partner_venue_answers.map((answer) => ({
         id: answer.id,
@@ -3751,6 +3788,7 @@ export class VenuesService {
     });
     if (!category)
       throw new BadRequestException("Select a valid activity category");
+    const bookingDefaults = this.asRecord(category.booking_config_defaults);
     const record = await this.prisma.partner_venue_services.create({
       data: {
         id: randomUUID(),
@@ -3758,6 +3796,21 @@ export class VenuesService {
         service_category_id: category.id,
         title: serviceDto.name,
         status: "DRAFT",
+        charge_model: bookingDefaults.chargeModel as any,
+        booking_mode: bookingDefaults.bookingMode as any,
+        pricing_basis: bookingDefaults.pricingBasis as any,
+        inventory_type: bookingDefaults.inventoryType as any,
+        resource_type: typeof bookingDefaults.resourceType === "string" ? bookingDefaults.resourceType : undefined,
+        resource_label_singular: typeof bookingDefaults.resourceLabelSingular === "string" ? bookingDefaults.resourceLabelSingular : undefined,
+        resource_label_plural: typeof bookingDefaults.resourceLabelPlural === "string" ? bookingDefaults.resourceLabelPlural : undefined,
+        resource_count: Number.isInteger(bookingDefaults.resourceCount) ? bookingDefaults.resourceCount as number : undefined,
+        min_participants: Number.isInteger(bookingDefaults.minParticipants) ? bookingDefaults.minParticipants as number : undefined,
+        max_participants: Number.isInteger(bookingDefaults.maxParticipants) ? bookingDefaults.maxParticipants as number : undefined,
+        min_resource_quantity: Number.isInteger(bookingDefaults.minResourceQuantity) ? bookingDefaults.minResourceQuantity as number : undefined,
+        max_resource_quantity: Number.isInteger(bookingDefaults.maxResourceQuantity) ? bookingDefaults.maxResourceQuantity as number : undefined,
+        base_slot_minutes: Number.isInteger(bookingDefaults.baseSlotMinutes) ? bookingDefaults.baseSlotMinutes as number : undefined,
+        duration_increment_minutes: Number.isInteger(bookingDefaults.durationIncrementMinutes) ? bookingDefaults.durationIncrementMinutes as number : undefined,
+        billing_interval_minutes: Number.isInteger(bookingDefaults.billingIntervalMinutes) ? bookingDefaults.billingIntervalMinutes as number : undefined,
         updated_at: new Date(),
       },
     });
@@ -3784,6 +3837,64 @@ export class VenuesService {
   ): Promise<VenueService> {
     const service = await this.findManagedActivity(serviceId, partnerId, isAdmin);
     partnerId = service.venues.partner_id;
+    const configKeys: (keyof UpdateVenueServiceDto)[] = [
+      "chargeModel", "bookingMode", "pricingBasis", "inventoryType",
+      "resourceType", "resourceLabelSingular", "resourceLabelPlural",
+      "resourceCount", "minParticipants", "maxParticipants",
+      "maxParticipantsPerResource", "minResourceQuantity", "maxResourceQuantity",
+      "baseSlotMinutes", "durationIncrementMinutes", "billingIntervalMinutes",
+    ];
+    const configChanged = configKeys.some((key) => serviceDto[key] !== undefined);
+    const restrictions = this.asRecord(service.partner_service_categories.booking_config_restrictions);
+    const enforceAllowed = (key: string, value: unknown, label: string) => {
+      const allowed = restrictions[key];
+      if (value !== undefined && Array.isArray(allowed) && !allowed.includes(value))
+        throw new BadRequestException(`${label} is not allowed for this activity category`);
+    };
+    enforceAllowed("allowedChargeModels", serviceDto.chargeModel, "Charge model");
+    enforceAllowed("allowedBookingModes", serviceDto.bookingMode, "Booking mode");
+    enforceAllowed("allowedPricingBases", serviceDto.pricingBasis, "Pricing basis");
+    enforceAllowed("allowedInventoryTypes", serviceDto.inventoryType, "Inventory type");
+    const enforceMaximum = (key: string, value: number | undefined, label: string) => {
+      const maximum = Number(restrictions[key]);
+      if (value !== undefined && Number.isFinite(maximum) && value > maximum)
+        throw new BadRequestException(`${label} exceeds the category maximum`);
+    };
+    enforceMaximum("maxParticipants", serviceDto.maxParticipants, "Maximum participants");
+    enforceMaximum("maxResources", serviceDto.maxResourceQuantity, "Maximum resources");
+    enforceMaximum("maxDurationMinutes", serviceDto.maxDuration, "Maximum duration");
+    const nextConfig = {
+      chargeModel: serviceDto.chargeModel ?? service.charge_model,
+      bookingMode: serviceDto.bookingMode ?? service.booking_mode,
+      pricingBasis: serviceDto.pricingBasis ?? service.pricing_basis,
+      inventoryType: serviceDto.inventoryType ?? service.inventory_type,
+      resourceType: serviceDto.resourceType ?? service.resource_type,
+      resourceLabelSingular: serviceDto.resourceLabelSingular ?? service.resource_label_singular,
+      resourceLabelPlural: serviceDto.resourceLabelPlural ?? service.resource_label_plural,
+      resourceCount: serviceDto.resourceCount ?? service.resource_count,
+      minParticipants: serviceDto.minParticipants ?? service.min_participants,
+      maxParticipants: serviceDto.maxParticipants ?? service.max_participants,
+      maxParticipantsPerResource: serviceDto.maxParticipantsPerResource ?? service.max_participants_per_resource,
+      minResourceQuantity: serviceDto.minResourceQuantity ?? service.min_resource_quantity,
+      maxResourceQuantity: serviceDto.maxResourceQuantity ?? service.max_resource_quantity,
+      baseSlotMinutes: serviceDto.baseSlotMinutes ?? service.base_slot_minutes,
+      durationIncrementMinutes: serviceDto.durationIncrementMinutes ?? service.duration_increment_minutes,
+      billingIntervalMinutes: serviceDto.billingIntervalMinutes ?? service.billing_interval_minutes,
+    };
+    if (nextConfig.minParticipants && nextConfig.maxParticipants && nextConfig.minParticipants > nextConfig.maxParticipants)
+      throw new BadRequestException("Minimum participants cannot exceed maximum participants");
+    if (nextConfig.minResourceQuantity && nextConfig.maxResourceQuantity && nextConfig.minResourceQuantity > nextConfig.maxResourceQuantity)
+      throw new BadRequestException("Minimum resource quantity cannot exceed maximum resource quantity");
+    if (nextConfig.maxParticipantsPerResource && nextConfig.minParticipants && nextConfig.minResourceQuantity &&
+        nextConfig.minParticipants > nextConfig.maxParticipantsPerResource * nextConfig.minResourceQuantity)
+      throw new BadRequestException("Minimum participants exceed the capacity of the minimum resource quantity");
+    if (serviceDto.bookingConfigEnabled === true) {
+      assertCategoryApprovesBookingConfig(restrictions, nextConfig);
+      const missing = Object.entries(nextConfig).filter(([, value]) => value == null).map(([key]) => key);
+      if (missing.length) throw new BadRequestException(`Complete booking configuration before enabling it: ${missing.join(", ")}`);
+      if (nextConfig.bookingMode === "SHARED_CAPACITY" && nextConfig.inventoryType !== "PARTICIPANT")
+        throw new BadRequestException("Shared-capacity bookings must use participant inventory");
+    }
     if (isAdmin && serviceDto.pricePerHour !== undefined &&
         (serviceDto.pricePerHour < 0 || !Number.isSafeInteger(Math.round(serviceDto.pricePerHour * 100)))) {
       throw new BadRequestException("Enter a valid non-negative service price");
@@ -3793,7 +3904,10 @@ export class VenuesService {
     )) {
       throw new BadRequestException("Capacity and duration must be positive whole numbers");
     }
-    await this.prisma.partner_venue_services.update({
+    const operationalConfigChanged = configChanged ||
+      (service.booking_config_enabled && [serviceDto.pricePerHour, serviceDto.minDuration,
+        serviceDto.maxDuration, serviceDto.capacity].some((value) => value !== undefined));
+    const serviceUpdate = {
       where: { id: serviceId },
       data: {
         ...(serviceDto.name !== undefined ? { title: serviceDto.name } : {}),
@@ -3816,6 +3930,24 @@ export class VenuesService {
         ...(serviceDto.capacity !== undefined
           ? { capacity: serviceDto.capacity }
           : {}),
+        ...(serviceDto.bookingConfigEnabled !== undefined ? { booking_config_enabled: serviceDto.bookingConfigEnabled } : {}),
+        ...(operationalConfigChanged ? { booking_config_version: { increment: 1 } } : {}),
+        ...(serviceDto.chargeModel !== undefined ? { charge_model: serviceDto.chargeModel } : {}),
+        ...(serviceDto.bookingMode !== undefined ? { booking_mode: serviceDto.bookingMode } : {}),
+        ...(serviceDto.pricingBasis !== undefined ? { pricing_basis: serviceDto.pricingBasis } : {}),
+        ...(serviceDto.inventoryType !== undefined ? { inventory_type: serviceDto.inventoryType } : {}),
+        ...(serviceDto.resourceType !== undefined ? { resource_type: serviceDto.resourceType.trim() } : {}),
+        ...(serviceDto.resourceLabelSingular !== undefined ? { resource_label_singular: serviceDto.resourceLabelSingular.trim() } : {}),
+        ...(serviceDto.resourceLabelPlural !== undefined ? { resource_label_plural: serviceDto.resourceLabelPlural.trim() } : {}),
+        ...(serviceDto.resourceCount !== undefined ? { resource_count: serviceDto.resourceCount } : {}),
+        ...(serviceDto.minParticipants !== undefined ? { min_participants: serviceDto.minParticipants } : {}),
+        ...(serviceDto.maxParticipants !== undefined ? { max_participants: serviceDto.maxParticipants } : {}),
+        ...(serviceDto.maxParticipantsPerResource !== undefined ? { max_participants_per_resource: serviceDto.maxParticipantsPerResource } : {}),
+        ...(serviceDto.minResourceQuantity !== undefined ? { min_resource_quantity: serviceDto.minResourceQuantity } : {}),
+        ...(serviceDto.maxResourceQuantity !== undefined ? { max_resource_quantity: serviceDto.maxResourceQuantity } : {}),
+        ...(serviceDto.baseSlotMinutes !== undefined ? { base_slot_minutes: serviceDto.baseSlotMinutes } : {}),
+        ...(serviceDto.durationIncrementMinutes !== undefined ? { duration_increment_minutes: serviceDto.durationIncrementMinutes } : {}),
+        ...(serviceDto.billingIntervalMinutes !== undefined ? { billing_interval_minutes: serviceDto.billingIntervalMinutes } : {}),
         ...(serviceDto.amenities ? {
           partner_service_amenities: {
             deleteMany: {},
@@ -3825,7 +3957,41 @@ export class VenuesService {
         } : {}),
         updated_at: new Date(),
       },
-    });
+    };
+    const bookingConfigurationMutation = operationalConfigChanged ||
+      serviceDto.bookingConfigEnabled !== undefined;
+    if (bookingConfigurationMutation) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM partner_venue_services WHERE id = ${serviceId}::uuid FOR UPDATE`;
+        if (service.facility_id) {
+          const facilitySlots = await tx.slots.findMany({
+            where: { facility_id: service.facility_id, starts_at: { gt: new Date() } },
+            select: { id: true, capacity: true },
+          });
+          const willBeEnabled = serviceDto.bookingConfigEnabled ?? service.booking_config_enabled;
+          if (willBeEnabled && nextConfig.inventoryType === "RESOURCE" &&
+              facilitySlots.some((slot) => slot.capacity !== nextConfig.resourceCount))
+            throw new BadRequestException("Future slot capacity must match the configured resource count before enabling resource inventory");
+          const [bookings, attempts] = await Promise.all([
+            tx.bookings.count({ where: {
+              slot_id: { in: facilitySlots.map((slot) => slot.id) },
+              status: { in: ["PENDING_PAYMENT", "CONFIRMED", "RESCHEDULED"] },
+              starts_at: { gt: new Date() },
+            } }),
+            tx.booking_attempts.count({ where: {
+              slots: { facility_id: service.facility_id! },
+              status: { in: ["HELD", "PAYMENT_PROCESSING"] },
+              expires_at: { gt: new Date() },
+            } }),
+          ]);
+          if (bookings > 0 || attempts > 0)
+            throw new ConflictException("Booking configuration cannot change while future bookings or active holds exist");
+        }
+        await tx.partner_venue_services.update(serviceUpdate);
+      });
+    } else {
+      await this.prisma.partner_venue_services.update(serviceUpdate);
+    }
     if (serviceDto.isActive !== undefined)
       await this.updateActivityManagement(serviceId, partnerId, {
         isActive: serviceDto.isActive,
@@ -4163,6 +4329,7 @@ export class VenuesService {
         venues: true,
         partner_venue_images: { orderBy: { sort_order: "asc" } },
         partner_service_amenities: { orderBy: { sort_order: "asc" } },
+        partner_service_categories: true,
       },
     });
     if (!service) throw new NotFoundException("Activity not found");
@@ -4293,6 +4460,10 @@ export class VenuesService {
               users: { select: { name: true, phone_e164: true } },
               slots: true,
               booking_attempts: { select: { quantity: true } },
+              booking_allocations: {
+                include: { slots: true },
+                orderBy: { sort_order: "asc" },
+              },
               booking_events: {
                 where: { to_status: { in: ["CHECKED_IN", "NO_SHOW"] } },
                 orderBy: { created_at: "desc" },
@@ -4453,6 +4624,28 @@ export class VenuesService {
       ),
       status: service.status.toLowerCase(),
       isActive: service.is_active,
+      bookingConfig: {
+        enabled: service.booking_config_enabled,
+        version: service.booking_config_version,
+        chargeModel: service.charge_model,
+        bookingMode: service.booking_mode,
+        pricingBasis: service.pricing_basis,
+        inventoryType: service.inventory_type,
+        resourceType: service.resource_type,
+        resourceLabelSingular: service.resource_label_singular,
+        resourceLabelPlural: service.resource_label_plural,
+        resourceCount: service.resource_count,
+        minParticipants: service.min_participants,
+        maxParticipants: service.max_participants,
+        maxParticipantsPerResource: service.max_participants_per_resource,
+        minResourceQuantity: service.min_resource_quantity,
+        maxResourceQuantity: service.max_resource_quantity,
+        baseSlotMinutes: service.base_slot_minutes,
+        durationIncrementMinutes: service.duration_increment_minutes,
+        billingIntervalMinutes: service.billing_interval_minutes,
+        minDuration: service.min_duration_minutes,
+        maxDuration: service.max_duration_minutes,
+      },
       bookingAccept: service.venues.booking_accept,
       imageUrls: service.partner_venue_images.map((image) => image.url),
       coverImageUrl:
@@ -4505,19 +4698,19 @@ export class VenuesService {
           phone: b.users.phone_e164,
           activity: service.title,
           startsAt: b.starts_at,
-          endsAt: b.slots.ends_at,
+          endsAt: b.booking_allocations?.at(-1)?.slots.ends_at ?? b.slots.ends_at,
           status: attendanceStatus(
             {
               status: b.status,
               startsAt: b.starts_at,
-              endsAt: b.slots.ends_at,
+              endsAt: b.booking_allocations?.at(-1)?.slots.ends_at ?? b.slots.ends_at,
               checkedIn: !!b.checked_in_at,
               attendance: b.booking_events?.[0]?.to_status,
             },
             now,
           ),
           amount: Number(b.total_paise) / 100,
-          participants: b.booking_attempts?.quantity ?? 1,
+          participants: b.participant_count ?? b.booking_attempts?.quantity ?? 1,
           bookedOn: b.created_at,
           paymentMode: paymentModes[index],
           source: "ACTIV",
@@ -4589,6 +4782,18 @@ export class VenuesService {
             },
           });
           for (const sibling of siblings) {
+            // A legacy venue pause did not record which individual activities
+            // were paused. Convert every sibling into an explicit activity
+            // pause before reopening the venue; the selected service is
+            // restored later in this transaction.
+            await tx.partner_venue_services.update({
+              where: { id: sibling.id },
+              data: {
+                is_active: false,
+                pause_reason: "Converted from venue-wide pause",
+                updated_at: new Date(),
+              },
+            });
             if (!sibling.facility_id) continue;
             const slots = await tx.slots.findMany({
               where: {
@@ -5789,7 +5994,10 @@ export class VenuesService {
               ends_at: { gt: facilityDayStart },
             },
           },
-          include: { slots: true },
+          include: {
+            slots: true,
+            booking_allocations: { include: { slots: true } },
+          },
         })
       : [];
 
@@ -5837,9 +6045,16 @@ export class VenuesService {
           ) ?? (courts.length === 1 ? overlappingWalkIns.find((r) => this.walkInCourt(r.notes) === null) : undefined))
         : undefined;
       const activCount = activBookings.filter(
-        (booking) =>
-          startMin < this.istDateTimeToMinutes(booking.slots.ends_at) &&
-          endMin > this.istDateTimeToMinutes(booking.slots.starts_at),
+        (booking) => {
+          const allocatedSlots = booking.booking_allocations.length
+            ? booking.booking_allocations.map((allocation) => allocation.slots)
+            : [booking.slots];
+          return allocatedSlots.some(
+            (slot) =>
+              startMin < this.istDateTimeToMinutes(slot.ends_at) &&
+              endMin > this.istDateTimeToMinutes(slot.starts_at),
+          );
+        },
       ).length;
       const walkInCourts = new Set(
         overlappingWalkIns
@@ -6049,12 +6264,24 @@ export class VenuesService {
       service.onboarding_data,
       savedAnswers,
     ).length;
+    const participantCount = dto.participantCount ?? 1;
+    const resourceQuantity = dto.resourceQuantity ?? 1;
+    if (service.booking_config_enabled) {
+      if (participantCount < (service.min_participants ?? 1) || participantCount > (service.max_participants ?? participantCount))
+        throw new BadRequestException("Participant count is outside the configured range");
+      if (resourceQuantity < (service.min_resource_quantity ?? 1) || resourceQuantity > (service.max_resource_quantity ?? resourceQuantity))
+        throw new BadRequestException("Resource quantity is outside the configured range");
+      if (service.max_participants_per_resource && participantCount > resourceQuantity * service.max_participants_per_resource)
+        throw new BadRequestException("Participant count exceeds the selected resource capacity");
+    }
+    const inventoryQuantity = service.booking_config_enabled && service.inventory_type === "PARTICIPANT"
+      ? participantCount : resourceQuantity;
 
     const requestedSlots = dto.slots.map((slot) => ({
       ...slot,
       startsAt: this.walkInDateTime(dto.date, slot.startTime),
       endsAt: this.walkInDateTime(dto.date, slot.endTime),
-    }));
+    })).sort((left, right) => left.startsAt.getTime() - right.startsAt.getTime());
     if (!requestedSlots.length) {
       throw new BadRequestException("Select at least one slot");
     }
@@ -6062,6 +6289,20 @@ export class VenuesService {
       if (slot.endsAt <= slot.startsAt) {
         throw new BadRequestException("Slot end time must be after start time");
       }
+    }
+    for (let index = 1; index < requestedSlots.length; index++) {
+      if (requestedSlots[index - 1].endsAt.getTime() !== requestedSlots[index].startsAt.getTime())
+        throw new BadRequestException("Selected walk-in slots must be continuous");
+    }
+    if (service.booking_config_enabled) {
+      if (!["SLOT", "HOUR"].includes(service.pricing_basis ?? "") && requestedSlots.length > 1)
+        throw new BadRequestException(`${service.pricing_basis} pricing cannot span multiple slots`);
+      const duration = Math.round((requestedSlots[requestedSlots.length - 1].endsAt.getTime() - requestedSlots[0].startsAt.getTime()) / 60_000);
+      const minimum = service.min_duration_minutes ?? service.base_slot_minutes ?? duration;
+      const maximum = service.max_duration_minutes ?? minimum;
+      const increment = service.duration_increment_minutes ?? service.base_slot_minutes ?? duration;
+      if (duration < minimum || duration > maximum || (duration - minimum) % increment !== 0)
+        throw new BadRequestException("Walk-in duration is outside the configured range");
     }
     const { start: dayStart, end: dayEnd } = indiaDateBounds(dto.date);
     const notes = [
@@ -6119,6 +6360,7 @@ export class VenuesService {
             id: true,
             facility_id: true,
             capacity: true,
+            booked_quantity: true,
             status: true,
             starts_at: true,
             ends_at: true,
@@ -6134,30 +6376,26 @@ export class VenuesService {
           normalizedSlots.map((slot) => slot.id),
         );
         for (const normalizedSlot of normalizedSlots) {
-          const [slotBookings, slotAttempts, slotWalkIns] = await Promise.all([
-            tx.bookings.findMany({
-              where: { slot_id: normalizedSlot.id },
-              select: {
-                id: true,
-                attempt_id: true,
-                status: true,
-                starts_at: true,
-                slots: { select: { ends_at: true } },
-              },
-            }),
-            tx.booking_attempts.findMany({
-              where: {
-                slot_id: normalizedSlot.id,
-                status: { in: ["HELD", "PAYMENT_PROCESSING"] },
-                expires_at: { gt: new Date() },
-              },
-              select: {
-                status: true,
-                quantity: true,
-                expires_at: true,
-                bookings: { select: { id: true } },
-              },
-            }),
+          const [slotAttempts, slotWalkIns] = await Promise.all([
+            tx.booking_attempt_allocations?.findMany
+              ? tx.booking_attempt_allocations.findMany({
+                  where: {
+                    slot_id: normalizedSlot.id,
+                    booking_attempts: {
+                      status: { in: ["HELD", "PAYMENT_PROCESSING"] },
+                      expires_at: { gt: new Date() },
+                    },
+                  },
+                  select: { inventory_quantity: true },
+                })
+              : tx.booking_attempts.findMany({
+                  where: {
+                    slot_id: normalizedSlot.id,
+                    status: { in: ["HELD", "PAYMENT_PROCESSING"] },
+                    expires_at: { gt: new Date() },
+                  },
+                  select: { quantity: true },
+                }),
             tx.partner_walk_in_reservations.findMany({
               where: {
                 facility_id: normalizedSlot.facility_id,
@@ -6167,36 +6405,24 @@ export class VenuesService {
               select: {
                 status: true,
                 participant_count: true,
+                resource_quantity: true,
                 starts_at: true,
                 ends_at: true,
               },
             }),
           ]);
-          const occupancy = effectiveSlotOccupancy({
-            bookings: slotBookings.map((row) => ({
-              id: row.id,
-              attemptId: row.attempt_id,
-              status: row.status,
-              quantity: 1,
-              startsAt: row.starts_at,
-              endsAt: row.slots.ends_at,
-            })),
-            attempts: slotAttempts.map((row) => ({
-              status: row.status,
-              quantity: row.quantity,
-              expiresAt: row.expires_at,
-              bookingId: row.bookings?.id ?? null,
-            })),
-            walkIns: slotWalkIns.map((row) => ({
-              status: row.status,
-              participantCount: row.participant_count,
-              startsAt: row.starts_at,
-              endsAt: row.ends_at,
-            })),
-          });
+          const heldQuantity = slotAttempts.reduce(
+            (sum, row: any) => sum + Number(row.inventory_quantity ?? row.quantity ?? 0), 0,
+          );
+          const walkInQuantity = slotWalkIns
+            .filter((row) => row.status === "RESERVED")
+            .reduce((sum, row) => sum + (service.booking_config_enabled && service.inventory_type === "PARTICIPANT"
+              ? row.participant_count : row.resource_quantity), 0);
+          const occupancy = normalizedSlot.booked_quantity + heldQuantity + walkInQuantity;
           if (
             normalizedSlot.status !== "AVAILABLE" ||
-            occupancy + 1 > courtCount
+            occupancy + inventoryQuantity > (service.booking_config_enabled && service.inventory_type === "PARTICIPANT"
+              ? normalizedSlot.capacity : service.resource_count ?? courtCount)
           ) {
             throw new ConflictException(
               "One or more selected slots are unavailable",
@@ -6233,9 +6459,19 @@ export class VenuesService {
         );
         if (!window) return 0;
         const discounted = Number(window.discounted_price_paise ?? 0);
-        return discounted > 0 ? discounted : Number(window.price_paise ?? 0);
+        const rate = discounted > 0 ? discounted : Number(window.price_paise ?? 0);
+        if (!service.booking_config_enabled) return rate;
+        const duration = this.timeToMinutes(slot.endTime) - this.timeToMinutes(slot.startTime);
+        const base = service.pricing_basis === "HOUR"
+          ? (rate * duration) / (service.billing_interval_minutes ?? 60)
+          : rate;
+        if (!Number.isSafeInteger(base))
+          throw new BadRequestException("Configured walk-in rate produces a fractional paise");
+        if (service.charge_model === "PER_PERSON") return base * participantCount;
+        if (service.charge_model === "PER_UNIT") return base * resourceQuantity;
+        return base * resourceQuantity;
       };
-      if (service.facility_id) {
+      if (service.facility_id && !service.booking_config_enabled) {
         const activBookings = await tx.bookings.findMany({
           where: {
             status: { not: "CANCELLED" },
@@ -6271,15 +6507,18 @@ export class VenuesService {
           notes: dto.court ? { contains: `Court: ${dto.court}` } : undefined,
         },
       });
-      for (const res of existing) {
-        for (const newSlot of requestedSlots) {
-          if (
-            newSlot.startsAt < res.ends_at &&
-            newSlot.endsAt > res.starts_at
-          ) {
-            throw new ConflictException(
-              "One or more selected slots are already walk-in reserved",
-            );
+      if (!service.booking_config_enabled ||
+          (service.booking_mode === "EXCLUSIVE_RESOURCE" && !!dto.court)) {
+        for (const res of existing) {
+          for (const newSlot of requestedSlots) {
+            if (
+              newSlot.startsAt < res.ends_at &&
+              newSlot.endsAt > res.starts_at
+            ) {
+              throw new ConflictException(
+                "One or more selected slots are already walk-in reserved",
+              );
+            }
           }
         }
       }
@@ -6294,11 +6533,13 @@ export class VenuesService {
               venue_service_id: serviceId,
               participant_name: dto.participantName,
               participant_phone_e164: dto.participantPhone,
+              participant_count: participantCount,
+              resource_quantity: resourceQuantity,
               starts_at: slot.startsAt,
               ends_at: slot.endsAt,
               status: "RESERVED",
               amount_paise:
-                dto.amountPaise == null
+                service.booking_config_enabled || dto.amountPaise == null
                   ? BigInt(configuredAmountFor(slot))
                   : BigInt(dto.amountPaise),
               notes: notes.join("\n") || null,
@@ -6496,6 +6737,8 @@ export class VenuesService {
       participantName: reservation.participant_name,
       participantPhone: reservation.participant_phone_e164,
       participantEmail: emailMatch?.[1] ?? null,
+      participantCount: reservation.participant_count,
+      resourceQuantity: reservation.resource_quantity,
       idempotencyKey: idempotencyKeyMatch?.[1] ?? null,
       paymentMethod: paymentMethodMatch?.[1] ?? null,
       paymentStatus: paymentStatusMatch?.[1] ?? null,

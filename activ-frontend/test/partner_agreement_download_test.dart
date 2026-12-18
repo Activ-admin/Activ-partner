@@ -31,22 +31,12 @@ class _AgreementPicker extends FilePicker {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _AgreementPicker picker;
-  final messages = <String>[];
   final pdf = utf8.encode('%PDF-1.7 signed agreement');
   http.Response response(Object data) =>
       http.Response(jsonEncode({'data': data}), 200);
   http.Response download() => response(
       {'filename': 'signed-agreement.pdf', 'base64': base64Encode(pdf)});
   setUp(() {
-    messages.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
-      if (call.method == 'showToast') {
-        messages.add(call.arguments['msg'] as String);
-      }
-      return true;
-    });
     SharedPreferences.setMockInitialValues({'jwt_token': 'session'});
     BASE_URL = 'https://backend.test/api/v1';
     picker = _AgreementPicker();
@@ -141,8 +131,8 @@ void main() {
         MockClient(
             (_) async => throw StateError('Must not request without token')));
     expect(picker.saved, isNull);
-    expect(
-        messages, contains('Your session is missing. Please sign in again.'));
+    expect(find.text('Your session is missing. Please sign in again.'),
+        findsOneWidget);
   });
 
   testWidgets(
@@ -157,15 +147,15 @@ void main() {
             })));
     expect(picker.saved, isNull);
     expect(
-        messages,
-        contains(
-            'No signed partnership agreement is available for your venues.'));
+        find.text(
+            'No signed partnership agreement is available for your venues.'),
+        findsOneWidget);
   });
 
   testWidgets('expired session cannot save the PDF', (tester) async {
     await open(tester, MockClient((_) async => http.Response('{}', 401)));
     expect(picker.saved, isNull);
-    expect(
-        messages, contains('Your session has expired. Please sign in again.'));
+    expect(find.text('Your session has expired. Please sign in again.'),
+        findsOneWidget);
   });
 }

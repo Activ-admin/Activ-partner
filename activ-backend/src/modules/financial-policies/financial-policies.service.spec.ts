@@ -1,5 +1,6 @@
 import { FinancialPolicyScope, FinancialPolicyType } from '../../generated/prisma/client';
 import { FinancialPoliciesService } from './financial-policies.service';
+import { financialPolicyMaxRateBps, partnerPolicyScopeApproved } from './financial-policy-config';
 
 describe('FinancialPoliciesService', () => {
   it('serializes a target update, closes the prior revision, and appends history', async () => {
@@ -63,6 +64,34 @@ describe('FinancialPoliciesService', () => {
     }, 'admin')).rejects.toThrow('disabled until business precedence approval');
   });
 
+  it('rejects malformed approval and maximum-rate configuration', () => {
+    expect(() => partnerPolicyScopeApproved('TRUE')).toThrow(/must be true or false/);
+    expect(() => financialPolicyMaxRateBps('10.5')).toThrow(/must be an integer/);
+    expect(() => financialPolicyMaxRateBps('-1')).toThrow(/must be an integer/);
+    expect(() => financialPolicyMaxRateBps('10001')).toThrow(/between 0 and 10000/);
+    expect(financialPolicyMaxRateBps(undefined)).toBe(10_000);
+  });
+
+  it('uses the complete normalized target identity for advisory locks', () => {
+    const service = new FinancialPoliciesService({} as any) as any;
+    expect(service.lockKey(
+      FinancialPolicyType.PARTNER_COMMISSION,
+      FinancialPolicyScope.CITY,
+      service.target({
+        scope: FinancialPolicyScope.CITY,
+        countryCode: ' IN ', stateCode: ' Madhya  Pradesh ', cityCode: ' Indore ',
+      }),
+    )).toBe('PARTNER_COMMISSION:CITY:in:madhya pradesh:indore::');
+    expect(service.lockKey(
+      FinancialPolicyType.PARTNER_COMMISSION,
+      FinancialPolicyScope.CITY,
+      service.target({
+        scope: FinancialPolicyScope.CITY,
+        countryCode: 'IN', stateCode: 'Rajasthan', cityCode: 'Indore',
+      }),
+    )).not.toBe('PARTNER_COMMISSION:CITY:in:madhya pradesh:indore::');
+  });
+
   it('rejects duplicate banking holiday dates and preserves the existing audit record', async () => {
     const existing = { holidayDate: new Date('2026-12-25T00:00:00Z'), name: 'Existing' };
     const tx: any = {
@@ -91,4 +120,40 @@ describe('FinancialPoliciesService', () => {
       city_code: 'venue-city-code',
     });
   });
+
+  it.each([
+    ['false', FinancialPolicyScope.CITY],
+    ['true', FinancialPolicyScope.PARTNER],
+  ] as const)(
+    'keeps preview precedence aligned when partner approval is %s',
+    async (approval, expectedScope) => {
+      const global = {
+        id: 'global', policy_type: FinancialPolicyType.PARTNER_COMMISSION,
+        scope: FinancialPolicyScope.GLOBAL, rate_bps: 100, version: 1,
+      };
+      const prisma: any = {
+        venues: { findUnique: jest.fn().mockResolvedValue({
+          id: 'venue', partner_id: 'partner', city_code: 'indore', name: 'Venue',
+          partner_venue_profiles: { city: 'Indore', state: 'Madhya Pradesh' },
+        }) },
+        financial_policy_revisions: { findFirst: jest.fn(({ where }) => {
+          if (where.scope === FinancialPolicyScope.PARTNER) {
+            return { ...global, id: 'partner-policy', scope: FinancialPolicyScope.PARTNER };
+          }
+          if (where.scope === FinancialPolicyScope.CITY) {
+            return { ...global, id: 'city-policy', scope: FinancialPolicyScope.CITY };
+          }
+          if (where.scope === FinancialPolicyScope.GLOBAL) return global;
+          return null;
+        }) },
+      };
+      const service = new FinancialPoliciesService(prisma, {
+        get: jest.fn((key: string) => key === 'FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED'
+          ? approval : undefined),
+      } as any);
+      const preview = await service.preview('venue');
+      expect(preview.partnerCommission.scope).toBe(expectedScope);
+      expect(preview.customerPlatformFee.scope).toBe(expectedScope);
+    },
+  );
 });

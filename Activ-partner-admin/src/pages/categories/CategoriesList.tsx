@@ -115,6 +115,8 @@ export const CategoriesList: React.FC = () => {
       type: CategoryType | '';
       order: number;
       isActive: boolean;
+      bookingConfigDefaultsJson: string;
+      bookingConfigRestrictionsJson: string;
     },
     imageFile: File | null,
   ) => {
@@ -125,6 +127,8 @@ export const CategoriesList: React.FC = () => {
     fd.append('type', formData.type);
     fd.append('order', String(formData.order));
     fd.append('isActive', String(formData.isActive));
+    fd.append('bookingConfigDefaultsJson', formData.bookingConfigDefaultsJson);
+    fd.append('bookingConfigRestrictionsJson', formData.bookingConfigRestrictionsJson);
     if (imageFile) fd.append('image', imageFile);
 
     if (editItem) {

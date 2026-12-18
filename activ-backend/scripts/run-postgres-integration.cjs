@@ -24,10 +24,10 @@ const binary = (name) =>
 const marker = randomUUID();
 let started = false;
 let client;
-async function run(file, args, env) {
+async function run(file, args, env, cwd = root) {
   try {
     return await exec(file, args, {
-      cwd: root,
+      cwd,
       env,
       windowsHide: true,
       maxBuffer: 8 * 1024 * 1024,
@@ -152,7 +152,10 @@ async function main() {
     .replace(/^\s*gateway_settlement_(id|utr|evidence)\s+[^\n]+$/gm, "")
     .replace(/^\s*(discount_funding|partner_funding_bps)\s+[^\n]+$/gm, "")
     .replace(/^\s*account_number_(ciphertext|last4)\s+[^\n]+$/gm, "")
-    .replace(/^\s*account_number\s+String\?\s*$/m, "  account_number              String")
+    .replace(
+      /^\s*account_number\s+String\?\s*$/m,
+      "  account_number              String",
+    )
     .replace(/^\s*financial_cutoff_minutes\s+Int[^\n]*$/m, "")
     .replace(
       /(model partner_bank_accounts \{[\s\S]*?)^\s*version\s+Int\s+@default\(1\)\s*$/m,
@@ -162,6 +165,42 @@ async function main() {
       /(model partner_bank_accounts \{[\s\S]*?)^\s*beneficiary_approved_at\s+DateTime\?\s*$/m,
       "$1",
     );
+  for (const model of ["booking_attempt_allocations", "booking_allocations"]) {
+    schema = schema.replace(
+      new RegExp(`model ${model} \\{[\\s\\S]*?\\n\\}`, "g"),
+      "",
+    );
+  }
+  for (const enumName of ["ChargeModel", "BookingMode", "PricingBasis", "InventoryType"]) {
+    schema = schema.replace(
+      new RegExp(`enum ${enumName} \\{[\\s\\S]*?\\n\\}`, "g"),
+      "",
+    );
+  }
+  const dynamicFields = [
+    "resource_quantity", "occurrence_quantity",
+    "booking_config_version", "charge_model_snapshot", "pricing_basis_snapshot",
+    "booking_attempt_allocations", "booking_allocations",
+    "booking_config_defaults", "booking_config_restrictions",
+    "booking_config_enabled", "charge_model", "booking_mode", "pricing_basis",
+    "inventory_type", "resource_type", "resource_label_singular",
+    "resource_label_plural", "resource_count", "min_participants",
+    "max_participants", "max_participants_per_resource", "min_resource_quantity",
+    "max_resource_quantity", "base_slot_minutes", "duration_increment_minutes",
+    "billing_interval_minutes",
+  ];
+  schema = schema.replace(
+    new RegExp(`^\\s*(?:${dynamicFields.join("|")})\\s+[^\\n]+$`, "gm"),
+    "",
+  );
+  for (const model of ["bookings", "booking_attempts"]) {
+    for (const field of ["participant_count", "duration_minutes"]) {
+      schema = schema.replace(
+        new RegExp(`(model ${model} \\{[\\s\\S]*?)^\\s*${field}\\s+[^\\n]+$`, "m"),
+        "$1",
+      );
+    }
+  }
   schema = schema
     .replace(
       /^\s*razorpayx_(mode|contact_id|fund_account_id|validation_id|validation_status|validation_result|validated_at)\s+[^\n]+$/gm,
@@ -239,6 +278,7 @@ async function main() {
     "20261208120000_add_partner_policy_scope_enum",
     "20261208121000_add_partner_policy_scope",
     "20261210120000_venue_document_review",
+    "20261216120000_dynamic_booking_configuration",
   ];
   for (const name of history.filter((name) => !additions.includes(name))) {
     await prisma(["migrate", "resolve", "--applied", name]);
@@ -257,6 +297,23 @@ async function main() {
   console.log(
     "Isolated PostgreSQL ready; additive migration applied and repeat deploy verified.",
   );
+  if (process.env.ACTIV_USER_POSTGRES_TEST_ROOT) {
+    const userRoot = path.resolve(process.env.ACTIV_USER_POSTGRES_TEST_ROOT);
+    const userResult = await run(
+      process.execPath,
+      [
+        "node_modules/jest/bin/jest.js",
+        "--config",
+        "test/postgres/jest.config.cjs",
+        "--runInBand",
+        "--no-cache",
+      ],
+      env,
+      userRoot,
+    );
+    process.stdout.write(userResult.stdout);
+    process.stderr.write(userResult.stderr);
+  }
   const result = await run(
     process.execPath,
     [

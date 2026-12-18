@@ -58,11 +58,9 @@ void main() {
         () => expect(isValidGstin(value), isFalse));
   }
 
-  String? toast;
   String clipboard = '';
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    toast = null;
     clipboard = '';
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -75,19 +73,10 @@ void main() {
       }
       return null;
     });
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
-      toast = call.arguments['msg'] as String?;
-      return true;
-    });
   });
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('PonnamKarthik/fluttertoast'), null);
   });
 
   Future<void> open(WidgetTester tester, {Dio? client}) async {
@@ -231,7 +220,10 @@ void main() {
     expect(find.text('Enter a valid 15-character GSTIN.'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(toast, 'Enter a valid 15-character GSTIN.');
+    expect(find.text('Enter a valid 15-character GSTIN.'), findsWidgets);
+    ScaffoldMessenger.of(tester.element(find.byType(LegalInformationScreen)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
     expect(requests, 0);
     expect(find.byType(ReviewVenueDetailsScreen), findsNothing);
     await enterGstin(tester, '27AAPFU0939F1ZA');
@@ -253,7 +245,8 @@ void main() {
     expect(state.validation(context), isTrue);
     await enterGstin(tester, '27AAPFU0939F1ZV');
     expect(state.validation(context), isFalse);
-    expect(toast, 'Please upload GSTIN card.');
+    await tester.pump();
+    expect(find.text('Please upload GSTIN card.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -287,8 +280,11 @@ void main() {
       Headers.contentTypeHeader: [Headers.jsonContentType]
     }));
     await tester.pumpAndSettle();
-    expect(toast, 'Invalid GSTIN');
+    expect(find.text('Invalid GSTIN'), findsOneWidget);
     expect(find.byType(ReviewVenueDetailsScreen), findsNothing);
+    ScaffoldMessenger.of(tester.element(find.byType(LegalInformationScreen)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(requests, 2);

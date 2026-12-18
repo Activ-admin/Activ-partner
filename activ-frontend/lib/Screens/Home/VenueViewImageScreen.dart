@@ -3,9 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 
-import '../../Beans/venue_image.dart';
 import '../../Beans/venue_image_model.dart';
-import '../../Database/auth_service.dart';
 import '../../Style/app_colors.dart';
 import '../../Style/app_size.dart';
 import '../CommonCode.dart';

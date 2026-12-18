@@ -421,7 +421,7 @@ class _EmailSentScreen extends StatelessWidget {
                           child: Text.rich(
                             TextSpan(
                               children: [
-                                const TextSpan(
+                                TextSpan(
                                     text: 'Expected response within '),
                                 TextSpan(
                                   text: '24-48 hrs',
@@ -847,11 +847,13 @@ class _FaqSupportScreenState extends State<FaqSupportScreen> {
       final response =
           await (widget.client?.get ?? http.get)(Uri.parse(FAQ_PUBLIC_URL))
               .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw const FormatException('FAQ request failed');
+      }
       final body = jsonDecode(response.body);
-      if (body is! Map || body['data'] is! List)
+      if (body is! Map || body['data'] is! List) {
         throw const FormatException('Invalid FAQ response');
+      }
       final items = <_FaqData>[];
       for (final entry in body['data']) {
         if (entry is! Map ||
@@ -859,8 +861,9 @@ class _FaqSupportScreenState extends State<FaqSupportScreen> {
             entry['answer'] is! String) {
           throw const FormatException('Invalid FAQ entry');
         }
-        if (entry['isActive'] != false)
+        if (entry['isActive'] != false) {
           items.add(_FaqData(entry['question'], entry['answer']));
+        }
       }
       if (!mounted || version != _loadVersion) return;
       setState(() {

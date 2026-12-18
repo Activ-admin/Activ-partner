@@ -1118,7 +1118,7 @@ class _State extends State<AddVenueTimingScreen> {
                   color: AppColors.darkBlack)),
           const SizedBox(height: 6),
           TextFormField(
-            key: ValueKey('slot-${day}-${key}-${slotIndex}'),
+            key: ValueKey('slot-$day-$key-$slotIndex'),
             initialValue: slot[key] ?? '',
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],

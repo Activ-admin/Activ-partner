@@ -104,7 +104,7 @@ class _State extends State<VenueScreen> {
     fetchStates();
   }
 
-  getData() async
+  Future<void> getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));
@@ -1651,16 +1651,16 @@ How is it Calculated?
 Example: If a customer books your venue for ₹500 and the commission rate is 12%, ACTIV retains ₹60 and you receive ₹440.
 
 When Do I Get Paid?
-Earnings are credited to your registered bank account within 3–5 business days after a booking is completed and confirmed.
+Calculated entitlement becomes settlement-eligible under the current T+2 working-day policy after required payment evidence is received. Holds or reviews may delay a bank transfer, and eligibility is not confirmation of bank credit.
 
-City-Based Rates
-Commission rates may vary by city based on operational costs, demand levels, and local market conditions. Your rate is determined at the time of venue registration and is shown clearly during onboarding.
+Policy-Based Rates
+The rate shown during onboarding is the policy currently effective for this venue. It may inherit from a venue, an explicitly approved partner policy, city or global setting.
 
 Transparency
-You will always see the exact commission rate and your estimated net earnings before confirming your listing. This rate is locked in for your venue and will only change with prior written notice from ACTIV.
+You will see the currently effective commission rate and estimated entitlement during onboarding. Policies may change from a stated effective date; confirmed booking economics retain the policy frozen in that booking's financial record.
 
-GST & Taxes
-All applicable taxes are calculated on top of the booking amount as per government regulations and are displayed separately to the customer.
+Taxes
+Any applicable tax treatment is shown in the authoritative booking financial breakdown.
 
 For any queries regarding commission or payouts, please reach out to ACTIV support through the Help & Support section in the app.
 ''';

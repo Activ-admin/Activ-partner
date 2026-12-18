@@ -40,4 +40,14 @@ export class CreateCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'JSON object containing suggested booking defaults' })
+  @IsOptional()
+  @IsString()
+  bookingConfigDefaultsJson?: string;
+
+  @ApiPropertyOptional({ description: 'JSON object containing allowed values and limits' })
+  @IsOptional()
+  @IsString()
+  bookingConfigRestrictionsJson?: string;
 }

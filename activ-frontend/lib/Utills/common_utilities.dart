@@ -1,8 +1,5 @@
-import 'dart:async';
 import 'dart:core';
 import 'dart:io';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart';
@@ -80,7 +77,7 @@ class CommonUtilities
     //CommonUtilities.NavigateWithPushAndKillAllPriviousScreens(context, HomeScreen());
   }
 
-  static NavigateWithPush(BuildContext context, Widget obj)
+  static void NavigateWithPush(BuildContext context, Widget obj)
   {
     Navigator.push(context,PageRouteBuilder(
       pageBuilder: (context, animation1, animation2) => obj,
@@ -89,7 +86,7 @@ class CommonUtilities
     );
   }
 
-  static NavigateWithPushReplacment(BuildContext context, Widget obj)
+  static void NavigateWithPushReplacment(BuildContext context, Widget obj)
   {
     Navigator.pushReplacement(context,PageRouteBuilder(
       pageBuilder: (context, animation1, animation2) => obj,
@@ -98,7 +95,7 @@ class CommonUtilities
     );
   }
 
-  static NavigateWithPushAndKillAllPriviousScreens(BuildContext context, Widget obj)
+  static void NavigateWithPushAndKillAllPriviousScreens(BuildContext context, Widget obj)
   {
     Navigator.pushAndRemoveUntil<dynamic>(context,MaterialPageRoute<dynamic>(
       builder: (BuildContext context) => obj,
@@ -165,7 +162,7 @@ class CommonUtilities
       final String formatted = formatter. format(now);
       //print(formatted); // something like 2013-04-20
 
-      return formatted ?? "";
+      return formatted;
     } else {
       return "";
     }
@@ -174,7 +171,6 @@ class CommonUtilities
   static TargetPlatform getPlatform(BuildContext context)
   {
     var platform1 = Theme.of(context).platform;
-    var platform = TargetPlatform.iOS;
     return platform1;
   }
 

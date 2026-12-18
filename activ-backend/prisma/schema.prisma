@@ -83,6 +83,14 @@ model bookings {
   refunds                      refunds[]
   reviews                      reviews?
   support_tickets              support_tickets[]
+  participant_count            Int?
+  resource_quantity            Int?
+  occurrence_quantity          Int?
+  duration_minutes             Int?
+  booking_config_version       Int?
+  charge_model_snapshot        ChargeModel?
+  pricing_basis_snapshot       PricingBasis?
+  booking_allocations          booking_allocations[]
 
   @@index([slot_id, status])
   @@index([user_id, starts_at])
@@ -156,28 +164,28 @@ model partners {
 }
 
 model payments {
-  id                  String              @id @db.Uuid
-  booking_id          String              @db.Uuid
-  provider            String
-  provider_order_id   String?
-  provider_payment_id String?
-  provider_event_id   String?             @unique
-  payment_intent_key  String?             @unique
+  id                          String              @id @db.Uuid
+  booking_id                  String              @db.Uuid
+  provider                    String
+  provider_order_id           String?
+  provider_payment_id         String?
+  provider_event_id           String?             @unique
+  payment_intent_key          String?             @unique
   // Stage A production columns remain nullable until historical evidence
   // review and Stage C NOT NULL enforcement are approved.
-  currency            String?             @default("INR")
-  order_status        PaymentOrderStatus? @default(PENDING)
-  status              PaymentStatus       @default(CREATED)
-  amount_paise        BigInt
-  captured_at         DateTime?
-  gateway_settled_at  DateTime?
-  gateway_settlement_id String?
-  gateway_settlement_utr String?
+  currency                    String?             @default("INR")
+  order_status                PaymentOrderStatus? @default(PENDING)
+  status                      PaymentStatus       @default(CREATED)
+  amount_paise                BigInt
+  captured_at                 DateTime?
+  gateway_settled_at          DateTime?
+  gateway_settlement_id       String?
+  gateway_settlement_utr      String?
   gateway_settlement_evidence Json?
-  created_at          DateTime            @default(now())
-  updated_at          DateTime
-  bookings            bookings            @relation(fields: [booking_id], references: [id], map: "FK_e86edf76dc2424f123b9023a2b2")
-  refunds             refunds[]
+  created_at                  DateTime            @default(now())
+  updated_at                  DateTime
+  bookings                    bookings            @relation(fields: [booking_id], references: [id], map: "FK_e86edf76dc2424f123b9023a2b2")
+  refunds                     refunds[]
 
   @@unique([provider, provider_order_id])
   @@index([status, updated_at])
@@ -293,25 +301,63 @@ model audit_events {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model booking_attempts {
-  id              String        @id @db.Uuid
-  user_id         String        @db.Uuid
-  slot_id         String        @db.Uuid
-  quantity        Int
-  status          AttemptStatus @default(HELD)
-  expires_at      DateTime
-  idempotency_key String
-  quote_snapshot  Json
-  coupon_id       String?       @db.Uuid
-  created_at      DateTime      @default(now())
-  updated_at      DateTime
-  coupons         coupons?      @relation(fields: [coupon_id], references: [id])
-  slots           slots         @relation(fields: [slot_id], references: [id])
-  users           users         @relation(fields: [user_id], references: [id])
-  bookings        bookings?
+  id                          String                        @id @db.Uuid
+  user_id                     String                        @db.Uuid
+  slot_id                     String                        @db.Uuid
+  quantity                    Int
+  status                      AttemptStatus                 @default(HELD)
+  expires_at                  DateTime
+  idempotency_key             String
+  quote_snapshot              Json
+  coupon_id                   String?                       @db.Uuid
+  created_at                  DateTime                      @default(now())
+  updated_at                  DateTime
+  coupons                     coupons?                      @relation(fields: [coupon_id], references: [id])
+  slots                       slots                         @relation(fields: [slot_id], references: [id])
+  users                       users                         @relation(fields: [user_id], references: [id])
+  bookings                    bookings?
+  participant_count           Int?
+  resource_quantity           Int?
+  occurrence_quantity         Int?
+  duration_minutes            Int?
+  booking_config_version      Int?
+  charge_model_snapshot       ChargeModel?
+  pricing_basis_snapshot      PricingBasis?
+  booking_attempt_allocations booking_attempt_allocations[]
 
   @@unique([user_id, idempotency_key])
   @@index([expires_at, status])
   @@index([slot_id, status, expires_at])
+}
+
+model booking_attempt_allocations {
+  id                 String           @id @db.Uuid
+  attempt_id         String           @db.Uuid
+  slot_id            String           @db.Uuid
+  inventory_quantity Int
+  unit_price_paise   BigInt
+  sort_order         Int
+  created_at         DateTime         @default(now())
+  booking_attempts   booking_attempts @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+  slots              slots            @relation(fields: [slot_id], references: [id])
+
+  @@unique([attempt_id, slot_id])
+  @@index([slot_id])
+}
+
+model booking_allocations {
+  id                 String   @id @db.Uuid
+  booking_id         String   @db.Uuid
+  slot_id            String   @db.Uuid
+  inventory_quantity Int
+  unit_price_paise   BigInt
+  sort_order         Int
+  created_at         DateTime @default(now())
+  bookings           bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+  slots              slots    @relation(fields: [slot_id], references: [id])
+
+  @@unique([booking_id, slot_id])
+  @@index([slot_id])
 }
 
 model booking_events {
@@ -357,19 +403,20 @@ model coupon_redemptions {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model coupons {
-  id                 String               @id @db.Uuid
-  code               String               @unique
-  status             CouponStatus         @default(ACTIVE)
-  percent_off        Int?
-  amount_off_paise   BigInt?
-  starts_at          DateTime
-  ends_at            DateTime
-  max_redemptions    Int?
-  per_user_limit     Int                  @default(1)
-  discount_funding  String               @default("UNCLASSIFIED")
+  id                  String               @id @db.Uuid
+  code                String               @unique
+  status              CouponStatus         @default(ACTIVE)
+  percent_off         Int?
+  amount_off_paise    BigInt?
+  min_booking_paise   BigInt               @default(0)
+  starts_at           DateTime
+  ends_at             DateTime
+  max_redemptions     Int?
+  per_user_limit      Int                  @default(1)
+  discount_funding    String               @default("UNCLASSIFIED")
   partner_funding_bps Int?
-  booking_attempts   booking_attempts[]
-  coupon_redemptions coupon_redemptions[]
+  booking_attempts    booking_attempts[]
+  coupon_redemptions  coupon_redemptions[]
 
   @@index([status, starts_at, ends_at])
 }
@@ -566,17 +613,19 @@ model partner_gst_verification_requests {
 }
 
 model partner_service_categories {
-  partner_venue_availability partner_venue_availability[]
-  id                         String                       @id @db.Uuid
-  slug                       String                       @unique
-  name                       String
-  description                String?
-  status                     PartnerVenueServiceStatus    @default(PENDING)
-  sort_order                 Int                          @default(0)
-  created_at                 DateTime                     @default(now())
-  updated_at                 DateTime
-  partner_service_questions  partner_service_questions[]
-  partner_venue_services     partner_venue_services[]
+  partner_venue_availability  partner_venue_availability[]
+  id                          String                       @id @db.Uuid
+  slug                        String                       @unique
+  name                        String
+  description                 String?
+  status                      PartnerVenueServiceStatus    @default(PENDING)
+  sort_order                  Int                          @default(0)
+  created_at                  DateTime                     @default(now())
+  updated_at                  DateTime
+  partner_service_questions   partner_service_questions[]
+  partner_venue_services      partner_venue_services[]
+  booking_config_defaults     Json                         @default("{}")
+  booking_config_restrictions Json                         @default("{}")
 
   @@index([status, sort_order])
 }
@@ -726,38 +775,56 @@ model partner_venue_profiles {
 }
 
 model partner_venue_services {
-  is_active                    Boolean                        @default(true)
-  pause_reason                 String?
-  min_duration_minutes         Int?
-  max_duration_minutes         Int?
-  capacity                     Int?
-  submitted_at                 DateTime?
-  partner_venue_images         partner_venue_images[]
-  partner_service_amenities    partner_service_amenities[]
-  partner_service_paused_slots partner_service_paused_slots[]
-  id                           String                         @id @db.Uuid
-  public_reference             String                         @unique @default(dbgenerated("generate_activity_reference()")) @db.VarChar(32)
-  venue_id                     String                         @db.Uuid
-  facility_id                  String?                        @db.Uuid
-  service_category_id          String                         @db.Uuid
-  title                        String
-  description                  String?
-  duration_minutes             Int?
-  price_per_hour_paise         BigInt?
-  status                       PartnerVenueServiceStatus      @default(DRAFT)
-  onboarding_data              Json                           @default("{}")
-  reviewed_by                  String?                        @db.Uuid
-  approved_by                  String?                        @db.Uuid
-  approved_at                  DateTime?
-  rejection_reason             String?
-  created_at                   DateTime                       @default(now())
-  updated_at                   DateTime
-  partner_service_questions    partner_service_questions[]
-  partner_venue_answers        partner_venue_answers[]
-  facilities                   facilities?                    @relation(fields: [facility_id], references: [id])
-  partner_service_categories   partner_service_categories     @relation(fields: [service_category_id], references: [id])
-  venues                       venues                         @relation(fields: [venue_id], references: [id], onDelete: Cascade)
-  partner_walk_in_reservations partner_walk_in_reservations[]
+  is_active                     Boolean                        @default(true)
+  pause_reason                  String?
+  min_duration_minutes          Int?
+  max_duration_minutes          Int?
+  capacity                      Int?
+  submitted_at                  DateTime?
+  partner_venue_images          partner_venue_images[]
+  partner_service_amenities     partner_service_amenities[]
+  partner_service_paused_slots  partner_service_paused_slots[]
+  id                            String                         @id @db.Uuid
+  public_reference              String                         @unique @default(dbgenerated("generate_activity_reference()")) @db.VarChar(32)
+  venue_id                      String                         @db.Uuid
+  facility_id                   String?                        @db.Uuid
+  service_category_id           String                         @db.Uuid
+  title                         String
+  description                   String?
+  duration_minutes              Int?
+  price_per_hour_paise          BigInt?
+  status                        PartnerVenueServiceStatus      @default(DRAFT)
+  onboarding_data               Json                           @default("{}")
+  reviewed_by                   String?                        @db.Uuid
+  approved_by                   String?                        @db.Uuid
+  approved_at                   DateTime?
+  rejection_reason              String?
+  created_at                    DateTime                       @default(now())
+  updated_at                    DateTime
+  partner_service_questions     partner_service_questions[]
+  partner_venue_answers         partner_venue_answers[]
+  facilities                    facilities?                    @relation(fields: [facility_id], references: [id])
+  partner_service_categories    partner_service_categories     @relation(fields: [service_category_id], references: [id])
+  venues                        venues                         @relation(fields: [venue_id], references: [id], onDelete: Cascade)
+  partner_walk_in_reservations  partner_walk_in_reservations[]
+  booking_config_enabled        Boolean                        @default(false)
+  booking_config_version        Int                            @default(1)
+  charge_model                  ChargeModel?
+  booking_mode                  BookingMode?
+  pricing_basis                 PricingBasis?
+  inventory_type                InventoryType?
+  resource_type                 String?
+  resource_label_singular       String?
+  resource_label_plural         String?
+  resource_count                Int?
+  min_participants              Int?
+  max_participants              Int?
+  max_participants_per_resource Int?
+  min_resource_quantity         Int?
+  max_resource_quantity         Int?
+  base_slot_minutes             Int?
+  duration_increment_minutes    Int?
+  billing_interval_minutes      Int?
 
   @@index([facility_id, status])
   @@index([service_category_id, status])
@@ -801,20 +868,20 @@ model partner_venue_availability {
 }
 
 model partner_venue_legal_documents {
-  venue_id         String   @id @db.Uuid
-  aadhaar_name     String?
-  aadhaar_number   String?
-  aadhaar_card_url String?
-  pan_number       String?
-  pan_card_url     String?
-  gst_number       String?
-  gst_name         String?
-  gstin_doc_url    String?
-  aadhaar_pending_review Boolean @default(false)
-  pan_pending_review     Boolean @default(false)
-  gst_pending_review     Boolean @default(false)
-  updated_at       DateTime @updatedAt
-  venues           venues   @relation(fields: [venue_id], references: [id], onDelete: Cascade)
+  venue_id               String   @id @db.Uuid
+  aadhaar_name           String?
+  aadhaar_number         String?
+  aadhaar_card_url       String?
+  pan_number             String?
+  pan_card_url           String?
+  gst_number             String?
+  gst_name               String?
+  gstin_doc_url          String?
+  aadhaar_pending_review Boolean  @default(false)
+  pan_pending_review     Boolean  @default(false)
+  gst_pending_review     Boolean  @default(false)
+  updated_at             DateTime @updatedAt
+  venues                 venues   @relation(fields: [venue_id], references: [id], onDelete: Cascade)
 }
 
 model partner_service_paused_slots {
@@ -858,6 +925,7 @@ model partner_walk_in_reservations {
   participant_name       String?
   participant_phone_e164 String?
   participant_count      Int                            @default(1)
+  resource_quantity      Int                            @default(1)
   starts_at              DateTime
   ends_at                DateTime
   amount_paise           BigInt?
@@ -975,6 +1043,8 @@ model slots {
   price_paise                  BigInt
   booking_attempts             booking_attempts[]
   bookings                     bookings[]
+  booking_attempt_allocations  booking_attempt_allocations[]
+  booking_allocations          booking_allocations[]
   facilities                   facilities                     @relation(fields: [facility_id], references: [id], onDelete: Cascade)
 
   @@index([facility_id, starts_at, status])
@@ -1040,6 +1110,33 @@ enum AttemptStatus {
   CONSUMED
   EXPIRED
   RELEASED
+}
+
+enum ChargeModel {
+  FLAT
+  PER_PERSON
+  PER_UNIT
+}
+
+enum BookingMode {
+  EXCLUSIVE_RESOURCE
+  SHARED_CAPACITY
+}
+
+enum PricingBasis {
+  SLOT
+  HOUR
+  ENTRY
+  SESSION
+  ROUND
+  RIDE
+  GAME
+  PACKAGE
+}
+
+enum InventoryType {
+  RESOURCE
+  PARTICIPANT
 }
 
 enum BookingStatus {
@@ -1331,16 +1428,16 @@ model SettlementBatch {
 }
 
 model SettlementAllocation {
-  id             String   @id @db.Uuid
-  batchId        String   @map("batch_id") @db.Uuid
-  journalEntryId String   @map("journal_entry_id") @db.Uuid
-  bookingId      String?  @map("booking_id") @db.Uuid
-  venueId        String   @map("venue_id") @db.Uuid
-  amountPaise    BigInt   @map("amount_paise")
-  createdAt      DateTime @default(now()) @map("created_at")
-  recoveredAt    DateTime? @map("recovered_at")
-  recoveryReason String?   @map("recovery_reason")
-  recoveredByAttemptId String? @map("recovered_by_attempt_id") @db.Uuid
+  id                   String    @id @db.Uuid
+  batchId              String    @map("batch_id") @db.Uuid
+  journalEntryId       String    @map("journal_entry_id") @db.Uuid
+  bookingId            String?   @map("booking_id") @db.Uuid
+  venueId              String    @map("venue_id") @db.Uuid
+  amountPaise          BigInt    @map("amount_paise")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  recoveredAt          DateTime? @map("recovered_at")
+  recoveryReason       String?   @map("recovery_reason")
+  recoveredByAttemptId String?   @map("recovered_by_attempt_id") @db.Uuid
 
   @@index([batchId], map: "settlement_allocations_batch_idx")
   @@map("settlement_allocations")

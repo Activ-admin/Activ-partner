@@ -15,7 +15,11 @@ describe('partner activity visibility in the consumer catalogue', () => {
       partner_venue_services: {
         findUniqueOrThrow: jest.fn(async () => rows[0]),
         findMany: jest.fn(async ({ where }) => rows.filter(row => row.status === where.status && row.is_active === where.is_active)),
-        update: jest.fn(async ({ data }) => Object.assign(rows[0], data)),
+        update: jest.fn(async ({ where, data }) => {
+          const row = rows.find(item => item.id === where.id);
+          if (row) Object.assign(row, data);
+          return row;
+        }),
         updateMany: jest.fn(async ({ data }) => {
           for (const row of rows) if (row.status === 'APPROVED' && row.is_active) Object.assign(row, data);
           return { count: rows.length };

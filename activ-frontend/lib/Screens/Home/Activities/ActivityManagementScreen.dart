@@ -102,11 +102,14 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
     final venueSuspended = venueStatus == 'suspended' ||
         venueStatus == 'inactive' ||
         _data['venue']?['isActive'] == false ||
-        _data['venue']?['is_active'] == false;
+        _data['venue']?['is_active'] == false ||
+        _data['bookingAccept'] == false ||
+        _data['booking_accept'] == false ||
+        _data['venue']?['bookingAccept'] == false ||
+        _data['venue']?['booking_accept'] == false;
     return switch (_data['status']) {
-      'approved' => (_data['isActive'] == false || venueSuspended)
-          ? 'Inactive'
-          : 'Active',
+      'approved' =>
+        (_data['isActive'] == false || venueSuspended) ? 'Inactive' : 'Active',
       'draft' => 'Draft',
       'pending' || 'submitted' => 'In Review',
       _ => 'Inactive',
@@ -246,11 +249,11 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
   }
 
   Future<void> _resumeBooking() async {
-    final venueStatus = (_data['venueStatus'] ?? _data['venueReviewStatus'] ?? '')
-        .toString()
-        .toLowerCase();
-    if (venueStatus == 'suspended' ||
-        (_data['isActive'] == true && widget.initialStatus == 'Inactive')) {
+    final venueStatus =
+        (_data['venueStatus'] ?? _data['venueReviewStatus'] ?? '')
+            .toString()
+            .toLowerCase();
+    if (venueStatus == 'suspended' || venueStatus == 'inactive') {
       _message('Venue is suspended. Please contact ACTIV Admin.');
       return;
     }
@@ -265,6 +268,195 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
       return;
     }
     _message('Bookings could not be resumed. Please refresh and try again.');
+  }
+
+  Future<void> _bookingConfiguration() async {
+    final existing = Map<String, dynamic>.from(
+        _data['bookingConfig'] as Map? ?? const <String, dynamic>{});
+    var chargeModel = existing['chargeModel']?.toString() ?? 'FLAT';
+    var bookingMode =
+        existing['bookingMode']?.toString() ?? 'EXCLUSIVE_RESOURCE';
+    var pricingBasis = existing['pricingBasis']?.toString() ?? 'SLOT';
+    var inventoryType = existing['inventoryType']?.toString() ?? 'RESOURCE';
+    var enabled = existing['enabled'] == true;
+    TextEditingController field(String key, [String fallback = '1']) =>
+        TextEditingController(text: existing[key]?.toString() ?? fallback);
+    final resourceType = field('resourceType', 'court');
+    final singular = field('resourceLabelSingular', 'court');
+    final plural = field('resourceLabelPlural', 'courts');
+    final resourceCount = field('resourceCount');
+    final minParticipants = field('minParticipants');
+    final maxParticipants = field('maxParticipants', '30');
+    final maxPerResource = field('maxParticipantsPerResource', '30');
+    final minResources = field('minResourceQuantity');
+    final maxResources = field('maxResourceQuantity');
+    final baseSlot = field('baseSlotMinutes', '60');
+    final durationStep = field('durationIncrementMinutes', '60');
+    final billingInterval = field('billingIntervalMinutes', '60');
+    final minDuration = field('minDuration', '60');
+    final maxDuration = field('maxDuration', '60');
+    final controllers = [
+      resourceType,
+      singular,
+      plural,
+      resourceCount,
+      minParticipants,
+      maxParticipants,
+      maxPerResource,
+      minResources,
+      maxResources,
+      baseSlot,
+      durationStep,
+      billingInterval,
+      minDuration,
+      maxDuration
+    ];
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) {
+        Widget select(String label, String value, List<String> values,
+                ValueChanged<String> changed) =>
+            DropdownButtonFormField<String>(
+              initialValue: value,
+              decoration: InputDecoration(labelText: label),
+              items: values
+                  .map((item) => DropdownMenuItem(
+                      value: item, child: Text(item.replaceAll('_', ' '))))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setLocal(() => changed(value));
+              },
+            );
+        Widget number(String label, TextEditingController controller) =>
+            TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: label));
+        return AlertDialog(
+          title: const Text('Booking configuration'),
+          content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                  child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Enable dynamic booking'),
+                      value: enabled,
+                      onChanged: (value) => setLocal(() => enabled = value)),
+                  select(
+                      'Charge model',
+                      chargeModel,
+                      const ['FLAT', 'PER_PERSON', 'PER_UNIT'],
+                      (v) => chargeModel = v),
+                  select(
+                      'Booking mode',
+                      bookingMode,
+                      const ['EXCLUSIVE_RESOURCE', 'SHARED_CAPACITY'],
+                      (v) => bookingMode = v),
+                  select(
+                      'Pricing basis',
+                      pricingBasis,
+                      const [
+                        'SLOT',
+                        'HOUR',
+                        'ENTRY',
+                        'SESSION',
+                        'ROUND',
+                        'RIDE',
+                        'GAME',
+                        'PACKAGE'
+                      ],
+                      (v) => pricingBasis = v),
+                  select(
+                      'Inventory type',
+                      inventoryType,
+                      const ['RESOURCE', 'PARTICIPANT'],
+                      (v) => inventoryType = v),
+                  TextField(
+                      controller: resourceType,
+                      decoration:
+                          const InputDecoration(labelText: 'Resource type')),
+                  TextField(
+                      controller: singular,
+                      decoration:
+                          const InputDecoration(labelText: 'Singular label')),
+                  TextField(
+                      controller: plural,
+                      decoration:
+                          const InputDecoration(labelText: 'Plural label')),
+                  number('Resource count', resourceCount),
+                  number('Minimum participants', minParticipants),
+                  number('Maximum participants', maxParticipants),
+                  number('Participants per resource', maxPerResource),
+                  number('Minimum resources', minResources),
+                  number('Maximum resources', maxResources),
+                  number('Base slot minutes', baseSlot),
+                  number('Minimum duration', minDuration),
+                  number('Maximum duration', maxDuration),
+                  number('Duration increment minutes', durationStep),
+                  number('Billing interval minutes', billingInterval),
+                ],
+              ))),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  int parse(TextEditingController value) =>
+                      int.tryParse(value.text.trim()) ?? 0;
+                  Navigator.pop(dialogContext, {
+                    'bookingConfigEnabled': enabled,
+                    'chargeModel': chargeModel,
+                    'bookingMode': bookingMode,
+                    'pricingBasis': pricingBasis,
+                    'inventoryType': inventoryType,
+                    'resourceType': resourceType.text.trim(),
+                    'resourceLabelSingular': singular.text.trim(),
+                    'resourceLabelPlural': plural.text.trim(),
+                    'resourceCount': parse(resourceCount),
+                    'minParticipants': parse(minParticipants),
+                    'maxParticipants': parse(maxParticipants),
+                    'maxParticipantsPerResource': parse(maxPerResource),
+                    'minResourceQuantity': parse(minResources),
+                    'maxResourceQuantity': parse(maxResources),
+                    'baseSlotMinutes': parse(baseSlot),
+                    'minDuration': parse(minDuration),
+                    'maxDuration': parse(maxDuration),
+                    'durationIncrementMinutes': parse(durationStep),
+                    'billingIntervalMinutes': parse(billingInterval),
+                  });
+                },
+                child: const Text('Save')),
+          ],
+        );
+      }),
+    );
+    for (final controller in controllers) {
+      controller.dispose();
+    }
+    if (payload == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final response = await _client
+          .patch(
+            Uri.parse(
+                '$BASE_URL/venues/services/${widget.activity.activityId}'),
+            headers: await _headers(),
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 25));
+      _response(response);
+      _changed = true;
+      await _load();
+      if (mounted) _message('Booking configuration saved.');
+    } catch (error) {
+      if (mounted) _message(_friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _delete() async {
@@ -398,8 +590,8 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
             'You can upload a maximum of 12 images. Remove an image before adding more.');
         return;
       }
-      final photos = await (widget.imagePicker ?? ImagePicker())
-          .pickMultiImage();
+      final photos =
+          await (widget.imagePicker ?? ImagePicker()).pickMultiImage();
       if (photos.isEmpty || !mounted) return;
       if (photos.length > 10) {
         _message('Select up to 10 images at a time.');
@@ -641,6 +833,11 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                                       'Update Slots, Availability & Pricing',
                                       Icons.calendar_today_outlined,
                                       _slots),
+                                  _action(
+                                      'Booking Configuration',
+                                      'Capacity, duration, units and charge model',
+                                      Icons.tune,
+                                      _bookingConfiguration),
                                   _action(
                                       'Book Slots',
                                       'Reserve slots for direct walk-ins',
@@ -1010,7 +1207,8 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
             (booking['startsAt'] ?? booking['startTime'] ?? '').toString())
         ?.toLocal();
     final canCheckIn = startsAt == null ||
-        !DateTime.now().isBefore(startsAt.subtract(const Duration(minutes: 15)));
+        !DateTime.now()
+            .isBefore(startsAt.subtract(const Duration(minutes: 15)));
     final canManage =
         (status == 'Upcoming' || status == 'Pending Payment') && canCheckIn;
     return Row(children: [
@@ -1095,7 +1293,9 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
     final provider = value?.toString().trim() ?? '';
     if (provider.isEmpty) return 'Not available';
     if (provider.toLowerCase() == 'razorpay' ||
-        provider.toLowerCase() == 'online') return 'UPI';
+        provider.toLowerCase() == 'online') {
+      return 'UPI';
+    }
     return provider.toUpperCase();
   }
 
@@ -1180,26 +1380,26 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                         fontSize: 12,
                         color: Color(0xFF303030)),
                   )
-            : _status == 'Inactive'
-                ? const Text.rich(
-                    TextSpan(
-                      style: TextStyle(
-                          fontFamily: 'Satoshi',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF303030)),
-                      children: [
-                        TextSpan(text: 'This activity is '),
+                : _status == 'Inactive'
+                    ? const Text.rich(
                         TextSpan(
-                            text: 'InACTIV',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                        TextSpan(text: ' and not accepting new bookings.'),
-                      ],
-                    ),
-                  )
-                : _text(
-                    'This activity is $_status and is not accepting bookings.',
-                    size: 12),
+                          style: TextStyle(
+                              fontFamily: 'Satoshi',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              color: Color(0xFF303030)),
+                          children: [
+                            TextSpan(text: 'This activity is '),
+                            TextSpan(
+                                text: 'InACTIV',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            TextSpan(text: ' and not accepting new bookings.'),
+                          ],
+                        ),
+                      )
+                    : _text(
+                        'This activity is $_status and is not accepting bookings.',
+                        size: 12),
         const SizedBox(height: 16),
         if (_active) ...[
           const Text.rich(
@@ -1858,16 +2058,17 @@ class _BookingsPageState extends State<_BookingsPage> {
                                       : const Color(0xFF7D9291)),
                         );
                       }
-                      final startsAt = DateTime.tryParse(
-                              (booking['startsAt'] ?? booking['startTime'] ?? '')
-                                  .toString())
+                      final startsAt = DateTime.tryParse((booking['startsAt'] ??
+                                  booking['startTime'] ??
+                                  '')
+                              .toString())
                           ?.toLocal();
                       final canCheckIn = startsAt == null ||
                           !DateTime.now().isBefore(
                               startsAt.subtract(const Duration(minutes: 15)));
-                      final canManage =
-                          (status == 'Upcoming' || status == 'Pending Payment') &&
-                              canCheckIn;
+                      final canManage = (status == 'Upcoming' ||
+                              status == 'Pending Payment') &&
+                          canCheckIn;
                       return Row(children: [
                         Expanded(
                           child: OutlinedButton(
@@ -2206,7 +2407,9 @@ class _ImagesPageState extends State<_ImagesPage> {
       if (!mounted ||
           !_scroll.hasClients ||
           box is! RenderBox ||
-          _dragPosition == null) return;
+          _dragPosition == null) {
+        return;
+      }
       final y = box.globalToLocal(_dragPosition!).dy;
       final delta = y < 72
           ? -20.0

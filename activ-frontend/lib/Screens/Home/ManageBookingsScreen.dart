@@ -30,7 +30,9 @@ class _Booking {
     required this.bookedOn,
     required this.participants,
     required this.totalAmount,
-    required this.commission,
+    this.commission,
+    this.partnerEntitlement,
+    this.commissionRatePercent,
     required this.paymentMode,
     required _BookingStatus status,
     this.startsAt,
@@ -49,7 +51,9 @@ class _Booking {
   final String bookedOn;
   final int participants;
   final double totalAmount;
-  final double commission;
+  final double? commission;
+  final double? partnerEntitlement;
+  final double? commissionRatePercent;
   final String paymentMode;
   final DateTime? startsAt;
   final DateTime? endsAt;
@@ -70,8 +74,6 @@ class _Booking {
     _status = value;
     if (value == _BookingStatus.ongoing) checkedIn = true;
   }
-
-  double get earnings => totalAmount - commission;
 
   factory _Booking.fromJson(Map<String, dynamic> json) {
     final user = json['user'] is Map ? json['user'] as Map : const {};
@@ -98,7 +100,12 @@ class _Booking {
       bookedOn: createdAt == null ? '0' : formatIndiaDate(createdAt),
       participants: int.tryParse(json['participants']?.toString() ?? '') ?? 0,
       totalAmount: total,
-      commission: total * .15,
+      commission:
+          double.tryParse(json['partnerCommissionAmount']?.toString() ?? ''),
+      partnerEntitlement:
+          double.tryParse(json['partnerEntitlement']?.toString() ?? ''),
+      commissionRatePercent: double.tryParse(
+          json['partnerCommissionRatePercent']?.toString() ?? ''),
       paymentMode: json['paymentMode']?.toString() ?? 'Not available',
       status: _statusFromApi(json['status']?.toString()),
     );
@@ -132,7 +139,12 @@ class _Booking {
           json['bookedOn']?.toString() ?? json['startsAt']?.toString()),
       participants: int.tryParse(json['participants']?.toString() ?? '') ?? 0,
       totalAmount: total,
-      commission: total * .15,
+      commission:
+          double.tryParse(json['partnerCommissionAmount']?.toString() ?? ''),
+      partnerEntitlement:
+          double.tryParse(json['partnerEntitlement']?.toString() ?? ''),
+      commissionRatePercent: double.tryParse(
+          json['partnerCommissionRatePercent']?.toString() ?? ''),
       paymentMode: json['paymentMode']?.toString() ?? 'Not available',
       startsAt: DateTime.tryParse(json['startsAt']?.toString() ?? ''),
       endsAt: DateTime.tryParse(json['endsAt']?.toString() ?? ''),
@@ -347,8 +359,9 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
       if (!mounted) return;
       setState(() {
         for (final booking in active) {
-          if (!booking.endsAt!.isAfter(end))
+          if (!booking.endsAt!.isAfter(end)) {
             booking.status = _BookingStatus.noShow;
+          }
         }
       });
       _statusTick.value++;
@@ -469,7 +482,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
       final collected = <_Booking>[];
       for (final service in services.whereType<Map>().where((service) {
         final status = service['status']?.toString().toLowerCase();
-        return status == 'approved' && service['isActive'] != false;
+        return (status == null || status.isEmpty || status == 'approved') &&
+            service['isActive'] != false;
       })) {
         final serviceId =
             (service['id'] ?? service['activityId'] ?? service['activity_id'])
@@ -1047,6 +1061,18 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                         _detailSection('Payment information', [
                           ('Payment Mode', booking.paymentMode),
                           ('Total Amount', _money.format(booking.totalAmount)),
+                          (
+                            'ACTIV Commission',
+                            booking.commission == null
+                                ? 'Unavailable for this historical booking'
+                                : '${_money.format(booking.commission)}${booking.commissionRatePercent == null ? '' : ' (${booking.commissionRatePercent}%)'}'
+                          ),
+                          (
+                            'Calculated Partner Entitlement',
+                            booking.partnerEntitlement == null
+                                ? 'Unavailable for this historical booking'
+                                : _money.format(booking.partnerEntitlement)
+                          ),
                         ]),
                         const Divider(height: 30, color: Color(0xFFE5E7EB)),
                         Align(
@@ -1087,16 +1113,15 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         for (var i = 0; i < items.length; i += 2)
           Padding(
               padding: EdgeInsets.only(bottom: i + 2 < items.length ? 18 : 0),
-              child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _detailItem(items[i].$1, items[i].$2)),
-                    const SizedBox(width: 28),
-                      Expanded(
-                          child: i + 1 < items.length
-                              ? _detailItem(items[i + 1].$1, items[i + 1].$2)
-                              : const SizedBox.shrink()),
-                    ])),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: _detailItem(items[i].$1, items[i].$2)),
+                const SizedBox(width: 28),
+                Expanded(
+                    child: i + 1 < items.length
+                        ? _detailItem(items[i + 1].$1, items[i + 1].$2)
+                        : const SizedBox.shrink()),
+              ])),
       ]);
 
   Widget _detailItem(String label, String value) {
@@ -1151,8 +1176,8 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
         booking.status == _BookingStatus.pending;
     final canCheckIn = !isUpcoming ||
         booking.startsAt == null ||
-        !DateTime.now().isBefore(
-            booking.startsAt!.subtract(const Duration(minutes: 15)));
+        !DateTime.now()
+            .isBefore(booking.startsAt!.subtract(const Duration(minutes: 15)));
     return Row(children: [
       if (isUpcoming) ...[
         Expanded(
@@ -1199,20 +1224,20 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                       borderRadius: BorderRadius.circular(10)),
                   padding: const EdgeInsets.symmetric(vertical: 13),
                   elevation: 0),
-                child: _saving && _bookingAction.value != 'no-show'
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                            semanticsLabel: 'Updating booking'))
-                    : Text(isUpcoming ? 'Check-in' : 'Mark Completed',
-                        style: const TextStyle(
-                            fontSize: 13,
-                            fontFamily: 'Satoshi',
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white)))),
+              child: _saving && _bookingAction.value != 'no-show'
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                          semanticsLabel: 'Updating booking'))
+                  : Text(isUpcoming ? 'Check-in' : 'Mark Completed',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontFamily: 'Satoshi',
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white)))),
     ]);
   }
 

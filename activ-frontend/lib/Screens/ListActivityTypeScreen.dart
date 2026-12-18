@@ -38,7 +38,7 @@ class _State extends State<ListActivityTypeScreen> {
   int page = 1;
   String noDataFound = NO_DATA_FOUND;
   ScrollController scrollController = ScrollController();
-  TextEditingController _searchController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'All';
 
   static const List<String> _filterLabels = [
@@ -177,7 +177,7 @@ class _State extends State<ListActivityTypeScreen> {
       }
     } catch (e) {
       CommonUtilities.showLog("Error fetching categories: $e");
-      if (!mounted) return null;
+      if (!mounted) return;
       setState(() => isShimmerLoading = false);
     }
   }
@@ -896,7 +896,7 @@ class _State extends State<ListActivityTypeScreen> {
 
   /// Image Layout.
   Widget getImage(VenueTypeModel model, BuildContext context) {
-    return Container(
+    return SizedBox(
       width: 72,
       height: 72,
       child: _activityArtwork(model),

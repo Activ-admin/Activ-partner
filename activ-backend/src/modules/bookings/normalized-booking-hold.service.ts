@@ -110,6 +110,10 @@ export class NormalizedBookingHoldService {
         policyVersion: slot.facilities.venues.policy_version, unitPricePaise: slot.price_paise.toString(),
         quantity, holdMinutes,
       },
+      booking_attempt_allocations: { create: {
+        id: randomUUID(), slot_id: slotId, inventory_quantity: quantity,
+        unit_price_paise: slot.price_paise, sort_order: 0,
+      } },
       updated_at: effectiveNow,
     } });
     return this.map(created, slot.facilities.venues.policy_version, slot.price_paise, false);
@@ -138,7 +142,8 @@ export class NormalizedBookingHoldService {
   ): Promise<PendingBookingResult> {
     const attempt = await tx.booking_attempts.findUnique({
       where: { id: holdId },
-      include: { bookings: true, slots: { include: { facilities: { include: { venues: true } } } } },
+      include: { bookings: true, booking_attempt_allocations: true,
+        slots: { include: { facilities: { include: { venues: true } } } } },
     });
     if (!attempt) throw new NotFoundException('Booking hold not found');
     await lockSlotsForCapacity(tx, [attempt.slot_id]);
@@ -172,6 +177,12 @@ export class NormalizedBookingHoldService {
           slot_id: attempt.slot_id, attempt_id: attempt.id, status: 'PENDING_PAYMENT',
           policy_version: policyVersion, subtotal_paise: subtotalPaise, discount_paise: discountPaise,
           total_paise: totalPaise, starts_at: attempt.slots.starts_at, payment_deadline: paymentDeadline,
+          booking_allocations: { create: attempt.booking_attempt_allocations.map(allocation => ({
+            id: randomUUID(), slot_id: allocation.slot_id,
+            inventory_quantity: allocation.inventory_quantity,
+            unit_price_paise: allocation.unit_price_paise,
+            sort_order: allocation.sort_order,
+          })) },
           updated_at: effectiveNow,
         } });
         break;

@@ -26,7 +26,10 @@ export class BookingExpiryService implements OnModuleInit, OnModuleDestroy {
       // Exclude previously processed attendance before limiting the batch.
       const activ = await this.prisma.bookings.findMany({
         where: { status: 'CONFIRMED', checked_in_at: null,
-          slots: { ends_at: { lte: now } },
+          OR: [
+            { booking_allocations: { some: {}, every: { slots: { ends_at: { lte: now } } } } },
+            { booking_allocations: { none: {} }, slots: { ends_at: { lte: now } } },
+          ],
           booking_events: { none: { to_status: { in: ['CHECKED_IN', 'NO_SHOW'] } } } },
         select: { id: true }, orderBy: { starts_at: 'asc' }, take: 200,
       });

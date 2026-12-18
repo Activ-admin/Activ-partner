@@ -414,17 +414,18 @@ export const VenueDetail: React.FC = () => {
 
   // Availability is { [categoryId]: [{day, slots}] } — keyed by category ID
   const activeCategoryIds = new Set((venue.categories ?? []).map((c) => c.id));
-  const approvedActiveServiceCategoryIds = new Set(
+  const liveServiceCategoryIds = new Set(
     (venue.services ?? [])
-      .filter((s) => s.status === 'approved' && s.isActive !== false)
+      .filter((s) => String(s.status ?? '').toLowerCase() !== 'archived' && s.isActive !== false)
       .map((s) => s.categoryId || s.category?.id)
       .filter(Boolean) as string[],
   );
+  const hasServiceProjection = (venue.services ?? []).length > 0;
   const availGroups = Object.entries(venue.availability ?? {})
     .filter(([catId, entries]) =>
       entries.length > 0 &&
       activeCategoryIds.has(catId) &&
-      approvedActiveServiceCategoryIds.has(catId),
+      (!hasServiceProjection || liveServiceCategoryIds.has(catId)),
     )
     .map(([catId, entries]) => ({
       catId,

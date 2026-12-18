@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:activ_app/Screens/Home/Activities/AddActivities/AddVenueTimingScreen.dart';
 import 'package:activ_app/Utills/slot_price_validation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -39,23 +38,11 @@ void main() {
     }
   });
 
-  String? toast;
   var requests = 0;
   setUp(() {
     SharedPreferences.setMockInitialValues({'jwt_token': 'session'});
     requests = 0;
-    toast = null;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
-      toast = call.arguments['msg'] as String?;
-      return true;
-    });
   });
-  tearDown(() => TestDefaultBinaryMessengerBinding
-      .instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(
-          const MethodChannel('PonnamKarthik/fluttertoast'), null));
 
   Map<String, String> slot([Map<String, String> changes = const {}]) => {
         'open': '09:00 AM',
@@ -93,25 +80,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final changes in [
-    {'price': 'PDF or CSV'},
-    {'discountedPrice': 'PDF or CSV'},
-    {'price': 'NaN'},
-    {'discountedPrice': 'NaN'},
-    {'discountedPrice': 'Infinity'},
-    {'capacity': '0'},
-    {'capacity': '1.5'},
-    {'price': '0'},
-    {'discountedPrice': '-1'},
-    {'discountedPrice': '501'},
+  for (final fixture in [
+    ({'price': 'PDF or CSV'}, 'Mon: Enter a valid slot price greater than 0.'),
+    ({'discountedPrice': 'PDF or CSV'}, 'Mon: Enter a valid discounted price of 0 or more.'),
+    ({'price': 'NaN'}, 'Mon: Enter a valid slot price greater than 0.'),
+    ({'discountedPrice': 'NaN'}, 'Mon: Enter a valid discounted price of 0 or more.'),
+    ({'discountedPrice': 'Infinity'}, 'Mon: Enter a valid discounted price of 0 or more.'),
+    ({'capacity': '0'}, 'Mon: Enter a valid whole number of members greater than 0.'),
+    ({'capacity': '1.5'}, 'Mon: Enter a valid whole number of members greater than 0.'),
+    ({'price': '0'}, 'Mon: Enter a valid slot price greater than 0.'),
+    ({'discountedPrice': '-1'}, 'Mon: Enter a valid discounted price of 0 or more.'),
+    ({'discountedPrice': '501'}, 'Mon: Discounted price cannot exceed the slot price.'),
   ]) {
-    testWidgets('restored invalid values $changes cannot proceed',
+    testWidgets('restored invalid values ${fixture.$1} cannot proceed',
         (tester) async {
-      await open(tester, [slot(changes)]);
+      await open(tester, [slot(fixture.$1)]);
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       expect(requests, 0);
-      expect(toast, isNotNull);
+      expect(find.text(fixture.$2), findsOneWidget);
       expect(find.byType(AddVenueTimingScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -138,18 +125,18 @@ void main() {
         find.text('Enter a valid slot price greater than 0.'), findsOneWidget);
   });
 
-  for (final changes in [
-    {'open': 'bad time'},
-    {'open': '99:99 AM'},
-    {'close': '09:00 AM'},
-    {'open': '08:00 PM'},
+  for (final fixture in [
+    ({'open': 'bad time'}, 'Please select valid Open and Close times for Mon'),
+    ({'open': '99:99 AM'}, 'Please select valid Open and Close times for Mon'),
+    ({'close': '09:00 AM'}, 'In Mon, Opening time must be earlier than closing time.'),
+    ({'open': '08:00 PM'}, 'In Mon, Opening time must be earlier than closing time.'),
   ]) {
-    testWidgets('invalid time range $changes cannot proceed', (tester) async {
-      await open(tester, [slot(changes)]);
+    testWidgets('invalid time range ${fixture.$1} cannot proceed', (tester) async {
+      await open(tester, [slot(fixture.$1)]);
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       expect(requests, 0);
-      expect(toast, isNotNull);
+      expect(find.text(fixture.$2), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -162,7 +149,8 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(requests, 0);
-    expect(toast, 'Time ranges for Mon must not overlap or repeat.');
+    expect(find.text('Time ranges for Mon must not overlap or repeat.'),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -192,7 +180,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(requests, greaterThan(0));
-    expect(toast, isNull);
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -185,7 +184,8 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
         if (!mounted) return;
         if (_gstRequest?['status']?.toString().toLowerCase() == 'approved') {
           _partner['gstIsVerified'] = true;
-          if ((_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
+          if (!hasSelectedVenueDocuments &&
+              (_partner['gstinDocUrl'] ?? '').toString().trim().isEmpty &&
               (_gstRequest?['gstDocUrl'] ?? '').toString().trim().isNotEmpty) {
             _partner['gstinDocUrl'] = _gstRequest!['gstDocUrl'];
           }
@@ -468,7 +468,9 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                                     _documentCard('GST Certificate',
                                         'gstinDocUrl', 'gstVerifiedAt'),
                                   if (!_gstDocumentUnderReview &&
-                                      (!_gstVerified || _gstDocumentMissing))
+                                      (_gstExpanded ||
+                                          !_gstVerified ||
+                                          _gstDocumentMissing))
                                     (_gstExpanded || _gstDocumentMissing)
                                         ? _gstForm()
                                         : _gstPending
@@ -1144,7 +1146,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     autofillHints: const <String>[],
-                    readOnly: _submitting,
+                    readOnly: (!_gstDocumentMissing && _gstPending) || _submitting,
                     textCapitalization: TextCapitalization.characters,
                     style: _text(14),
                     decoration: _input('e.g. 27AAPFU0939F1ZV'),
@@ -1157,7 +1159,7 @@ class _ViewDocumentScreenState extends State<ViewDocumentScreen> {
               const SizedBox(height: 8),
               TextFormField(
                   controller: _gstName,
-                  readOnly: _submitting,
+                  readOnly: (!_gstDocumentMissing && _gstPending) || _submitting,
                   inputFormatters: [LengthLimitingTextInputFormatter(120)],
                   style: _text(14),
                   decoration: _input('Enter business name'),

@@ -54,8 +54,20 @@ describe('merged facility slot availability', () => {
     if (!generated) prisma.slots.findMany.mockResolvedValue([]);
     prisma.bookings.findMany.mockResolvedValue([{
       slots: { starts_at: new Date('2030-01-01T00:30:00Z'), ends_at: new Date('2030-01-01T01:30:00Z') },
+      booking_allocations: [],
     }]);
     expect((await load()).slots[0]).toMatchObject({ startTime: '06:00', status: 'activ_booking' });
+  });
+
+  it('marks an interval occupied when it is only present in a later allocation', async () => {
+    const { prisma, load } = setup();
+    prisma.bookings.findMany.mockResolvedValue([{
+      slots: { starts_at: new Date('2029-12-31T23:30:00Z'), ends_at: new Date('2030-01-01T00:30:00Z') },
+      booking_allocations: [{
+        slots: { starts_at: new Date('2030-01-01T00:30:00Z'), ends_at: new Date('2030-01-01T01:30:00Z') },
+      }],
+    }]);
+    expect((await load()).slots[0]).toMatchObject({ status: 'activ_booking' });
   });
 
   it.each(['matchFormat', 'turfSize', 'courtSize'])('includes saved %s in court labels', async key => {

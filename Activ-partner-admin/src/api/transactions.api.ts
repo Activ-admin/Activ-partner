@@ -16,7 +16,7 @@ export interface Transaction {
   venueName?: string;
   bookingReference?: string;
   provider?: string;
-  source?: 'automated' | 'manual';
+  source?: 'automated' | 'manual' | 'booking';
   utr?: string;
   failureReason?: string;
   bankName?: string;
@@ -31,6 +31,7 @@ export interface Transaction {
     gstOnCommission: number;
     partnerEntitlement: number;
     settlementStatus: 'NOT_TRACKED';
+    financialAmountsVerified: boolean;
   };
 }
 

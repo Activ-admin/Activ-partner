@@ -476,7 +476,7 @@ class _State extends State<ReviewVenueDetailsScreen> {
                     child: Text(
                         commissionPct == null
                             ? 'The commission rate for your venue is currently unavailable. Please try refreshing the rate.'
-                            : 'The commission for your venue in $city is $commissionLabel per booking. Rates vary by city.',
+                            : 'The currently effective commission shown for your venue in $city is $commissionLabel per booking. It may inherit from venue, an explicitly approved partner policy, city or global policy. Confirmed booking economics retain their frozen rate.',
                         style: const TextStyle(
                             fontFamily: 'Satoshi',
                             fontSize: 16,

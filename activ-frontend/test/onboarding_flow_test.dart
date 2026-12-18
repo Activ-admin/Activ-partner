@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:activ_app/Screens/contact_support_form_screen.dart';
 import 'package:activ_app/Screens/HelpSupportScreen.dart';
 import 'package:activ_app/Screens/ActivityReviewScreen.dart';
 import 'package:activ_app/Screens/LegalInformationScreen.dart';
@@ -509,7 +508,7 @@ void main() {
     var calls = 0;
     final client = MockClient((request) async {
       calls++;
-      expect(request.url.path, endsWith('/venues/my-approved-venues'));
+      expect(request.url.path, endsWith('/venues/my-venues'));
       expect(request.headers['Authorization'], 'Bearer token');
       return http.Response(
           jsonEncode({
@@ -980,13 +979,6 @@ void main() {
   });
 
   testWidgets('onboarding timing keeps step eight, saves slot size and rejects repeated ranges', (tester) async {
-    String? toast;
-    const channel = MethodChannel('PonnamKarthik/fluttertoast');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      toast = call.arguments['msg'] as String?;
-      return true;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
     await showScreen(tester, const VenueTimingScreen(activityId: 'venue', categoryId: 'basketball', categoryTitle: 'Basketball'));
     expect(find.text('8/10'), findsOneWidget);
     expect(find.textContaining('Configuring Activity'), findsNothing);
@@ -1009,7 +1001,8 @@ void main() {
     state.timings['Mon'].timeSlots[1] = {'open': '09:00 AM', 'close': '07:00 PM'};
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(toast, 'Time ranges for Mon must not overlap or repeat.');
+    expect(find.text('Time ranges for Mon must not overlap or repeat.'),
+        findsOneWidget);
     expect(find.byType(VenueTimingScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -2853,7 +2846,12 @@ void main() {
           return http.Response(jsonEncode({'data': {
             'accessToken': 'test-token',
             'isProfileComplete': true,
-            'partner': {'isActive': false},
+            'partner': {
+              'firstName': 'Virat',
+              'lastName': 'Kohli',
+              'email': 'virat@example.com',
+              'isActive': false,
+            },
           }}), 200);
         }
         return http.Response(jsonEncode({'data': {

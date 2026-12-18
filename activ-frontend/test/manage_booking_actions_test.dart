@@ -165,7 +165,7 @@ void main() {
           if (result.statusCode == 200) status = expected;
           return result;
         }
-        if (request.url.path.endsWith('/my-approved-venues'))
+        if (request.url.path.endsWith('/my-approved-venues')) {
           return response([
             {
               'id': 'venue',
@@ -175,7 +175,8 @@ void main() {
               ]
             },
           ]);
-        if (request.url.path.endsWith('/management'))
+        }
+        if (request.url.path.endsWith('/management')) {
           return response({
             'id': 'service',
             'name': 'Basketball',
@@ -183,7 +184,7 @@ void main() {
               {
                 'id': 'booking',
                 'customerName': 'Test Customer',
-                'startsAt': '2030-01-01T09:00:00Z',
+                'startsAt': '2020-01-01T09:00:00Z',
                 'amount': 500,
                 'participants': 1,
                 'status': status,
@@ -191,6 +192,7 @@ void main() {
               }
             ],
           });
+        }
         throw StateError('Unexpected request ${request.url}');
       });
       await tester.pumpWidget(MaterialApp(
@@ -229,8 +231,9 @@ void main() {
       await tester.ensureVisible(find.text('Test Customer'));
       await tester.tap(find.text('Test Customer'));
       await tester.pumpAndSettle();
-      if (route == 'check-in')
+      if (route == 'check-in') {
         expect(find.text('Mark Completed'), findsOneWidget);
+      }
       expect(find.text('Mark No-show'), findsNothing);
       expect(tester.takeException(), isNull);
     });

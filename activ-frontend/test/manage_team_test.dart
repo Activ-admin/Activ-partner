@@ -12,15 +12,8 @@ void main() {
   setUpAll(() async {
     await (FontLoader('Satoshi')..addFont(rootBundle.load('fonts/Satoshi-Medium.otf'))).load();
   });
-  final messages = <String>[];
   setUp(() {
     SharedPreferences.setMockInitialValues({'jwt_token': 'token'});
-    messages.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('PonnamKarthik/fluttertoast'), (call) async {
-      if (call.method == 'showToast') messages.add(call.arguments['msg'] as String);
-      return true;
-    });
   });
   final member = {
     'id': 'staff-1',
@@ -109,7 +102,7 @@ void main() {
       expect(deletes, 1);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('+919876543210'), success ? findsNothing : findsOneWidget);
-      if (!success) expect(messages, contains('Unable to delete member'));
+      if (!success) expect(find.text('Unable to delete member'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -165,7 +158,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('inviting a restricted member sends booking management false',
+  testWidgets('inviting a member sends booking management permission true',
       (tester) async {
     Map<String, dynamic>? payload;
     await show(tester, MockClient((request) async {
@@ -179,11 +172,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Restricted Staff');
     await tester.enterText(find.byType(TextField).at(1), '9876543210');
-    await tester.tap(find.byType(Switch));
+    expect(find.text('This team member can review the booking'), findsOneWidget);
     await tester.ensureVisible(find.text('Send Invite'));
     await tester.tap(find.text('Send Invite'));
     await tester.pumpAndSettle();
-    expect(payload?['permissions'], {'bookingManagement': false});
+    expect(payload?['permissions'], {'bookingManagement': true});
   });
 
   testWidgets('mobile input limits digits, normalizes country code and rejects invalid numbers', (tester) async {
@@ -201,7 +194,9 @@ void main() {
       await tester.tap(find.text('Send Invite'));
       await tester.pumpAndSettle();
       expect(writes, 0);
-      expect(messages.last, 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9');
+      expect(find.text('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.byType(ManageTeamScreen))).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
     }
     for (final entry in {
       '747065099400': '7470650994',
@@ -232,8 +227,7 @@ void main() {
       final name = find.byType(TextField).first;
       final submit = find.text(editing ? 'Save Changes' : 'Send Invite');
       expect(tester.widget<TextField>(name).decoration?.hintText, 'Enter full name');
-      expect(find.byType(Switch), findsOneWidget);
-      expect(find.text('Permissions'), findsOneWidget);
+      expect(find.text('This team member can review the booking'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(1), '9876543210');
       for (final entry in {
         '🤗🎂': '',
@@ -280,8 +274,7 @@ void main() {
       }
       expect(find.byType(TextField), findsNWidgets(2));
       expect(find.text('Role*'), findsOneWidget);
-      expect(find.text('Booking management'), findsOneWidget);
-      expect(find.text('Permissions'), findsOneWidget);
+      expect(find.text('This team member can review the booking'), findsOneWidget);
       expect(find.textContaining('Sending or resending'), findsNothing);
       await tester.ensureVisible(find.text('Send Invite'));
       await tester.pumpAndSettle();
@@ -317,7 +310,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNWidgets(2));
-    expect(find.text('Booking management'), findsOneWidget);
+    expect(find.text('This team member can review the booking'), findsOneWidget);
     expect(find.text('Resend Invite'), findsNothing);
     final deleteButton = find.widgetWithText(OutlinedButton, 'Delete Member');
     final saveButton = find.widgetWithText(InkWell, 'Save Changes');
@@ -327,7 +320,9 @@ void main() {
     await tester.tap(find.text('Save Changes'));
     await tester.pumpAndSettle();
     expect(writes, 0);
-    expect(messages, contains('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9'));
+    expect(find.text('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(ManageTeamScreen))).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(1), '+91 9123456789');
     await tester.ensureVisible(find.text('Save Changes'));
     await tester.tap(find.text('Save Changes'));
@@ -360,9 +355,10 @@ void main() {
       'invitationDelivery': {'smsSent': true}}}), 201));
     await tester.pumpAndSettle();
     expect(reads, 2);
-    expect(messages, [
-      'SMS: accepted; delivery unconfirmed. The member can sign in using their phone OTP.',
-    ]);
+    expect(
+      find.text('SMS: accepted; delivery unconfirmed. The member can sign in using their phone OTP.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

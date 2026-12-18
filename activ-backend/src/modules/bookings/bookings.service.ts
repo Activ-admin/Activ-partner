@@ -125,12 +125,17 @@ export class BookingsService {
       },
     },
     payments: { orderBy: { created_at: "desc" as const }, take: 1 },
+    booking_allocations: {
+      include: { slots: true },
+      orderBy: { sort_order: "asc" as const },
+    },
   } as const;
 
   private mapNormalizedBooking(record: any) {
     const slot = record.slots;
     const facility = slot.facilities;
     const service = facility.partner_venue_services?.[0] ?? null;
+    const finalSlot = record.booking_allocations?.at(-1)?.slots ?? slot;
     const formatTime = (value: Date) =>
       new Intl.DateTimeFormat("en-IN", {
         timeZone: "Asia/Kolkata",
@@ -150,6 +155,12 @@ export class BookingsService {
         ? BookingStatus.PENDING
         : (String(record.status).toLowerCase() as BookingStatus);
     const paymentStatus = record.payments?.[0]?.status;
+    const financial = record.financial_snapshot?.financial;
+    const appliedCommission = financial?.partnerCommission;
+    const hasVerifiedFinancials =
+      Number.isSafeInteger(financial?.partnerNetBasePaise) &&
+      Number.isSafeInteger(appliedCommission?.amountPaise) &&
+      Number.isInteger(appliedCommission?.rateBps);
     return {
       id: record.id,
       userId: record.user_id,
@@ -172,13 +183,28 @@ export class BookingsService {
       categoryId: service?.service_category_id ?? null,
       bookingDate: formatDate(slot.starts_at),
       startTime: formatTime(slot.starts_at),
-      endTime: formatTime(slot.ends_at),
-      durationMinutes: Math.round(
-        (slot.ends_at.getTime() - slot.starts_at.getTime()) / 60000,
+      endTime: formatTime(finalSlot.ends_at),
+      durationMinutes: record.duration_minutes ?? Math.round(
+        (finalSlot.ends_at.getTime() - slot.starts_at.getTime()) / 60000,
       ),
+      participantCount: record.participant_count,
+      resourceQuantity: record.resource_quantity,
       totalAmount: Number(record.total_paise) / 100,
       subtotalAmount: Number(record.subtotal_paise) / 100,
       discountAmount: Number(record.discount_paise) / 100,
+      partnerCommissionAmount: hasVerifiedFinancials
+        ? appliedCommission.amountPaise / 100
+        : null,
+      partnerCommissionRatePercent: hasVerifiedFinancials
+        ? appliedCommission.rateBps / 100
+        : null,
+      partnerEntitlement: hasVerifiedFinancials
+        ? Math.max(
+          financial.partnerNetBasePaise - appliedCommission.amountPaise,
+          0,
+        ) / 100
+        : null,
+      financialAmountsVerified: hasVerifiedFinancials,
       status,
       paymentStatus: paymentStatus ? String(paymentStatus).toLowerCase() : null,
       cancellationReason: null,
@@ -426,7 +452,7 @@ export class BookingsService {
     return this.prisma.$transaction(async (tx) => {
       const booking = await tx.bookings.findUnique({
         where: { id },
-        include: { slots: true },
+        include: { slots: true, booking_allocations: true, booking_attempts: true },
       });
       if (!booking) throw new NotFoundException("Booking not found");
       if (
@@ -439,7 +465,10 @@ export class BookingsService {
         throw new BadRequestException("Booking is already cancelled");
       if (booking.status === "COMPLETED")
         throw new BadRequestException("Cannot cancel a completed booking");
-      await lockSlotsForCapacity(tx, [booking.slot_id]);
+      const allocations = booking.booking_allocations?.length
+        ? booking.booking_allocations
+        : [{ slot_id: booking.slot_id, inventory_quantity: booking.booking_attempts?.quantity ?? 1 }];
+      await lockSlotsForCapacity(tx, allocations.map((item) => item.slot_id));
       await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
       const updated = await tx.bookings.updateMany({
         where: { id, status: { not: "CANCELLED" } },
@@ -447,6 +476,14 @@ export class BookingsService {
       });
       if (updated.count !== 1)
         throw new ConflictException("Booking changed during cancellation");
+      if (["CONFIRMED", "RESCHEDULED"].includes(booking.status)) {
+        for (const allocation of allocations) {
+          await tx.slots.update({
+            where: { id: allocation.slot_id },
+            data: { booked_quantity: { decrement: allocation.inventory_quantity } },
+          });
+        }
+      }
       if (booking.attempt_id) {
         await tx.booking_attempts.updateMany({
           where: {
@@ -669,17 +706,19 @@ export class BookingsService {
       : null;
     const applied = financial?.partnerCommission;
     if (
-      Number.isSafeInteger(financial?.slotAmountPaise) &&
+      Number.isSafeInteger(financial?.partnerNetBasePaise) &&
       Number.isSafeInteger(applied?.amountPaise) &&
       Number.isInteger(applied?.rateBps)
     ) {
-      const gross = financial.slotAmountPaise / 100;
       const activCommission = applied.amountPaise / 100;
       return {
         commissionPercent: applied.rateBps / 100,
         activCommission,
         gstOnCommission: 0,
-        netReceived: Math.round((gross - activCommission) * 100) / 100,
+        netReceived: Math.max(
+          financial.partnerNetBasePaise - applied.amountPaise,
+          0,
+        ) / 100,
       };
     }
     const round2 = (n: number) => Math.round(n * 100) / 100;

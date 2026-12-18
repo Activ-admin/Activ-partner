@@ -20,6 +20,8 @@ interface CategoryFormData {
   type: CategoryType | '';
   order: number;
   isActive: boolean;
+  bookingConfigDefaultsJson: string;
+  bookingConfigRestrictionsJson: string;
 }
 
 interface CategoryFormProps {
@@ -57,6 +59,8 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({
         type: initial?.type ?? '',
         order: initial?.order ?? 0,
         isActive: initial?.isActive ?? true,
+        bookingConfigDefaultsJson: initial?.bookingConfigDefaultsJson ?? '{}',
+        bookingConfigRestrictionsJson: initial?.bookingConfigRestrictionsJson ?? '{}',
       });
       setImageFile(null);
       setImagePreview(initial?.imageUrl ?? null);
@@ -115,6 +119,24 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({
           {errors.type && (
             <p className="mt-1 text-xs text-red-500">{errors.type.message}</p>
           )}
+        </div>
+
+        {/* Image */}
+        <div>
+          <label className="label">Booking defaults (JSON)</label>
+          <textarea rows={5} className="input font-mono text-xs"
+            {...register('bookingConfigDefaultsJson', {
+              validate: value => { try { const parsed = JSON.parse(value); return (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') ? 'Enter a JSON object' : true; } catch { return 'Enter valid JSON'; } },
+            })} />
+          {errors.bookingConfigDefaultsJson && <p className="mt-1 text-xs text-red-500">{errors.bookingConfigDefaultsJson.message}</p>}
+        </div>
+        <div>
+          <label className="label">Booking restrictions (JSON)</label>
+          <textarea rows={5} className="input font-mono text-xs"
+            {...register('bookingConfigRestrictionsJson', {
+              validate: value => { try { const parsed = JSON.parse(value); return (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') ? 'Enter a JSON object' : true; } catch { return 'Enter valid JSON'; } },
+            })} />
+          {errors.bookingConfigRestrictionsJson && <p className="mt-1 text-xs text-red-500">{errors.bookingConfigRestrictionsJson.message}</p>}
         </div>
 
         {/* Image */}

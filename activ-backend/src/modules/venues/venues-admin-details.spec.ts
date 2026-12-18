@@ -37,6 +37,7 @@ describe('admin venue detail access', () => {
 
   beforeAll(async () => {
     service = Object.assign(Object.create(VenuesService.prototype), {
+      notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
       prisma: {
         venues: { findUnique: jest.fn(async ({ where }) => reviews[where.id] ?? null) },
         partner_venue_services: { findUnique: jest.fn().mockResolvedValue(null) },

@@ -24,7 +24,12 @@ describe('current-schema team management', () => {
       partner_staff_profiles: { findMany: jest.fn().mockResolvedValue([staff]),
         findFirst: jest.fn().mockResolvedValue(staff), create: jest.fn().mockResolvedValue(staff),
         findUnique: jest.fn().mockResolvedValue(staff), update: jest.fn().mockResolvedValue(staff) },
-      partner_users: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'link' }), delete: jest.fn() },
+      partner_users: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue({ partner_id: 'partner' }),
+        create: jest.fn().mockResolvedValue({ id: 'link' }),
+        delete: jest.fn(),
+      },
       users: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'user' }), update: jest.fn() },
       $queryRaw: jest.fn().mockResolvedValue([]),

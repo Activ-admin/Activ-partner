@@ -42,6 +42,7 @@ import { AuditLogInterceptor } from './common/interceptors/audit-log.interceptor
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PerformanceInterceptor } from './common/interceptors/performance.interceptor';
 import { PerformanceTimingMiddleware } from './common/middleware/performance-timing.middleware';
+import { validateFinancialPolicyConfig } from './modules/financial-policies/financial-policy-config';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { PerformanceTimingMiddleware } from './common/middleware/performance-tim
         '.env',
       ],
       validate: config => {
+        validateFinancialPolicyConfig(config);
         if (isProductionEnvironment(config) && config.NODE_ENV !== 'test' && !config.BANK_DATA_ENCRYPTION_KEY) {
           throw new Error('BANK_DATA_ENCRYPTION_KEY is required in production');
         }

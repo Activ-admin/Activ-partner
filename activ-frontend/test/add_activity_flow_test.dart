@@ -245,7 +245,7 @@ void main() {
           deletes++;
           return deletion.future;
         }
-        if (request.url.path.endsWith('/my-approved-venues')) {
+        if (request.url.path.endsWith('/venues/my-venues')) {
           listLoads++;
           return response([]);
         }
@@ -402,24 +402,12 @@ void main() {
     await tester.tap(find.text('Continue Editing').hitTestable());
     await tester.pumpAndSettle();
 
-    expect(find.byType(AddVenuePhotoUploadScreen), findsOneWidget);
-    expect(find.text('2/6'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate((widget) =>
-          widget is Image && widget.image is NetworkImage),
-      findsNWidgets(4),
-    );
+    expect(find.byType(AddActivityConfigureScreen), findsOneWidget);
     expect(find.byType(VenueActivityListScreen), findsNothing);
 
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.byType(AddListActivityTypeScreen), findsOneWidget);
-    expect(find.text('1/6'), findsOneWidget);
-
-    await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AddActivitySubmissionResultScreen), findsOneWidget);
-    expect(find.byType(AddListActivityTypeScreen), findsNothing);
+    expect(find.byType(AddVenueTimingScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -448,8 +436,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         tester
-            .widget<AddSelectedVenueFormScreen>(
-                find.byType(AddSelectedVenueFormScreen))
+            .widget<AddVenuePhotoUploadScreen>(
+                find.byType(AddVenuePhotoUploadScreen))
             .activityId,
         'older-activity');
     expect(tester.takeException(), isNull);
@@ -466,9 +454,10 @@ void main() {
       expect(request.method, 'GET');
       if (request.url.path.endsWith('/questions')) return response([]);
       if (request.url.path.endsWith('/amenities/active')) return response([]);
-      if (request.url.path.endsWith('/venues/activities/activity'))
+      if (request.url.path.endsWith('/venues/activities/activity')) {
         return response(
             {'id': 'activity', 'name': 'Pickle Ball', 'amenities': []});
+      }
       throw StateError('Unexpected request ${request.url}');
     });
     await tester.pumpWidget(MaterialApp(
@@ -489,8 +478,9 @@ void main() {
       'failed question load shows Retry rather than claiming no questions are needed',
       (tester) async {
     final client = MockClient((request) async {
-      if (request.url.path.endsWith('/questions'))
+      if (request.url.path.endsWith('/questions')) {
         return http.Response('{}', 503);
+      }
       return response({'id': 'activity', 'name': 'Pickle Ball'});
     });
     await tester.pumpWidget(MaterialApp(
@@ -512,12 +502,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final client = MockClient((request) async {
-      if (request.url.path.endsWith('/categories/active'))
+      if (request.url.path.endsWith('/categories/active')) {
         return response([
           {'id': 'tennis', 'name': 'Tennis'},
           {'id': 'swimming', 'name': 'Swimming'},
         ]);
-      if (request.url.path.endsWith('/my-approved-venues'))
+      }
+      if (request.url.path.endsWith('/my-approved-venues')) {
         return response([
           {
             'id': 'venue',
@@ -527,6 +518,7 @@ void main() {
             ]
           },
         ]);
+      }
       throw StateError('Unexpected request ${request.url}');
     });
     await tester.pumpWidget(
@@ -765,15 +757,18 @@ void main() {
         expect(request.headers['Authorization'], 'Bearer session');
         final path = request.url.path.replaceFirst('/api/v1', '');
         if (request.method != 'GET') writes.add('${request.method} $path');
-        if (path == '/categories/active')
+        if (path == '/categories/active') {
           return response([
             {'id': 'swimming', 'name': 'Swimming'}
           ]);
-        if (path == '/venues/venue/activities')
+        }
+        if (path == '/venues/venue/activities') {
           return response({'id': 'activity', 'status': 'draft'}, 201);
-        if (path.endsWith('/images'))
+        }
+        if (path.endsWith('/images')) {
           return response({'imageUrls': List.filled(4, 'photo')}, 201);
-        if (path.endsWith('/questions'))
+        }
+        if (path.endsWith('/questions')) {
           return response([
             {
               'id': 'courts',
@@ -788,6 +783,7 @@ void main() {
               'isRequired': true
             },
           ]);
+        }
         if (path.endsWith('/answers')) {
           expect(jsonDecode(request.body)['answers'], [
             {'questionId': 'courts', 'answer': 2},
@@ -795,7 +791,7 @@ void main() {
           ]);
           return response([]);
         }
-        if (path == '/amenities/active')
+        if (path == '/amenities/active') {
           return response([
             {
               'id': 'parking',
@@ -804,7 +800,8 @@ void main() {
               'active': true
             }
           ]);
-        if (path == '/venues/activities/activity')
+        }
+        if (path == '/venues/activities/activity') {
           return response({
             'id': 'activity',
             'venueId': 'venue',
@@ -812,6 +809,7 @@ void main() {
             'status': 'draft',
             'amenities': []
           });
+        }
         if (path.endsWith('/amenities')) {
           expect(jsonDecode(request.body), {
             'amenities': ['Parking']
@@ -935,9 +933,10 @@ void main() {
     final calls = <String>[];
     final api = ActivitySetupApi(client: MockClient((request) async {
       calls.add(request.method);
-      if (request.method == 'GET')
+      if (request.method == 'GET') {
         return response(
             {'status': 'draft', 'venueId': 'venue', 'categoryId': 'swimming'});
+      }
       return http.Response('{}', 503);
     }));
     await expectLater(

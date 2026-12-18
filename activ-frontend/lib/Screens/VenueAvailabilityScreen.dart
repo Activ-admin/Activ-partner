@@ -1,10 +1,7 @@
 import 'package:activ_app/Screens/StringExtensions.dart';
 import 'onboarding_widgets.dart';
 import 'package:activ_app/Utills/common_utilities.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/painting.dart';
 import 'package:lazy_load_scrollview/lazy_load_scrollview.dart';
 import '../../Style/app_colors.dart';
 import '../../Style/app_size.dart';
@@ -12,7 +9,6 @@ import '../../api_calling/api_constant.dart';
 import '../Beans/activity_type_model.dart';
 import 'CommonCode.dart';
 import 'LegalInformationScreen.dart';
-import 'TellUsAboutScreen.dart';
 
 class VenueAvailabilityScreen extends StatefulWidget {
   const VenueAvailabilityScreen({super.key});

@@ -29,6 +29,8 @@ services:
         value: "300"
       - key: FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED
         value: "false"
+      - key: FINANCIAL_POLICY_MAX_RATE_BPS
+        value: "10000"
       - key: BANK_DATA_ENCRYPTION_KEY
         sync: false
       - key: BANK_DATA_ENCRYPTION_KEY_PREVIOUS

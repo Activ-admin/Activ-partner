@@ -49,14 +49,8 @@ function fixture() {
         update: jest.fn(async ({ where, data }) => update('services', where, data)),
         updateMany: jest.fn(async ({ where, data }) => {
           check('activities');
-<<<<<<< Updated upstream
-          for (const row of all('services').filter(row => row.venue_id === where.venue_id && row.status === where.status)) {
-            write('services', { ...row, ...data });
-          }
-=======
           for (const row of all('services').filter(row => row.venue_id === where.venue_id &&
             (where.status?.in ? where.status.in.includes(row.status) : row.status === where.status))) write('services', { ...row, ...data });
->>>>>>> Stashed changes
           return { count: 1 };
         }),
       },
@@ -121,9 +115,15 @@ function fixture() {
   const deliveries = new EmailDeliveryService(prisma, config);
   const mail = new MailService(config, gmail as any, deliveries);
   mail.onModuleInit();
+  const pushNotificationsService = { sendToPartner: jest.fn() };
+  const notificationsService = {
+    notify: jest.fn(async (partnerId: string, _type: any, title: string, body: string, data?: Record<string, unknown>) => {
+      await pushNotificationsService.sendToPartner(partnerId, title, body, data);
+    }),
+  };
   const service = Object.assign(Object.create(VenuesService.prototype), {
     prisma, mailService: mail, generatePassword: jest.fn().mockReturnValue('Only-Test@123'),
-    notificationsService: { notify: jest.fn() }, pushNotificationsService: { sendToPartner: jest.fn() },
+    notificationsService, pushNotificationsService,
     logger: { warn: jest.fn(), error: jest.fn() },
     syncLegacyActivitySlotsInTransaction: jest.fn((tx, id) => tx.syncSlots(id)),
     findOne: jest.fn(async id => ({ ...clone(state.venues[id]), status: state.venues[id].status === 'PUBLISHED' ? 'approved' : 'pending' })),
@@ -133,7 +133,6 @@ function fixture() {
 }
 
 describe('atomic venue approval', () => {
-<<<<<<< Updated upstream
   it.each(['aadhaar_pending_review', 'pan_pending_review', 'gst_pending_review'])('blocks approval for %s', async flag => {
     const f = fixture();
     f.state.venues.venue.partner_venue_legal_documents = { [flag]: true };
@@ -147,7 +146,7 @@ describe('atomic venue approval', () => {
     f.state.partners.partner.partner_gst_verification_requests = [{ status: 'PENDING' }];
     await expect(f.approve()).rejects.toThrow('Approve pending KYC documents');
   });
-=======
+
   it('does not let a partner make an approved legacy venue live without the admin marker', async () => {
     const transaction = jest.fn();
     const service = Object.assign(Object.create(VenuesService.prototype), {
@@ -165,8 +164,6 @@ describe('atomic venue approval', () => {
     );
     expect(transaction).not.toHaveBeenCalled();
   });
-
->>>>>>> Stashed changes
   it('commits publication, activation, credentials, activities, slots, audit and encrypted email before transport', async () => {
     const f = fixture();
     expect(await f.approve()).toMatchObject({ status: 'approved', address: 'Existing address', metadata: { existing: true, liveByAdmin: false } });

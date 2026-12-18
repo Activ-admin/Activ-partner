@@ -363,17 +363,20 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
 
   Widget _record(Map<String, dynamic> record) {
     final status = record['status'].toString(),
+        rawStatus = (record['rawStatus'] ?? '').toString().toUpperCase(),
         date = DateTime.tryParse((record['payoutDate'] ?? record['expectedSettlementDate'] ?? '').toString());
-    final statusLabel = status == 'success'
-        ? 'Success'
-        : status == 'failed'
-            ? 'Failed'
-            : 'Pending';
-    final statusColor = status == 'success'
-        ? const Color(0xFF12D000)
-        : status == 'failed'
-            ? const Color(0xFFFF5757)
-            : const Color(0xFFE39700);
+    final statusLabel = _payoutStatusLabel(status, rawStatus);
+    final statusColor = rawStatus == 'HELD'
+        ? const Color(0xFF9C6B00)
+        : rawStatus == 'READY'
+            ? const Color(0xFF1976D2)
+            : rawStatus == 'PROCESSING' || rawStatus == 'UNKNOWN'
+                ? const Color(0xFFE39700)
+                : status == 'success'
+                    ? const Color(0xFF12D000)
+                    : status == 'failed'
+                        ? const Color(0xFFFF5757)
+                        : const Color(0xFFE39700);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => record['source'] == 'booking'
@@ -436,6 +439,12 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
           _detailLine('Commission', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['commission'] as num?) ?? 0)}'),
           _detailLine('Adjustments', '₹${NumberFormat('#,##0.00', 'en_IN').format((record['adjustments'] as num?) ?? 0)}'),
           _detailLine('Status', (record['rawStatus'] ?? record['status'] ?? '-').toString()),
+          if (record['holdReason'] != null)
+            _detailLine('Why it is on hold', _holdReason(record['holdReason'].toString())),
+          if ((record['allocatedBookingCount'] as num?)?.toInt() case final count? when count > 0)
+            _detailLine('Allocated bookings', count),
+          if ((record['creditedAmount'] as num?) case final credited? when credited > 0)
+            _detailLine('Bank credited', '₹${NumberFormat('#,##0.00', 'en_IN').format(credited)}'),
           _detailLine('Expected settlement', _displayDate(record['expectedSettlementDate'])),
           _detailLine('Completed at', _displayDate(record['payoutCompletionDate'] ?? record['payoutDate'])),
           _detailLine('Reversed at', _displayDate(record['reversalDate'])),
@@ -445,6 +454,34 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
           if (record['failureReason'] != null) _detailLine('Failure / reversal', record['failureReason']),
         ]),
       )));
+
+  String _payoutStatusLabel(String status, String rawStatus) => switch (rawStatus) {
+        'HELD' => 'On Hold',
+        'READY' => 'Eligible',
+        'PROCESSING' || 'UNKNOWN' => 'Processing',
+        'COMPLETED' => 'Completed',
+        'REVERSED' => 'Reversed',
+        'FAILED' => 'Failed',
+        _ => status == 'success'
+            ? 'Completed'
+            : status == 'failed'
+                ? 'Failed'
+                : 'Pending',
+      };
+
+  String _holdReason(String reason) => switch (reason.toUpperCase()) {
+        'SETTLEMENT_PROVIDER_DISABLED' =>
+          'Settlement calculated. Bank transfer is not currently enabled.',
+        'REFUND_AFTER_ALLOCATION' =>
+          'This settlement is under review because a customer refund was recorded.',
+        'PARTNER_PAYOUT_LIMIT' =>
+          'This settlement requires review against the approved payout limit.',
+        'BELOW_MINIMUM_PAYOUT' =>
+          'This settlement is below the minimum bank-transfer amount.',
+        'DAILY_PAYOUT_LIMIT' =>
+          'This settlement is awaiting the next available transfer window.',
+        _ => 'This settlement is on hold for review.',
+      };
 
   Widget _detailLine(String label, dynamic value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),

@@ -9,9 +9,12 @@ describe('post-onboarding activity review', () => {
     const prisma = { partner_venue_services: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) } };
     const service = Object.assign(Object.create(VenuesService.prototype), { prisma }) as VenuesService;
     await service.findPendingActivities({ skip: 15, limit: 15 } as any, status);
-    const where = status === 'all'
-      ? { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } }
-      : { status: status.toUpperCase() };
+    const where = {
+      ...(status === 'all'
+        ? { status: { in: ['PENDING', 'APPROVED', 'REJECTED'] } }
+        : { status: status.toUpperCase() }),
+      venues: { deleted_at: null },
+    };
     expect(prisma.partner_venue_services.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 15, take: 15 }));
     expect(prisma.partner_venue_services.count).toHaveBeenCalledWith({ where });
   });

@@ -10,7 +10,7 @@ const _store = 'images';
 
 Future<web.IDBDatabase> _open() {
   final done = Completer<web.IDBDatabase>();
-  final request = web.window.indexedDB!.open(_database, 1);
+  final request = web.window.indexedDB.open(_database, 1);
   request.onupgradeneeded = ((web.Event _) {
     final database = request.result as web.IDBDatabase;
     if (database.objectStoreNames.length == 0) database.createObjectStore(_store);

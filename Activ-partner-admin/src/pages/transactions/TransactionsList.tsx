@@ -40,7 +40,7 @@ export function TransactionsList() {
         </div>
         {showCommission && (
           <p className="border-b border-gray-100 px-4 py-3 text-sm text-gray-600">
-            Estimates for captured payments use the current venue rate and exclude refund adjustments.
+            Snapshot-backed bookings use the financial policy frozen when quoted. Legacy bookings without a snapshot are estimates that may use the venue fallback rate; refund adjustments are reported separately.
           </p>
         )}
         {isPending ? (
@@ -93,9 +93,9 @@ export function TransactionsList() {
                         <td className="whitespace-nowrap px-4 py-3 text-xs">
                           {row.commission && (
                             <>
-                              <div>Gross platform fee ({row.commission.commissionPercent}%) · {formatAmount(row.commission.grossPlatformFee, row.currency)}</div>
+                              <div>ACTIV commission ({row.commission.commissionPercent}%) · {formatAmount(row.commission.grossPlatformFee, row.currency)}{row.commission.financialAmountsVerified === false ? ' · legacy estimate' : ' · frozen snapshot'}</div>
                               <div>GST · {formatAmount(row.commission.gstOnCommission, row.currency)}</div>
-                              <div>Partner entitlement (settlement not tracked) · {formatAmount(row.commission.partnerEntitlement, row.currency)}</div>
+                              <div>Calculated partner entitlement (not a completed bank payout) · {formatAmount(row.commission.partnerEntitlement, row.currency)}</div>
                             </>
                           )}
                         </td>

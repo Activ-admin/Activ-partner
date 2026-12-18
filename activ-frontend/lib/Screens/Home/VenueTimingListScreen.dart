@@ -40,7 +40,7 @@ class _State extends State<VenueTimingListScreen> with SingleTickerProviderState
     "Sunday",
   ];
 
-  getData() async
+  Future<void> getData() async
   {
     phoneCode = checkString(await SharedPreference.readStr("phoneCode"));
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));

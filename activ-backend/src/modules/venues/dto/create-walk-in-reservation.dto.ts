@@ -7,6 +7,8 @@ import {
   IsNotEmpty,
   Matches,
   IsEmail,
+  IsInt,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -52,6 +54,20 @@ export class CreateWalkInReservationDto {
     message: 'participantPhone must be a valid phone number',
   })
   participantPhone: string;
+
+  @ApiPropertyOptional({ example: 2, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  participantCount?: number;
+
+  @ApiPropertyOptional({ example: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  resourceQuantity?: number;
 
   @ApiPropertyOptional({ example: 'virat@example.com' })
   @IsOptional()

@@ -126,11 +126,12 @@ class _State extends State<AddListActivityTypeScreen> {
 
   // Fetch Data Name
   Future<void> fetchData() async {
-    if (mounted)
+    if (mounted) {
       setState(() {
         isShimmerLoading = true;
         _loadError = null;
       });
+    }
     try {
       final categories = await _api.categories();
       final venues = await _api.approvedVenues();
@@ -163,8 +164,9 @@ class _State extends State<AddListActivityTypeScreen> {
         }
         isActivitySelected = resultList.any((activity) => activity.isSelected);
       } catch (_) {}
-      if (venues.isEmpty)
+      if (venues.isEmpty) {
         _loadError = 'Your venue must be approved before adding an activity.';
+      }
     } catch (e) {
       if (mounted) _loadError = e.toString();
     } finally {
@@ -223,7 +225,7 @@ class _State extends State<AddListActivityTypeScreen> {
                         Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 15),
                             child: DropdownButtonFormField<String>(
-                                value: _venueId,
+                                initialValue: _venueId,
                                 hint: const Text('Select an approved venue'),
                                 isExpanded: true,
                                 items: _venues
@@ -484,12 +486,13 @@ class _State extends State<AddListActivityTypeScreen> {
 
   /// To get the List
   Widget getList(BuildContext context) {
-    if (_loadError != null)
+    if (_loadError != null) {
       return Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(_loadError!),
         TextButton(onPressed: fetchData, child: const Text('Retry'))
       ]));
+    }
     final query = _searchController.text.trim().toLowerCase();
     final activeList = resultList.where((model) {
       if (!model.active || _existingCategories.contains(model.id)) return false;
@@ -502,9 +505,10 @@ class _State extends State<AddListActivityTypeScreen> {
                   .any(searchable.contains));
       return matchesSearch && matchesFilter;
     }).toList();
-    if (activeList.isEmpty)
+    if (activeList.isEmpty) {
       return const Center(
           child: Text('No activities match your search or filter.'));
+    }
 
     return Container(
       margin: EdgeInsets.fromLTRB(10, 8, 10, 0),

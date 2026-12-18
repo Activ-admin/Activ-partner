@@ -604,7 +604,7 @@ class DatabaseService {
   }
 
   // get group members
-  getGroupMembers(groupId) async {
+  Future<Stream<DocumentSnapshot<Object?>>> getGroupMembers(groupId) async {
     return usersCollections.doc(groupId).snapshots();
   }
 

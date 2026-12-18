@@ -226,7 +226,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
 
   const value = (key: string) => {
     if (changes[key] !== undefined) return changes[key];
-    if (key === 'status') return partner?.status?.toUpperCase() ?? '';
+    if (key === 'status' || key === 'kycStatus') return partner?.[key]?.toUpperCase() ?? '';
     const rawVal = (partner?.[key] || venueDefaults?.[key]) ?? '';
     if (key === 'aadhaarNumber' && rawVal) {
       return formatAadhaar(String(rawVal));
@@ -348,7 +348,12 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const hasValidationErrors = draftBank
     ? bankHasError(draftBank) || draftBank.accountNumber !== draftBank.confirmAccountNumber || !cheque || Boolean(invalidCheque)
     : hasGroupErrors;
-  const hasUnsupportedBankEdits = false;
+  // Existing bank accounts are approval records and must only be changed from
+  // Bank Approvals. This editor may submit a new account for review, including
+  // after the admin removes an old row locally to make the replacement clear.
+  const hasUnsupportedBankEdits = banks !== null && !draftBank;
+  const hasChanges = Boolean(draftBank || banks !== null || Object.keys(changes).length);
+  const saveDisabled = mutation.isPending || uploading || hasValidationErrors || hasUnsupportedBankEdits || !hasChanges;
 
   return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl">
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
@@ -402,6 +407,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
           {section !== 'bank' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {([
               ['status', 'Account status', accountStatusOptions],
+              ['kycStatus', 'Verification status', kycStatusOptions],
             ] as const).map(([key, label, options]) => (
               <label key={key} className="text-sm text-gray-600 space-y-1 block">
                 <span>{label}</span>
@@ -560,7 +566,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
         {draftBank && banks !== null && (
           <p className="text-sm text-gray-600">Saving submits the new account for review. Changes to existing accounts in this form are discarded.</p>
         )}
-        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={mutation.isPending || uploading}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={mutation.isPending || uploading} onClick={close}>Cancel</button><button type="submit" className="btn-primary" disabled={saveDisabled}>{mutation.isPending ? 'Saving...' : 'Save changes'}</button></div>
       </form> : <p>Partner not found.</p>}
   </Modal>;
 };

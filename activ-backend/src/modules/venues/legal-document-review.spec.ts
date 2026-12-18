@@ -12,6 +12,7 @@ describe('venue document review', () => {
     partner_id: 'owner', partners: { id: 'owner' }, review_status: VenueStatus.APPROVED,
   };
   const service = Object.assign(Object.create(VenuesService.prototype), {
+    notificationsService: { notify: jest.fn().mockResolvedValue(undefined) },
     prisma: {
       venues: { findUnique: jest.fn().mockResolvedValue(venue) },
       partner_venue_legal_documents: legal,

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:activ_app/Utills/common_utilities.dart';
 import 'package:dotted_border/dotted_border.dart';
@@ -391,7 +390,7 @@ class _VenuePhotoUploadScreenState extends State<VenuePhotoUploadScreen> {
 
     final List<XFile> images = await _picker.pickMultiImage();
 
-    if (images != null && images.isNotEmpty) {
+    if (images.isNotEmpty) {
       if (_selectedImages.length + images.length > 12) {
         CommonUtilities.createSnackBar(context, "Maximum 12 images allowed.");
         return;

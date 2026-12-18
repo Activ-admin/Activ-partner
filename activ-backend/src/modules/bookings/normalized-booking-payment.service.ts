@@ -72,10 +72,13 @@ export class NormalizedBookingPaymentService {
 
     const booking = await tx.bookings.findUnique({
       where: { id: evidence.bookingId },
-      include: { booking_attempts: true, slots: true },
+      include: { booking_attempts: true, slots: true, booking_allocations: true },
     });
     if (!booking) throw new NotFoundException('Booking not found');
-    await lockSlotsForCapacity(tx, [booking.slot_id]);
+    const allocations = booking.booking_allocations?.length
+      ? booking.booking_allocations
+      : [{ slot_id: booking.slot_id, inventory_quantity: booking.booking_attempts?.quantity ?? 1 }];
+    await lockSlotsForCapacity(tx, allocations.map(allocation => allocation.slot_id));
     await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${booking.id}::uuid FOR UPDATE`;
 
     const existingPayment = await tx.payments.findFirst({
@@ -109,6 +112,14 @@ export class NormalizedBookingPaymentService {
     }
 
     if (booking.status !== 'PENDING_PAYMENT') throw new ConflictException('Booking cannot accept payment confirmation');
+    const slotStates = await tx.slots.findMany({
+      where: { id: { in: allocations.map(allocation => allocation.slot_id) } },
+      select: { id: true, capacity: true, booked_quantity: true },
+    });
+    if (slotStates.length !== allocations.length || allocations.some(allocation => {
+      const state = slotStates.find(slot => slot.id === allocation.slot_id);
+      return !state || state.booked_quantity + allocation.inventory_quantity > state.capacity;
+    })) throw new ConflictException('Slot capacity changed during payment confirmation');
 
     const payment = existingPayment ?? await tx.payments.create({ data: {
       id: randomUUID(), booking_id: booking.id, provider: evidence.provider,
@@ -124,6 +135,12 @@ export class NormalizedBookingPaymentService {
     }
     const confirmed = await tx.bookings.updateMany({ where: { id: booking.id, status: 'PENDING_PAYMENT' }, data: { status: 'CONFIRMED', updated_at: now } });
     if (confirmed.count !== 1) throw new ConflictException('Booking changed during payment confirmation');
+    for (const allocation of allocations) {
+      await tx.slots.update({
+        where: { id: allocation.slot_id },
+        data: { booked_quantity: { increment: allocation.inventory_quantity } },
+      });
+    }
     return this.map({ ...payment, status: 'CAPTURED' }, false);
   }
 

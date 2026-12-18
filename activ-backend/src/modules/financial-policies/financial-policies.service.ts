@@ -20,6 +20,10 @@ import {
   FinancialPolicyTargetDto,
   ResetFinancialPolicyDto,
 } from "./financial-policy.dto";
+import {
+  financialPolicyMaxRateBps,
+  partnerPolicyScopeApproved,
+} from "./financial-policy-config";
 
 @Injectable()
 export class FinancialPoliciesService {
@@ -208,7 +212,7 @@ export class FinancialPoliciesService {
       : new Date();
     if (Number.isNaN(effectiveFrom.getTime()))
       throw new BadRequestException("Invalid effectiveFrom");
-    const lockKey = `${dto.policyType}:${dto.scope}:${target.city_code ?? target.partner_id ?? target.venue_id ?? "global"}`;
+    const lockKey = this.lockKey(dto.policyType, dto.scope, target);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       const latest = await tx.financial_policy_revisions.findFirst({
@@ -259,7 +263,11 @@ export class FinancialPoliciesService {
     const target = this.target(targetDto);
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
-      const lockKey = `${targetDto.policyType}:${targetDto.scope}:${target.city_code ?? target.partner_id ?? target.venue_id}`;
+      const lockKey = this.lockKey(
+        targetDto.policyType,
+        targetDto.scope,
+        target,
+      );
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       const current = await tx.financial_policy_revisions.findFirst({
         where: {
@@ -467,24 +475,37 @@ export class FinancialPoliciesService {
   }
 
   private maxRateBps() {
-    const configured = Number(
-      this.config?.get<string>("FINANCIAL_POLICY_MAX_RATE_BPS", "10000") ??
-        "10000",
+    return financialPolicyMaxRateBps(
+      this.config?.get<string>("FINANCIAL_POLICY_MAX_RATE_BPS"),
     );
-    return Number.isInteger(configured) &&
-      configured >= 0 &&
-      configured <= 10_000
-      ? configured
-      : 10_000;
   }
 
   private partnerPolicyScopeApproved() {
-    return (
-      this.config?.get<string>(
-        "FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED",
-        "false",
-      ) === "true"
+    return partnerPolicyScopeApproved(
+      this.config?.get<string>("FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED"),
     );
+  }
+
+  private lockKey(
+    policyType: FinancialPolicyType,
+    scope: FinancialPolicyScope,
+    target: {
+      country_code: string | null;
+      state_code: string | null;
+      city_code: string | null;
+      partner_id: string | null;
+      venue_id: string | null;
+    },
+  ) {
+    return [
+      policyType,
+      scope,
+      target.country_code ?? "",
+      target.state_code ?? "",
+      target.city_code ?? "",
+      target.partner_id ?? "",
+      target.venue_id ?? "",
+    ].join(":");
   }
 
   private async audit(

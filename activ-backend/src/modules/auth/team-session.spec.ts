@@ -16,7 +16,8 @@ describe('team session authorization', () => {
   });
   it('allows a pending partner to close only its own account', async () => {
     (strategy as any).prisma.partners = { findUnique: async () => ({
-      id: 'owner', status: 'PENDING', partner_users: [{ user_id: 'user', users: { status: 'ACTIVE' } }],
+      id: 'owner', status: 'PENDING', partner_business_profiles: { reviewed_at: new Date() },
+      partner_users: [{ user_id: 'user', users: { status: 'ACTIVE' } }],
     }) };
     const token = { sub: 'owner', role: 'partner', type: 'partner' };
     const request = (path: string) => ({ method: 'DELETE', route: { path } });

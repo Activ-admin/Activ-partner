@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dotted_border/dotted_border.dart';
 import 'package:file_picker/file_picker.dart';
@@ -222,7 +221,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   List<Map<String, dynamic>> _accounts = [];
   bool _loading = true;
   String? _error;
-  int? _earningsPaise, _creditedPaise;
+  int? _earningsPaise, _pendingPaise, _readyPaise, _heldPaise,
+      _processingPaise, _creditedPaise, _unresolvedRefundsPaise;
 
   @override
   void initState() {
@@ -264,7 +264,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      _earningsPaise = _creditedPaise = null;
+      _earningsPaise = _pendingPaise = _readyPaise = _heldPaise =
+          _processingPaise = _creditedPaise = _unresolvedRefundsPaise = null;
       try {
         final summary = await (widget.client?.get ?? http.get)(
                 Uri.parse('$BASE_URL/bank-accounts/summary'),
@@ -273,7 +274,13 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
         if (summary.statusCode == 200) {
           final totals = jsonDecode(summary.body)['data'];
           _earningsPaise = (totals['partnerEntitlementPaise'] as num?)?.toInt();
+          _pendingPaise = (totals['pendingSettlementPaise'] as num?)?.toInt();
+          _readyPaise = (totals['readySettlementPaise'] as num?)?.toInt();
+          _heldPaise = (totals['heldSettlementPaise'] as num?)?.toInt();
+          _processingPaise = (totals['processingPayoutPaise'] as num?)?.toInt();
           _creditedPaise = (totals['creditedPaise'] as num?)?.toInt();
+          _unresolvedRefundsPaise =
+              (totals['unresolvedRefundsPaise'] as num?)?.toInt();
         }
       } catch (_) {}
     } on StateError catch (error) {
@@ -349,6 +356,16 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
                                               'Total Credited',
                                               _creditedPaise,
                                               Icons.currency_exchange))
+                                    ]),
+                                    const SizedBox(height: 16),
+                                    Wrap(spacing: 12, runSpacing: 12, children: [
+                                      _compactStat('Pending allocation', _pendingPaise),
+                                      _compactStat('Eligible', _readyPaise),
+                                      _compactStat('On hold', _heldPaise),
+                                      _compactStat('Processing', _processingPaise),
+                                      if ((_unresolvedRefundsPaise ?? 0) > 0)
+                                        _compactStat('Refund review', _unresolvedRefundsPaise,
+                                            warning: true),
                                     ]),
                                     const SizedBox(height: 16),
                                     if (_accounts.isEmpty) ...[
@@ -456,6 +473,27 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
                           .format(valuePaise / 100),
                           style: _text(24, bold: true)),
                     ])),
+        ]),
+      );
+
+  Widget _compactStat(String label, int? valuePaise, {bool warning = false}) =>
+      Container(
+        width: 145,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: warning ? const Color(0xFFFFF3E0) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+              color: warning ? const Color(0xFFE39700) : const Color(0xFFD5DADA)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: _text(12, color: const Color(0xFF484848))),
+          const SizedBox(height: 6),
+          Text(valuePaise == null
+              ? '--'
+              : NumberFormat.currency(locale: 'en_IN', symbol: '₹')
+                  .format(valuePaise / 100),
+              style: _text(16, bold: true)),
         ]),
       );
 
@@ -678,7 +716,7 @@ Widget _accountResultScreen(
                 Text('Rejection Reason',
                     style: _text(18, bold: true, color: Colors.red.shade800)),
                 const SizedBox(height: 6),
-                Text(rejectionReason!,
+                Text(rejectionReason,
                     style: _text(14, color: Colors.red.shade800)),
               ])),
         ],
@@ -847,7 +885,9 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
               headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 10));
       if (!mounted || _saving || version != _ifscLookupVersion ||
-          _ifsc.text != code) return;
+          _ifsc.text != code) {
+        return;
+      }
       final body = jsonDecode(response.body);
       if (response.statusCode == 200) {
         final rawData = body is Map && body['data'] is Map

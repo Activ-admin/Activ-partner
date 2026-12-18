@@ -9,7 +9,8 @@ describe('database payout history', () => {
     commission_paise: 0n, adjustments_paise: 0n, status: 'success', raw_status: 'SUCCESS',
     expected_at: new Date('2026-10-09T20:00:00Z'), payout_at: new Date('2026-10-09T20:00:00Z'),
     provider_reference: null, bank_utr: null, failure_reason: null, bank_name: 'Test Bank',
-    account_last4: '7890', total_count: 1n };
+    account_last4: '7890', hold_reason: null, allocated_booking_count: 0,
+    credited_paise: 12550n, total_count: 1n };
   let prisma: any, service: PayoutsService;
   beforeEach(() => {
     prisma = { partner_payouts: { findMany: jest.fn().mockResolvedValue([record]),
@@ -35,6 +36,25 @@ describe('database payout history', () => {
   it('rejects reversed date ranges before querying', async () => {
     await expect(service.history('partner', { ...query, startDate: '2026-10-11' })).rejects.toThrow('valid date range');
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('excludes only booking fallbacks represented by active unrecovered allocations', async () => {
+    await service.history('partner', query);
+    const sql = prisma.$queryRaw.mock.calls[0][0].strings.join(' ');
+    expect(sql).toContain('allocation.booking_id = b.id');
+    expect(sql).toContain('allocation.recovered_at IS NULL');
+    expect(sql).toContain('allocated_booking_count');
+  });
+
+  it('returns safe settlement lifecycle evidence without full bank details', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ ...canonical, raw_status: 'HELD',
+      hold_reason: 'SETTLEMENT_PROVIDER_DISABLED', allocated_booking_count: 5,
+      amount_paise: 210000n, credited_paise: 0n }]);
+    const result = await service.history('partner', query);
+    expect(result.items[0]).toMatchObject({ rawStatus: 'HELD',
+      holdReason: 'SETTLEMENT_PROVIDER_DISABLED', allocatedBookingCount: 5,
+      settlementAmount: 2100, creditedAmount: 0 });
+    expect(JSON.stringify(result)).not.toContain('1234567890');
   });
 
   it('exports real filtered CSV data, escapes spreadsheet formulas and masks accounts', async () => {

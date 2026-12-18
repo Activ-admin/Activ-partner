@@ -90,6 +90,10 @@ export class PayoutsService {
             WHEN batch.status IN ('FAILED','REVERSED') THEN 'failed'
             ELSE 'pending' END status,
           batch.status raw_status, batch.eligibility_at expected_at,
+          batch.hold_reason,
+          (SELECT count(DISTINCT allocation.booking_id)::int
+            FROM settlement_allocations allocation
+            WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) allocated_booking_count,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
             WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) payout_at,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
@@ -104,7 +108,11 @@ export class PayoutsService {
             FROM settlement_allocations allocation
             JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
             WHERE allocation.batch_id = batch.id
-              AND entry.event_type IN ('ENTITLEMENT_ADJUSTED', 'ADJUSTMENT_APPROVED')), 0)::bigint adjustments_paise
+              AND entry.event_type IN ('ENTITLEMENT_ADJUSTED', 'ADJUSTMENT_APPROVED')), 0)::bigint adjustments_paise,
+          CASE WHEN batch.status = 'COMPLETED' AND EXISTS (
+            SELECT 1 FROM financial_journal_entries entry
+            WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text
+          ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise
         FROM settlement_batches batch
         JOIN partner_bank_accounts bank ON bank.id = batch.bank_account_id
         LEFT JOIN LATERAL (SELECT * FROM payout_attempts
@@ -113,15 +121,18 @@ export class PayoutsService {
         SELECT payout.id, payout.partner_id, 'manual', payout.reference,
           payout.amount_paise, CASE payout.status
             WHEN 'SUCCESS' THEN 'success' WHEN 'FAILED' THEN 'failed' ELSE 'pending' END,
-          payout.status::text, payout.payout_date, payout.payout_date, NULL::timestamptz,
-          NULL, NULL, payout.failure_reason, bank.bank_name,
-          COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint
+          payout.status::text, payout.payout_date, NULL::text, 0,
+          payout.payout_date, NULL::timestamptz, NULL::text, NULL::text,
+          payout.failure_reason, bank.bank_name,
+          COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint,
+          CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
         UNION ALL
         SELECT b.id, v.partner_id, 'booking', b.booking_reference,
-          b.total_paise, 'pending', 'PENDING', b.created_at, NULL::timestamptz, NULL::timestamptz,
-          NULL, NULL, NULL, NULL, NULL, 0::bigint, 0::bigint
+          b.total_paise, 'pending', 'PENDING', b.created_at, NULL::text, 0,
+          NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text,
+          NULL::text, NULL::text, NULL::text, 0::bigint, 0::bigint, 0::bigint
         FROM bookings b
         JOIN slots s ON s.id = b.slot_id
         JOIN facilities f ON f.id = s.facility_id
@@ -129,6 +140,8 @@ export class PayoutsService {
         WHERE v.partner_id = ${partnerId}::uuid
           AND b.status IN ('CONFIRMED', 'COMPLETED')
           AND NOT EXISTS (SELECT 1 FROM partner_payouts pp WHERE pp.reference = b.booking_reference)
+          AND NOT EXISTS (SELECT 1 FROM settlement_allocations allocation
+            WHERE allocation.booking_id = b.id AND allocation.recovered_at IS NULL)
       )
       SELECT *, count(*) OVER() total_count FROM payout_records
       WHERE partner_id = ${partnerId}::uuid
@@ -148,6 +161,10 @@ export class PayoutsService {
         adjustments: Number(row.adjustments_paise) / 100,
         status: row.status,
         rawStatus: row.raw_status,
+        holdReason: row.hold_reason,
+        allocatedBookingCount: Number(row.allocated_booking_count ?? 0),
+        settlementAmount: Number(row.amount_paise) / 100,
+        creditedAmount: Number(row.credited_paise ?? 0) / 100,
         expectedSettlementDate: row.expected_at,
         payoutDate: row.payout_at,
         payoutCompletionDate: row.payout_at,

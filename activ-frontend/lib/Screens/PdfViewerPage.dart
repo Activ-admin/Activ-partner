@@ -8,9 +8,9 @@ import 'CommonCode.dart';
 
 class PdfViewerPage extends StatefulWidget {
   final File pdfFile;
-  String documentType = "";
+  final String documentType;
 
-  PdfViewerPage(this.pdfFile, this.documentType, {super.key});
+  const PdfViewerPage(this.pdfFile, this.documentType, {super.key});
 
   @override
   _PdfViewerPageState createState() => _PdfViewerPageState();

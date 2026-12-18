@@ -426,6 +426,11 @@ export class PartnersService {
     if (unsupported.length > 0) {
       throw new BadRequestException(`Unsupported partner profile fields: ${unsupported.join(', ')}`);
     }
+    if (updatePartnerDto.bankAccounts !== undefined) {
+      throw new BadRequestException(
+        'Use the audited bank-account submission and approval workflow to change bank details',
+      );
+    }
 
     if (updatePartnerDto.phone !== undefined && !updatePartnerDto.phone?.trim()) {
       throw new BadRequestException('Partner phone number is required');

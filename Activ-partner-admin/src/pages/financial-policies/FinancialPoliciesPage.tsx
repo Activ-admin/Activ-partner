@@ -121,7 +121,7 @@ export function FinancialPoliciesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Financial policies</h1>
-        <p className="text-sm text-gray-500">Partner commission and customer platform fee are versioned independently. Proposed precedence: venue, partner, city, global. Business approval is required before production activation.</p>
+        <p className="text-sm text-gray-500">Partner commission and customer platform fee are versioned independently. New revisions apply to eligible future quotes; historical bookings retain their frozen financial snapshots. Precedence is venue, then approved partner scope, city and global. Partner-specific policies remain unavailable until explicitly approved in both backends.</p>
       </div>
 
       <form onSubmit={submit} className="rounded-xl bg-white p-5 shadow-sm space-y-4">

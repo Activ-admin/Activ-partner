@@ -24,16 +24,6 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final pending = Completer<http.Response>();
-      final toastMessages = <String>[];
-      const toastChannel = MethodChannel('PonnamKarthik/fluttertoast');
-      tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(toastChannel, (call) async {
-        if (call.method == 'showToast')
-          toastMessages.add((call.arguments as Map)['msg'].toString());
-        return true;
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(toastChannel, null));
       var writes = 0;
       final client = MockClient((request) async {
         expect(request.method, 'POST');
@@ -67,10 +57,14 @@ void main() {
       pending.complete(http.Response('{}', failFirst ? 503 : 201));
       await tester.pumpAndSettle();
       if (failFirst) {
-        expect(toastMessages,
-            contains('Unable to send your request. Please try again.'));
+        expect(find.text('Unable to send your request. Please try again.'),
+            findsOneWidget);
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.text('Support Request Sent'), findsNothing);
+        ScaffoldMessenger.of(
+                tester.element(find.byType(ContactSupportFormScreen)))
+            .hideCurrentSnackBar();
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Submit'));
         await tester.pumpAndSettle();
         expect(writes, 2);

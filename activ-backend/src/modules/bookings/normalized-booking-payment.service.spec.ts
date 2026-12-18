@@ -9,14 +9,22 @@ describe('NormalizedBookingPaymentService', () => {
     return {
       payments: { findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'payment-row', booking_id: 'booking', status: 'CAPTURED', amount_paise: 1000n }), updateMany: jest.fn().mockResolvedValue({ count: 1 }), ...overrides.payments },
       booking_attempts: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      slots: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'slot', capacity: 1, booked_quantity: 0 }]),
+        update: jest.fn().mockResolvedValue({}),
+      },
       bookings: { findUnique: jest.fn().mockResolvedValue({ id: 'booking', slot_id: 'slot', status: 'PENDING_PAYMENT', total_paise: 1000n, payment_deadline: new Date('2030-01-01T11:00:00Z'), booking_attempts: { status: 'CONSUMED', expires_at: new Date('2030-01-01T10:00:00Z') }, slots: {} }), updateMany: jest.fn().mockResolvedValue({ count: 1 }), ...overrides.bookings },
       $queryRaw: jest.fn().mockResolvedValue([]),
     } as any;
   }
 
   it('records captured payment and confirms a pending booking', async () => {
-    const result = await service.confirmCapturedPayment(tx(), { ...evidence, observedAt: new Date('2029-01-01T00:00:00Z') });
+    const database = tx();
+    const result = await service.confirmCapturedPayment(database, { ...evidence, observedAt: new Date('2029-01-01T00:00:00Z') });
     expect(result).toMatchObject({ bookingId: 'booking', paymentId: 'payment-row', paymentStatus: 'CAPTURED' });
+    expect(database.slots.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { booked_quantity: { increment: 1 } },
+    }));
   });
 
   it('rejects an amount mismatch before writing payment state', async () => {

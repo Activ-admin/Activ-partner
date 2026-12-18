@@ -96,15 +96,17 @@ class _State extends State<AddActivityConfigureScreen> {
           .where((question) =>
               !isRemovedActivityQuestion(question['questionText']))
           .toList();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _activity = activity;
           _questions = questions;
         });
+      }
     } catch (_) {
-      if (mounted && _activity.isEmpty)
+      if (mounted && _activity.isEmpty) {
         setState(
             () => _loadError = 'Unable to load activity photos. Please retry.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -127,8 +129,9 @@ class _State extends State<AddActivityConfigureScreen> {
             ),
           ));
       if (!mounted) return;
-      if (urls != null)
+      if (urls != null) {
         setState(() => _activity = {..._activity, 'imageUrls': urls});
+      }
       await _saveInterruptedCheckpoint();
     } finally {
       if (mounted) setState(() => _editingPhotos = false);

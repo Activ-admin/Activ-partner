@@ -149,7 +149,6 @@ void main() {
     expect(tester.takeException(), isNull);
     await capture(tester, key, 'documents');
     await reveal(tester, 'Add GSTIN');
-    await tester.tap(find.text('Upload Document').last);
     await tester.pumpAndSettle();
     final gstTop = tester.getTopLeft(find.text('GST Details')).dy;
     await tester.drag(find.byType(ListView), Offset(0, 104 - gstTop));
@@ -180,11 +179,15 @@ void main() {
 
   testWidgets('pending GST cannot be resubmitted', (tester) async {
     await show(tester, client(pending: true), GlobalKey());
+    await reveal(tester, 'View GST Details');
+    await tester.tap(find.text('View GST Details'));
+    await tester.pumpAndSettle();
     await reveal(tester, 'Verification Pending');
     final button = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Verification Pending'));
     expect(button.onPressed, isNull);
     expect(find.text('Upload Document'), findsNothing);
+    expect(find.text('Browse'), findsNothing);
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.readOnly, isTrue);
     }
@@ -299,8 +302,11 @@ void main() {
     expect(find.text('Verification Pending'), findsOneWidget);
     final uploadButtons = tester.widgetList<OutlinedButton>(
         find.widgetWithText(OutlinedButton, 'Upload Document'));
-    expect(uploadButtons, hasLength(3));
+    expect(uploadButtons, hasLength(2));
     expect(uploadButtons.every((button) => button.onPressed != null), isTrue);
+    final browseButton = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Browse'));
+    expect(browseButton.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -369,12 +375,14 @@ void main() {
           },
         ]),
         GlobalKey());
-    await reveal(tester, 'Add GSTIN');
+    await reveal(tester, 'Upload Document');
     await tester.tap(find.text('Upload Document').last);
     await tester.pumpAndSettle();
+    await reveal(tester, 'Add GSTIN');
     expect(find.text('GST Certificate'), findsOneWidget);
     expect(find.text('Add GSTIN'), findsOneWidget);
-    expect(find.text('Upload Document'), findsNWidgets(2));
+    expect(find.text('Upload Document'), findsOneWidget);
+    expect(find.text('Browse'), findsOneWidget);
     expect(find.text('Not uploaded'), findsOneWidget);
     expect(find.text('Submit for Verification'), findsOneWidget);
     expect(find.text('Your GST details are verified and locked for security.'),

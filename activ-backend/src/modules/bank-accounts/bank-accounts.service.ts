@@ -528,7 +528,8 @@ export class BankAccountsService {
         WHERE j.partner_id = ${partnerId}::uuid
       ), batches AS (
         SELECT
-          COALESCE(sum(amount_paise) FILTER (WHERE status IN ('READY', 'HELD')), 0)::bigint eligible,
+          COALESCE(sum(amount_paise) FILTER (WHERE status = 'READY'), 0)::bigint ready,
+          COALESCE(sum(amount_paise) FILTER (WHERE status = 'HELD'), 0)::bigint held,
           COALESCE(sum(amount_paise) FILTER (WHERE status IN ('PROCESSING', 'UNKNOWN')), 0)::bigint processing,
           COALESCE(sum(amount_paise) FILTER (WHERE status = 'FAILED'), 0)::bigint failed,
           COALESCE(sum(amount_paise) FILTER (WHERE status = 'REVERSED'), 0)::bigint reversed
@@ -544,7 +545,9 @@ export class BankAccountsService {
     const row = rows[0] ?? {};
     const paise = (key: string) => Number(row[key] ?? 0n);
     const pending = paise("pending");
-    const eligible = paise("eligible");
+    const ready = paise("ready");
+    const held = paise("held");
+    const eligible = ready + held;
     const processing = paise("processing");
     const entitlement = paise("entitlement") + paise("approved_adjustments");
     return {
@@ -557,6 +560,8 @@ export class BankAccountsService {
       unresolvedRefundsPaise: paise("unresolved_refunds"),
       pendingSettlementPaise: pending,
       eligibleSettlementPaise: eligible,
+      readySettlementPaise: ready,
+      heldSettlementPaise: held,
       processingPayoutPaise: processing,
       creditedPaise: paise("credited"),
       failedPayoutPaise: paise("failed"),
