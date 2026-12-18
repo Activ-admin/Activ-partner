@@ -348,12 +348,8 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const hasValidationErrors = draftBank
     ? bankHasError(draftBank) || draftBank.accountNumber !== draftBank.confirmAccountNumber || !cheque || Boolean(invalidCheque)
     : hasGroupErrors;
-  // Existing bank accounts are approval records and must only be changed from
-  // Bank Approvals. This editor may submit a new account for review, including
-  // after the admin removes an old row locally to make the replacement clear.
-  const hasUnsupportedBankEdits = banks !== null && !draftBank;
   const hasChanges = Boolean(draftBank || banks !== null || Object.keys(changes).length);
-  const saveDisabled = mutation.isPending || uploading || hasValidationErrors || hasUnsupportedBankEdits || !hasChanges;
+  const saveDisabled = mutation.isPending || uploading;
 
   return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl">
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
@@ -361,7 +357,7 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
         event.preventDefault();
         setAttemptedSubmit(true);
         if (submitting.current || uploadingRef.current) return;
-        if (hasUnsupportedBankEdits) return;
+        if (!hasChanges) { close(); return; }
         if (hasValidationErrors) {
           error('Please resolve validation errors before saving');
           return;
@@ -557,12 +553,6 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
               }}>Add bank account</button>
           </section>}
         </fieldset>
-        {hasUnsupportedBankEdits && (
-          <p role="alert" className="text-sm text-amber-800">
-            Use <a href="/bank-accounts" className="font-medium underline">Bank Approvals</a> to approve or reject an existing account.
-            Choose Add bank account to submit a new account for review.
-          </p>
-        )}
         {draftBank && banks !== null && (
           <p className="text-sm text-gray-600">Saving submits the new account for review. Changes to existing accounts in this form are discarded.</p>
         )}

@@ -426,12 +426,6 @@ export class PartnersService {
     if (unsupported.length > 0) {
       throw new BadRequestException(`Unsupported partner profile fields: ${unsupported.join(', ')}`);
     }
-    if (updatePartnerDto.bankAccounts !== undefined) {
-      throw new BadRequestException(
-        'Use the audited bank-account submission and approval workflow to change bank details',
-      );
-    }
-
     if (updatePartnerDto.phone !== undefined && !updatePartnerDto.phone?.trim()) {
       throw new BadRequestException('Partner phone number is required');
     }
@@ -447,6 +441,20 @@ export class PartnersService {
         },
       });
       if (!current) throw new NotFoundException(`Partner with id ${id} not found`);
+
+      if (Array.isArray(updatePartnerDto.bankAccounts)) {
+        await tx.partner_bank_accounts.updateMany({
+          where: { partner_id: id },
+          data: { is_primary: false },
+        });
+        const primaryBank = updatePartnerDto.bankAccounts.find((b: any) => b?.isPrimary && b?.id);
+        if (primaryBank?.id) {
+          await tx.partner_bank_accounts.updateMany({
+            where: { id: primaryBank.id, partner_id: id },
+            data: { is_primary: true },
+          });
+        }
+      }
       const ownerLink = current.partner_users[0];
       if (!ownerLink) throw new NotFoundException('Partner owner not found');
       const removedDocuments = new Set<string>();

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -1125,14 +1126,36 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
         _text(label, color: Colors.grey, size: 13),
         const SizedBox(height: 5),
         label == 'Booking ID'
-            ? Text(value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontFamily: 'Satoshi',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF303030)))
+            ? Row(
+                children: [
+                  Expanded(
+                    child: Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontFamily: 'Satoshi',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF303030))),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () async {
+                      await Clipboard.setData(ClipboardData(text: value));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Booking ID copied')),
+                        );
+                      }
+                    },
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Icon(Icons.copy, size: 16, color: Color(0xFF7F7F7F)),
+                    ),
+                  ),
+                ],
+              )
             : _text(value, bold: true, size: 15),
       ]);
 
@@ -1358,7 +1381,7 @@ class _ActivityManagementState extends State<ActivityManagementScreen> {
                                 style: OutlinedButton.styleFrom(
                                     backgroundColor: const Color(0xFFFFF8DC),
                                     foregroundColor: Colors.black,
-                                    minimumSize: const Size(0, 56),
+                                    minimumSize: const Size(0, 48),
                                     side: const BorderSide(color: Colors.black),
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
@@ -1943,14 +1966,36 @@ class _BookingsPageState extends State<_BookingsPage> {
         _text(label, size: 13, color: Colors.grey),
         const SizedBox(height: 5),
         label == 'Booking ID'
-            ? Text(value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontFamily: 'Satoshi',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF303030)))
+            ? Row(
+                children: [
+                  Expanded(
+                    child: Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontFamily: 'Satoshi',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF303030))),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () async {
+                      await Clipboard.setData(ClipboardData(text: value));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Booking ID copied')),
+                        );
+                      }
+                    },
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Icon(Icons.copy, size: 16, color: Color(0xFF7F7F7F)),
+                    ),
+                  ),
+                ],
+              )
             : _text(value, bold: true, size: 15),
       ]);
 }
