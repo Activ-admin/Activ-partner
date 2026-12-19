@@ -34,6 +34,7 @@ describe('database payout history', () => {
   it.each([true, false, null])('renders one settlement with GST status %s', async gst => {
     prisma.$queryRaw.mockResolvedValueOnce([{ ...canonical, source: 'automated',
       amount_paise: 256000n, credited_paise: 256000n, commission_paise: 64000n,
+      account_holder_name: 'Test Holder', ifsc_code: 'TEST0001234', bank_status: 'APPROVED',
       allocated_booking_count: 3, venue_gst_registered: gst, reference: 'REF-1' }]);
     const draw = jest.spyOn(PDFPage.prototype, 'drawText');
     try {
@@ -43,6 +44,7 @@ describe('database payout history', () => {
       expect(pdf.getPageCount()).toBe(1);
       const values = draw.mock.calls.map(([text]) => text);
       expect(values).toEqual(expect.arrayContaining(['3', 'Rs. 3200.00', 'Rs. 2560.00',
+        'Test Holder', 'TEST0001234', 'Verified',
         'ACTIV Commission (20%)', 'XXXX XXXX 7890', gst == null ? 'Venue GST status unavailable'
           : gst ? ' | GST Registered Venue' : ' | Non-GST Registered Venue']));
     } finally {

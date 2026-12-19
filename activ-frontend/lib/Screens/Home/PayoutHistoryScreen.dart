@@ -496,10 +496,89 @@ class _StatementDownloadState extends State<_StatementDownload> {
               : const Icon(Icons.file_download_outlined, size: 30));
 }
 
-class PayoutSettlementDetailsScreen extends StatelessWidget {
-  const PayoutSettlementDetailsScreen({super.key, required this.record, this.client});
-  final http.Client? client;
+class PayoutSettlementDetailsScreen extends StatefulWidget {
+  const PayoutSettlementDetailsScreen({
+    super.key,
+    required this.record,
+    this.client,
+  });
   final Map<String, dynamic> record;
+  final http.Client? client;
+
+  @override
+  State<PayoutSettlementDetailsScreen> createState() =>
+      _PayoutSettlementDetailsScreenState();
+}
+
+class _PayoutSettlementDetailsScreenState
+    extends State<PayoutSettlementDetailsScreen> {
+  Map<String, dynamic> get record => widget.record;
+
+  Widget _creditedBankCard() {
+    final verified = record['bankVerified'] == true;
+    final isPrimary = record['isPrimary'] == true;
+    final last4 = (record['accountLast4'] ?? '').toString().trim();
+    final maskedAccount = last4.isEmpty ? '-' : 'XXXX XXXX $last4';
+    final holder = (record['accountHolderName'] ?? '').toString().trim();
+    final bankName = (record['bankName'] ?? '').toString().trim();
+    final ifsc = (record['ifscCode'] ?? '').toString().trim();
+    return _card(
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.account_balance_outlined,
+              color: Color(0xFF8A8A8A), size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              alignment: Alignment.centerLeft,
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Credited Bank Account Details',
+                maxLines: 1,
+                style: _text(14, bold: true),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (isPrimary) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: _purple.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text('Primary',
+                  style: _text(10, bold: true, color: _purple)),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: verified
+                  ? const Color(0xFF12D000)
+                  : const Color(0xFFE39700),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              verified ? 'Verified' : 'Pending',
+              style: _text(10, bold: true, color: Colors.white),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        if (holder.isNotEmpty) ...[
+          Text(holder, style: _text(13)),
+          const SizedBox(height: 6),
+        ],
+        Text(bankName.isEmpty ? '-' : bankName, style: _text(13)),
+        const SizedBox(height: 6),
+        Text('A/C No. $maskedAccount', style: _text(13)),
+        const SizedBox(height: 6),
+        Text('IFSC: ${ifsc.isEmpty ? '-' : ifsc}', style: _text(13)),
+      ]),
+    );
+  }
 
   String _money(dynamic value) => NumberFormat('#,##0.00', 'en_IN')
       .format((value as num?)?.toDouble() ?? 0);
@@ -803,10 +882,11 @@ class PayoutSettlementDetailsScreen extends StatelessWidget {
             if (record['failureReason'] != null)
               _line('Failure / reversal', record['failureReason']),
           ])),
+          _creditedBankCard(),
         ]),
         action: _StatementDownload(
           path: "payouts/${record['id']}/statement",
-          client: client,
+          client: widget.client,
         ));
   }
 }
