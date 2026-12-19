@@ -108,6 +108,7 @@ export class PayoutsService {
             WHERE entry.source_event_key = 'payout-reversed:' || attempt.id::text) reversal_at,
           attempt.provider_reference, attempt.bank_utr, attempt.error failure_reason,
           bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
+          bank.account_holder_name, bank.ifsc_code, bank.status::text bank_status, bank.is_primary bank_is_primary,
           COALESCE((SELECT sum((entry.policy_snapshot #>> '{financial,partnerCommission,amountPaise}')::bigint)
             FROM settlement_allocations allocation
             JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
@@ -132,7 +133,9 @@ export class PayoutsService {
           payout.status::text, payout.payout_date, NULL::text, 0, NULL::boolean,
           payout.payout_date, NULL::timestamptz, NULL::text, NULL::text,
           payout.failure_reason, bank.bank_name,
-          COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint,
+          COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
+          bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
+          0::bigint, 0::bigint,
           CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
@@ -140,12 +143,20 @@ export class PayoutsService {
         SELECT b.id, v.partner_id, 'booking', b.booking_reference,
           b.total_paise, 'pending', 'PENDING', b.created_at, NULL::text, 0,
           NULL::boolean,
-          NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text,
-          NULL::text, NULL::text, NULL::text, 0::bigint, 0::bigint, 0::bigint
+          NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text, NULL::text,
+          bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
+          bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
+          0::bigint, 0::bigint, 0::bigint
         FROM bookings b
         JOIN slots s ON s.id = b.slot_id
         JOIN facilities f ON f.id = s.facility_id
         JOIN venues v ON v.id = f.venue_id
+        LEFT JOIN LATERAL (
+          SELECT * FROM partner_bank_accounts pba
+          WHERE pba.partner_id = v.partner_id AND pba.status = 'APPROVED'
+          ORDER BY pba.is_primary DESC, pba.updated_at DESC
+          LIMIT 1
+        ) bank ON true
         WHERE v.partner_id = ${partnerId}::uuid
           AND b.status IN ('CONFIRMED', 'COMPLETED')
           AND NOT EXISTS (SELECT 1 FROM partner_payouts pp WHERE pp.reference = b.booking_reference)
@@ -187,6 +198,10 @@ export class PayoutsService {
         failureReason: row.failure_reason,
         bankName: row.bank_name,
         accountLast4: row.account_last4,
+        accountHolderName: row.account_holder_name ?? null,
+        ifscCode: row.ifsc_code ?? null,
+        bankVerified: row.bank_status === "APPROVED",
+        isPrimary: Boolean(row.bank_is_primary),
       })),
       total,
       page,
