@@ -391,7 +391,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
                   bookingId: record['id'].toString(),
                   client: widget.client,
                 )
-              : PayoutSettlementDetailsScreen(record: record))),
+              : PayoutSettlementDetailsScreen(record: record, client: widget.client))),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
@@ -433,8 +433,72 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
 
 }
 
+class _StatementDownload extends StatefulWidget {
+  const _StatementDownload({required this.path, this.client});
+  final String path;
+  final http.Client? client;
+
+  @override
+  State<_StatementDownload> createState() => _StatementDownloadState();
+}
+
+class _StatementDownloadState extends State<_StatementDownload> {
+  bool _downloading = false;
+
+  Future<void> _downloadStatement() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final token = await SharedPreference.readStr('jwt_token') ?? '';
+      final response = await (widget.client?.get ?? http.get)(
+        Uri.parse(
+            '$BASE_URL/${widget.path}'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 45));
+      _check(response);
+      final data = Map<String, dynamic>.from(jsonDecode(response.body)['data']);
+      final filename = data['filename'] as String? ??
+          'ACTIV_Transaction.pdf';
+      final bytes = base64Decode(data['base64'] as String);
+      final saved = await FilePicker.platform.saveFile(
+            dialogTitle: 'Save transaction statement',
+            fileName: filename,
+            type: FileType.custom,
+            allowedExtensions: const ['pdf'],
+            bytes: bytes,
+          ) !=
+          null;
+      if (saved && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Transaction statement downloaded.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error is StateError
+                ? error.message
+                : 'Unable to download the transaction statement.')));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+          tooltip: 'Download statement',
+          onPressed: _downloading ? null : _downloadStatement,
+          icon: _downloading
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.file_download_outlined, size: 30));
+}
+
 class PayoutSettlementDetailsScreen extends StatelessWidget {
-  const PayoutSettlementDetailsScreen({super.key, required this.record});
+  const PayoutSettlementDetailsScreen({super.key, required this.record, this.client});
+  final http.Client? client;
   final Map<String, dynamic> record;
 
   String _money(dynamic value) => NumberFormat('#,##0.00', 'en_IN')
@@ -740,7 +804,10 @@ class PayoutSettlementDetailsScreen extends StatelessWidget {
               _line('Failure / reversal', record['failureReason']),
           ])),
         ]),
-        action: const SizedBox(width: 30));
+        action: _StatementDownload(
+          path: "payouts/${record['id']}/statement",
+          client: client,
+        ));
   }
 }
 
@@ -759,7 +826,7 @@ class _PayoutTransactionDetailsScreenState
     extends State<PayoutTransactionDetailsScreen> {
   Map<String, dynamic>? _data;
   String? _error;
-  bool _loading = true, _downloading = false;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -796,45 +863,6 @@ class _PayoutTransactionDetailsScreenState
     return date == null
         ? '-'
         : formatIndiaDateTime(date, 'd MMM yyyy, hh:mm a');
-  }
-
-  Future<void> _downloadStatement() async {
-    if (_downloading) return;
-    setState(() => _downloading = true);
-    try {
-      final token = await SharedPreference.readStr('jwt_token') ?? '';
-      final response = await (widget.client?.get ?? http.get)(
-        Uri.parse(
-            '$BASE_URL/bookings/${widget.bookingId}/payout-statement/download'),
-        headers: {'Authorization': 'Bearer $token'},
-      ).timeout(const Duration(seconds: 45));
-      _check(response);
-      final data = Map<String, dynamic>.from(jsonDecode(response.body)['data']);
-      final filename = data['filename'] as String? ??
-          'ACTIV_Transaction_${widget.bookingId}.pdf';
-      final bytes = base64Decode(data['base64'] as String);
-      final saved = await FilePicker.platform.saveFile(
-            dialogTitle: 'Save transaction statement',
-            fileName: filename,
-            type: FileType.custom,
-            allowedExtensions: const ['pdf'],
-            bytes: bytes,
-          ) !=
-          null;
-      if (saved && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Transaction statement downloaded.')));
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(error is StateError
-                ? error.message
-                : 'Unable to download the transaction statement.')));
-      }
-    } finally {
-      if (mounted) setState(() => _downloading = false);
-    }
   }
 
   Widget _card(Widget child) => Container(
@@ -1081,15 +1109,10 @@ class _PayoutTransactionDetailsScreenState
                               Map<String, dynamic>.from(data['bank'] as Map)),
                       ],
                     ),
-      action: IconButton(
-          tooltip: 'Download statement',
-          onPressed: _downloading ? null : _downloadStatement,
-          icon: _downloading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.file_download_outlined, size: 30)),
+      action: _StatementDownload(
+        path: 'bookings/${widget.bookingId}/payout-statement/download',
+        client: widget.client,
+      ),
     );
   }
 

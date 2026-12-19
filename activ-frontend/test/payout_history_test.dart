@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:activ_app/Screens/Home/PayoutHistoryScreen.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _StatementPicker extends FilePicker {
+  Uint8List? saved;
+  String? name;
+  @override
+  Future<String?> saveFile(
+      {String? dialogTitle,
+      String? fileName,
+      String? initialDirectory,
+      FileType type = FileType.any,
+      List<String>? allowedExtensions,
+      Uint8List? bytes,
+      bool lockParentWindow = false}) async {
+    saved = bytes;
+    name = fileName;
+    return fileName;
+  }
+}
 
 void main() {
   setUpAll(() async {
@@ -157,12 +176,24 @@ void main() {
 
   testWidgets('aggregate payout opens full transaction details page',
       (tester) async {
+    Uri? download;
+    final picker = _StatementPicker();
+    FilePicker.platform = picker;
+    final pdf = utf8.encode('%PDF-1.7 statement');
     await show(
         tester,
         PayoutHistoryScreen(
-            client: MockClient((_) async => history([
+            client: MockClient((request) async {
+              if (request.url.path.endsWith('/statement')) {
+                download = request.url;
+                return http.Response(jsonEncode({
+                  'data': {'filename': 'selected.pdf', 'base64': base64Encode(pdf)}
+                }), 200);
+              }
+              return history([
                   {
                     ...record,
+                    'id': 'batch-123',
                     'source': 'automated',
                     'status': 'pending',
                     'rawStatus': 'HELD',
@@ -175,7 +206,8 @@ void main() {
                     'bankName': 'HDFC Bank',
                     'accountLast4': '1111',
                   }
-                ])),
+                ]);
+            }),
             initialRange: range));
     await tester.tap(find.text('10 Oct 2026'));
     await tester.pumpAndSettle();
@@ -186,6 +218,11 @@ void main() {
     expect(find.text('₹2,560.00'), findsOneWidget);
     expect(find.textContaining('640.00'), findsOneWidget);
     expect(find.text('Allocated bookings'), findsOneWidget);
+    await tester.tap(find.byTooltip('Download statement'));
+    await tester.pumpAndSettle();
+    expect(download?.path, endsWith('/payouts/batch-123/statement'));
+    expect(picker.name, 'selected.pdf');
+    expect(picker.saved, pdf);
   });
 
   testWidgets('range Save reloads and cancellation preserves filters',

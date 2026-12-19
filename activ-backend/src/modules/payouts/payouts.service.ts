@@ -1,3 +1,5 @@
+import { payoutCsv, ReportDetail } from "./payout-report";
+import { renderStatement } from "./transaction-statement";
 import {
   BadRequestException,
   Injectable,
@@ -72,7 +74,42 @@ export class PayoutsService {
     };
   }
 
-  async history(partnerId: string, query: PayoutQueryDto) {
+  async statement(partnerId: string, id: string) {
+    const query = new PayoutQueryDto();
+    query.limit = 1;
+    const { items: [row] } = await this.history(partnerId, query, id);
+    if (!row) throw new NotFoundException("Payout not found.");
+
+    const gross = row.amount + row.commission;
+    return renderStatement({
+      status: row.status,
+      payoutDate: row.payoutDate,
+      isGstRegistered: row.isGstRegistered,
+      grossBookingAmount: gross,
+      commissionPercent: gross && row.commission ? Number((100 * row.commission / gross).toFixed(2)) : null,
+      activCommission: row.commission,
+      gstOnCommission: null,
+      netReceived: row.creditedAmount,
+      amountReceived: row.creditedAmount,
+      transactionId: row.reference || row.id,
+      payoutId: row.id,
+      settlement: [
+        ["Payout ID", row.id],
+        ["Bookings", String(row.allocatedBookingCount)],
+        ["Adjustments", `Rs. ${row.adjustments.toFixed(2)}`],
+        ["Status", row.rawStatus],
+        ["UTR", row.utr || "-"],
+        ["Transaction ID", row.reference || row.id],
+      ],
+      bank: row.bankName ? {
+        ...row.statementBank,
+        bankName: row.bankName,
+        accountNumber: row.accountLast4 ? `XXXX XXXX ${row.accountLast4}` : "-",
+      } : null,
+    });
+  }
+
+  async history(partnerId: string, query: PayoutQueryDto, payoutId?: string) {
     const page = query.page ?? 1,
       limit = query.limit ?? 20;
     const start = query.startDate
@@ -81,6 +118,10 @@ export class PayoutsService {
     const end = query.endDate ? indiaDateBounds(query.endDate).end : null;
     if (start && end && start >= end)
       throw new BadRequestException("Select a valid date range.");
+    const statementBank = payoutId
+      ? Prisma.sql`jsonb_build_object('accountHolderName', bank.account_holder_name,
+          'ifscCode', bank.ifsc_code, 'verified', bank.status = 'APPROVED')`
+      : Prisma.sql`NULL::jsonb`;
     const rows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
       WITH payout_records AS (
         SELECT batch.id, batch.partner_id, 'automated' source,
@@ -120,7 +161,8 @@ export class PayoutsService {
           CASE WHEN batch.status = 'COMPLETED' AND EXISTS (
             SELECT 1 FROM financial_journal_entries entry
             WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text
-          ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise
+          ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise,
+          ${statementBank} statement_bank
         FROM settlement_batches batch
         JOIN partner_bank_accounts bank ON bank.id = batch.bank_account_id
         LEFT JOIN LATERAL (SELECT * FROM payout_attempts
@@ -133,7 +175,7 @@ export class PayoutsService {
           payout.payout_date, NULL::timestamptz, NULL::text, NULL::text,
           payout.failure_reason, bank.bank_name,
           COALESCE(bank.account_number_last4, right(bank.account_number, 4)), 0::bigint, 0::bigint,
-          CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint
+          CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint, ${statementBank}
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
         UNION ALL
@@ -141,7 +183,7 @@ export class PayoutsService {
           b.total_paise, 'pending', 'PENDING', b.created_at, NULL::text, 0,
           NULL::boolean,
           NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text,
-          NULL::text, NULL::text, NULL::text, 0::bigint, 0::bigint, 0::bigint
+          NULL::text, NULL::text, NULL::text, 0::bigint, 0::bigint, 0::bigint, NULL::jsonb
         FROM bookings b
         JOIN slots s ON s.id = b.slot_id
         JOIN facilities f ON f.id = s.facility_id
@@ -154,6 +196,7 @@ export class PayoutsService {
       )
       SELECT *, count(*) OVER() total_count FROM payout_records
       WHERE partner_id = ${partnerId}::uuid
+        ${payoutId ? Prisma.sql`AND id = ${payoutId}::uuid AND source IN ('automated', 'manual')` : Prisma.empty}
         ${start ? Prisma.sql`AND COALESCE(payout_at, expected_at) >= ${start}` : Prisma.empty}
         ${end ? Prisma.sql`AND COALESCE(payout_at, expected_at) < ${end}` : Prisma.empty}
         ${query.status && query.status !== "all" ? Prisma.sql`AND status = ${query.status}` : Prisma.empty}
@@ -187,6 +230,7 @@ export class PayoutsService {
         failureReason: row.failure_reason,
         bankName: row.bank_name,
         accountLast4: row.account_last4,
+        ...(payoutId ? { statementBank: row.statement_bank } : {}),
       })),
       total,
       page,
@@ -257,7 +301,7 @@ export class PayoutsService {
         dto.partnerId,
         notificationType,
         title,
-        `Your payout of ₹${dto.amount.toFixed(2)} ${statusMessage}.${record.failure_reason ? ` Reason: ${record.failure_reason}` : ""}`,
+        `Your payout of ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹${dto.amount.toFixed(2)} ${statusMessage}.${record.failure_reason ? ` Reason: ${record.failure_reason}` : ""}`,
         { payoutId: record.id, status: record.status },
       );
       return this.map(record);
@@ -285,69 +329,75 @@ export class PayoutsService {
       );
     const rows = result.items;
     const format = query.format ?? "pdf";
-    const headings = [
-      "Date",
-      "Transaction Reference",
-      "Bank",
-      "Account Last 4",
-      "Amount (INR)",
-      "Status",
-      "Failure Reason",
-    ];
-    const values = rows.map((row) => [
-      new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata" }).format(
-        row.payoutDate ?? row.expectedSettlementDate,
-      ),
-      row.reference,
-      row.bankName ?? "",
-      row.accountLast4 ?? "",
-      row.amount.toFixed(2),
-      row.status,
-      row.failureReason ?? "",
-    ]);
     let buffer: Buffer;
     if (format === "csv") {
-      const cell = (value: string) => {
-        const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-        return `"${safe.replace(/"/g, '""')}"`;
-      };
-      if (!rows.length) {
-        buffer = Buffer.from("\uFEFF" + headings.map(cell).join(","), "utf8");
-      } else {
-        const total = rows.reduce((sum, row) => sum + row.amount, 0);
-        const successful = rows
-          .filter((row) => row.status === "success")
-          .reduce((sum, row) => sum + row.amount, 0);
-        const pending = rows
-          .filter((row) => row.status === "pending")
-          .reduce((sum, row) => sum + row.amount, 0);
-        const failed = rows
-          .filter((row) => row.status === "failed")
-          .reduce((sum, row) => sum + row.amount, 0);
-        const line = (row: string[]) => row.map(cell).join(",");
-        const report = [
-          ["ACTIVPULSE BOOKING PRIVATE LIMITED"],
-          ["Payout Statement"],
-          [
-            "Reporting Period",
-            `${query.startDate ?? "All dates"} - ${query.endDate ?? "All dates"}`,
-          ],
-          [],
-          headings,
-          ...values,
-          [],
-          ["Summary"],
-          ["Total Payouts", String(rows.length)],
-          ["Total Amount (INR)", total.toFixed(2)],
-          ["Successful Amount (INR)", successful.toFixed(2)],
-          ["Pending Amount (INR)", pending.toFixed(2)],
-          ["Failed Amount (INR)", failed.toFixed(2)],
-          [],
-          ["Note", "Bank account numbers are masked for security."],
-        ];
-        buffer = Buffer.from("\uFEFF" + report.map(line).join("\r\n"), "utf8");
-      }
+      const selected = rows.map(({ id, source, reference }) => ({ id, source, reference }));
+      const details = await this.prisma.$queryRaw<ReportDetail[]>(Prisma.sql`
+        WITH selected AS (
+          SELECT * FROM jsonb_to_recordset(${JSON.stringify(selected)}::jsonb)
+            AS p(id uuid, source text, reference text)
+        ), links AS (
+          SELECT p.id, a.booking_id, a.venue_id, sum(a.amount_paise)::bigint allocated
+          FROM selected p JOIN settlement_allocations a ON a.batch_id = p.id
+          WHERE p.source = 'automated' AND a.recovered_at IS NULL
+          GROUP BY p.id, a.booking_id, a.venue_id
+          UNION ALL
+          SELECT id, id, NULL::uuid, NULL::bigint FROM selected WHERE source = 'booking'
+          UNION ALL
+          SELECT p.id, b.id, NULL::uuid, NULL::bigint FROM selected p
+          JOIN bookings b ON b.booking_reference = p.reference WHERE p.source = 'manual'
+        )
+        SELECT l.id, l.allocated, v.public_reference venue, v.name venue_name,
+          legal.gst_number, v.commission_percent, b.booking_reference, b.created_at,
+          b.total_paise, b.financial_snapshot, u.name customer, act.name activity,
+          COALESCE((SELECT sum(r.amount_paise)::bigint FROM refunds r
+            WHERE r.booking_id = b.id AND r.status = 'PROCESSED'),
+            CASE WHEN payment.status = 'REFUNDED' THEN b.total_paise END) refunded,
+          COALESCE(payment.provider_payment_id, payment.provider_order_id) transaction_id
+        FROM links l
+        LEFT JOIN bookings b ON b.id = l.booking_id
+        LEFT JOIN LATERAL (
+          SELECT pay.status, pay.provider_payment_id, pay.provider_order_id FROM payments pay
+          WHERE pay.booking_id = b.id
+          ORDER BY (pay.status IN ('CAPTURED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'REFUND_PENDING')) DESC,
+            pay.updated_at DESC LIMIT 1
+        ) payment ON true
+        LEFT JOIN slots s ON s.id = b.slot_id
+        LEFT JOIN facilities f ON f.id = s.facility_id
+        JOIN venues v ON v.id = COALESCE(f.venue_id, l.venue_id) AND v.partner_id = ${partnerId}::uuid
+        LEFT JOIN partner_venue_legal_documents legal ON legal.venue_id = v.id
+        LEFT JOIN users u ON u.id = b.user_id
+        LEFT JOIN activities act ON act.id = f.activity_id
+        ORDER BY b.created_at, b.id LIMIT 10001`);
+      if (details.length > 10000)
+        throw new BadRequestException("Select a smaller date range to export up to 10,000 bookings.");
+      const [profile, admin] = await Promise.all([
+        this.prisma.partner_business_profiles.findUnique({
+          where: { partner_id: partnerId },
+          select: { owner_name: true, phone_e164: true, email: true },
+        }),
+        this.prisma.partner_users.findFirst({
+          where: { partner_id: partnerId, role: "PARTNER_ADMIN" },
+          select: { users: { select: { name: true, phone_e164: true, email: true } } },
+        }),
+      ]);
+      buffer = payoutCsv(query, rows, details, {
+        owner: profile?.owner_name || admin?.users.name,
+        phone: profile?.phone_e164 || admin?.users.phone_e164,
+        email: profile?.email || admin?.users.email,
+      });
     } else {
+      const values = rows.map((row) => [
+        new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata" }).format(
+          row.payoutDate ?? row.expectedSettlementDate,
+        ),
+        row.reference,
+        row.bankName ?? "",
+        row.accountLast4 ?? "",
+        row.amount.toFixed(2),
+        row.status,
+        row.failureReason ?? "",
+      ]);
       buffer = await this.pdf(query, rows, values);
     }
     return {

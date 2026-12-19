@@ -1,3 +1,4 @@
+import { PDFDocument, PDFPage } from 'pdf-lib';
 import { PayoutsService } from './payouts.service';
 import { PayoutQueryDto } from './dto/payout-query.dto';
 
@@ -15,11 +16,40 @@ describe('database payout history', () => {
   beforeEach(() => {
     prisma = { partner_payouts: { findMany: jest.fn().mockResolvedValue([record]),
       count: jest.fn().mockResolvedValue(1), create: jest.fn().mockResolvedValue(record) },
+      partner_business_profiles: { findUnique: jest.fn().mockResolvedValue({ owner_name: 'Owner' }) },
+      partner_users: { findFirst: jest.fn().mockResolvedValue(null) },
       partners: { findUnique: jest.fn().mockResolvedValue({ id: 'partner' }) },
       partner_bank_accounts: { findFirst: jest.fn().mockResolvedValue({ id: 'bank' }) },
       $queryRaw: jest.fn().mockResolvedValue([canonical]) };
     service = new PayoutsService(prisma);
   });
+  it('restricts the single statement to the partner and payout ID', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await expect(service.statement('owner', 'selected')).rejects.toThrow('Payout not found');
+    const sql = prisma.$queryRaw.mock.calls[0][0];
+    expect(sql.text).toMatch(/WHERE partner_id = \$2::uuid\s+AND id = \$3::uuid/);
+    expect(sql.values).toEqual(['owner', 'owner', 'selected', 1, 0]);
+  });
+
+  it.each([true, false, null])('renders one settlement with GST status %s', async gst => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ ...canonical, source: 'automated',
+      amount_paise: 256000n, credited_paise: 256000n, commission_paise: 64000n,
+      allocated_booking_count: 3, venue_gst_registered: gst, reference: 'REF-1' }]);
+    const draw = jest.spyOn(PDFPage.prototype, 'drawText');
+    try {
+      const result = await service.statement('owner', 'payout');
+      expect(result.filename).toBe('ACTIV_Transaction_REF-1.pdf');
+      const pdf = await PDFDocument.load(Buffer.from(result.base64, 'base64'));
+      expect(pdf.getPageCount()).toBe(1);
+      const values = draw.mock.calls.map(([text]) => text);
+      expect(values).toEqual(expect.arrayContaining(['3', 'Rs. 3200.00', 'Rs. 2560.00',
+        'ACTIV Commission (20%)', 'XXXX XXXX 7890', gst == null ? 'Venue GST status unavailable'
+          : gst ? ' | GST Registered Venue' : ' | Non-GST Registered Venue']));
+    } finally {
+      draw.mockRestore();
+    }
+  });
+
   const query = { startDate: '2026-10-10', endDate: '2026-10-10', status: 'success', page: 2, limit: 20 } as PayoutQueryDto;
 
   it('scopes pagination and inclusive Indian dates to authenticated ownership', async () => {
@@ -58,14 +88,48 @@ describe('database payout history', () => {
   });
 
   it('exports real filtered CSV data, escapes spreadsheet formulas and masks accounts', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([canonical]).mockResolvedValueOnce([]);
     const file = await service.generateExport('partner', { ...query, format: 'csv' });
     const csv = Buffer.from(file.base64, 'base64').toString('utf8');
     expect(csv).toContain("'=REFERENCE");
     expect(csv).toContain('125.50');
-    expect(csv).toContain('10/10/2026');
+    expect(csv).toContain('10-10-2026');
+    expect(csv).toContain('XXXX7890');
+    expect(csv).toContain('"Net Payable",125.50');
+    expect(file.filename).toMatch(/\.csv$/);
     expect(csv).not.toContain('1234567890');
     expect(file.mimeType).toBe('text/csv');
     expect(prisma.$queryRaw).toHaveBeenCalled();
+  });
+
+  it('expands only the selected payouts into venue statements and sums paise once', async () => {
+    const booking = { id: 'payout', venue: 'VEN1', venue_name: 'Arena, "One"',
+      gst_number: 'GST1', created_at: canonical.payout_at, commission_percent: 10,
+      activity: 'Football', customer: '=NAME', total_paise: 50000n, transaction_id: 'TX1' };
+    prisma.$queryRaw.mockResolvedValueOnce([{ ...canonical, source: 'automated' }])
+      .mockResolvedValueOnce([
+        { ...booking, booking_reference: 'B1', allocated: 44100n },
+        { ...booking, booking_reference: 'B2', refunded: 10000n, allocated: 34100n },
+        { ...booking, venue: 'VEN2', booking_reference: 'B3', allocated: 45000n,
+          financial_snapshot: { financial: { partnerNetBasePaise: 50000,
+            partnerCommission: { rateBps: 1000, amountPaise: 5000 } } } },
+        { ...booking, id: 'other', booking_reference: 'UNSELECTED' },
+      ]);
+    const file = await service.generateExport('partner', { ...query, format: 'csv' });
+    const csv = Buffer.from(file.base64, 'base64').toString('utf8');
+    expect(csv).toContain('ACTIVPULSE BOOKING PRIVATE LIMITED');
+    expect(csv).toContain('"Venue Owner Name","Owner"');
+    expect(csv).toContain('"Venue Name","Arena, ""One"""');
+    expect(csv).toContain('Venue Payout Statement Period: 10 Oct 2026 - 10 Oct 2026');
+    expect(csv).toContain('"Booking Date","Booking ID","Transaction ID","Activity","Customer Name","Booking Amount","ACTIV Commission","GST on Commission","Net Before Refund","Refund Amount","Refund Reason","Final Net","Status"');
+    expect(csv).toContain(`"10-10-2026","B2","TX1","Football","'=NAME",500.00,50.00,9.00,441.00,100.00,"",341.00,"Partial Refund"`);
+    expect(csv).toContain('"Gross Bookings",1000.00');
+    expect(csv).toContain('"Net Payable",782.00');
+    expect(csv).toContain('"Venue ID","VEN2"');
+    expect(csv).toContain('"Net Payable",450.00');
+    expect(csv).toContain('"GST on Commission (18%)"');
+    expect(csv).not.toContain('UNSELECTED');
+    expect(prisma.$queryRaw.mock.calls[1][0].values[1]).toBe('partner');
   });
 
   it('generates a valid PDF and an empty report without sample payouts', async () => {
@@ -73,7 +137,10 @@ describe('database payout history', () => {
     const pdf = await service.generateExport('partner', { ...query, format: 'pdf' });
     expect(Buffer.from(pdf.base64, 'base64').subarray(0, 5).toString()).toBe('%PDF-');
     const csv = await service.generateExport('partner', { ...query, format: 'csv' });
-    expect(Buffer.from(csv.base64, 'base64').toString().split('\r\n')).toHaveLength(1);
+    const report = Buffer.from(csv.base64, 'base64').toString();
+    expect(report).toContain('"Booking Date","Booking ID"');
+    expect(report).toContain('"Net Payable",0.00');
+    expect(report).not.toContain('REFERENCE');
   });
 
   it('limits large exports', async () => {

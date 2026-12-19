@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -25,6 +25,12 @@ export class PayoutsController {
   @ApiOperation({ summary: 'Export own filtered payout records as a base64 PDF or CSV' })
   async download(@CurrentUser() partner: any, @Query() query: PayoutQueryDto) {
     return { message: 'Payout report generated', data: await this.payoutsService.generateExport(partner.id, query) };
+  }
+
+  @Get(':id/statement')
+  @Roles(UserRole.PARTNER)
+  async statement(@CurrentUser() partner: any, @Param('id', ParseUUIDPipe) id: string) {
+    return { message: 'Transaction statement generated', data: await this.payoutsService.statement(partner.id, id) };
   }
 
   @Post()
