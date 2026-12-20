@@ -79,6 +79,8 @@ export interface Category {
   type: CategoryType;
   isActive: boolean;
   order: number;
+  bookingConfigDefaultsJson?: string;
+  bookingConfigRestrictionsJson?: string;
   createdAt: string;
   updatedAt: string;
 }

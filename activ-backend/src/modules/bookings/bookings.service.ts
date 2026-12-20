@@ -1,4 +1,4 @@
-import { computeBreakdown, companyPairs, headers, notice, gstNote } from "../payouts/payout-report";
+import { companyPairs, computeBreakdown, headers, notice, gstNote } from "../payouts/payout-report";
 import { renderStatement } from "../payouts/transaction-statement";
 import { randomUUID } from "crypto";
 import {
@@ -190,6 +190,9 @@ export class BookingsService {
       discountAmount: Number(record.discount_paise) / 100,
       partnerCommissionAmount: hasVerifiedFinancials
         ? appliedCommission.amountPaise / 100
+        : null,
+      partnerCommissionGst: hasVerifiedFinancials && financial.gst?.partnerCommission?.totalPaise != null
+        ? Number(financial.gst.partnerCommission.totalPaise) / 100
         : null,
       partnerCommissionRatePercent: hasVerifiedFinancials
         ? appliedCommission.rateBps / 100
@@ -732,10 +735,17 @@ export class BookingsService {
       );
     }
 
-    const { commissionPercent, activCommission, gstOnCommission, netReceived } =
+    const {
+      commissionPercent,
+      activCommission,
+      gstOnCommission,
+      netReceived,
+      financialAmountsVerified,
+      financialAmountsAvailable,
+    } =
       computeBreakdown(
         Number(booking.total_paise) / 100,
-        Number(venue.commission_percent ?? 5),
+        (venue.commission_percent === null || venue.commission_percent === undefined ? null : Number(venue.commission_percent)),
         booking.financial_snapshot,
       );
 
@@ -796,6 +806,8 @@ export class BookingsService {
       activCommission,
       gstOnCommission,
       netReceived: settledAmount,
+      financialAmountsVerified,
+      financialAmountsAvailable: financialAmountsAvailable || settlement != null,
       amountReceived: settledAmount,
       expectedSettlementDate: settlement?.eligibility_at ?? null,
       payoutCompletionDate: settlement?.completion_at ?? null,
@@ -869,11 +881,12 @@ export class BookingsService {
       ]);
 
       const items = payments.map((payment) => {
-        const { netReceived } = computeBreakdown(
+        const { netReceived, financialAmountsVerified, financialAmountsAvailable } = computeBreakdown(
           Number(payment.bookings.total_paise) / 100,
-          Number(
-            payment.bookings.slots.facilities.venues.commission_percent ?? 5,
-          ),
+          payment.bookings.slots.facilities.venues.commission_percent === null ||
+          payment.bookings.slots.facilities.venues.commission_percent === undefined
+            ? null
+            : Number(payment.bookings.slots.facilities.venues.commission_percent),
           payment.bookings.financial_snapshot,
         );
         return {
@@ -886,6 +899,8 @@ export class BookingsService {
           payoutDate: payment.updated_at,
           amount: netReceived,
           netReceived,
+          financialAmountsVerified,
+          financialAmountsAvailable,
           status: this.mapCurrentPayoutStatus(payment.status),
         };
       });
@@ -1053,9 +1068,10 @@ export class BookingsService {
     const rows = payments.map((payment: any) => {
       const booking = payment.bookings;
       const bookingAmount = Number(booking.total_paise) / 100;
-      const commissionPercent = Number(
-        booking.slots?.facilities?.venues?.commission_percent ?? 5,
-      );
+      const commissionPercent = booking.slots?.facilities?.venues?.commission_percent === null ||
+        booking.slots?.facilities?.venues?.commission_percent === undefined
+        ? null
+        : Number(booking.slots.facilities.venues.commission_percent);
       const { activCommission, gstOnCommission, netReceived } =
         computeBreakdown(bookingAmount, commissionPercent, booking.financial_snapshot);
 
@@ -1072,7 +1088,9 @@ export class BookingsService {
           : payment.status === "REFUNDED"
             ? bookingAmount
             : 0;
-      const finalNet = Number((netReceived - refundAmount).toFixed(2));
+      const finalNet = netReceived === null
+        ? null
+        : Number((netReceived - refundAmount).toFixed(2));
 
       let statusLabel = "Failed";
       if (refundAmount > 0 && refundAmount < bookingAmount) {
@@ -1089,10 +1107,12 @@ export class BookingsService {
       }
 
       grossBookings += bookingAmount;
-      totalCommission += activCommission;
-      totalGst += gstOnCommission;
+      if (activCommission !== null) totalCommission += activCommission;
+      if (gstOnCommission !== null) totalGst += gstOnCommission;
       totalRefund += refundAmount;
-      netPayable += finalNet;
+      if (finalNet !== null) netPayable += finalNet;
+
+      const fmtMaybeRs = (value: number | null) => value === null ? "Unavailable" : fmtRs(value);
 
       return [
         formatIstDate(new Date(booking.starts_at ?? payment.updated_at)),
@@ -1101,12 +1121,12 @@ export class BookingsService {
         booking.slots?.facilities?.activities?.name ?? "",
         booking.users?.name || booking.users?.phone_e164 || "",
         fmtRs(bookingAmount),
-        fmtRs(activCommission),
-        fmtRs(gstOnCommission),
-        fmtRs(netReceived),
+        fmtMaybeRs(activCommission),
+        fmtMaybeRs(gstOnCommission),
+        fmtMaybeRs(netReceived),
         refundAmount > 0 ? fmtRs(refundAmount) : "Nil",
         "",
-        fmtRs(finalNet),
+        fmtMaybeRs(finalNet),
         statusLabel,
       ];
     });

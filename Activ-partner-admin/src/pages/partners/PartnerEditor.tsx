@@ -347,9 +347,9 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
   const invalidCheque = cheque && (cheque.size === 0 || cheque.size > 5 * 1024 * 1024);
   const hasValidationErrors = draftBank
     ? bankHasError(draftBank) || draftBank.accountNumber !== draftBank.confirmAccountNumber || !cheque || Boolean(invalidCheque)
-    : hasGroupErrors;
+    : hasGroupErrors || accounts.some(bankHasError);
   const hasChanges = Boolean(draftBank || banks !== null || Object.keys(changes).length);
-  const saveDisabled = mutation.isPending || uploading;
+  const saveDisabled = mutation.isPending || uploading || !hasChanges || hasValidationErrors || Boolean(banks !== null && !draftBank);
 
   return <Modal open onClose={close} title={section === 'bank' ? 'Edit bank details' : 'Partner details'} size="xl">
     {query.isLoading ? <p role="status">Loading partner details...</p> : query.isError ? <div role="alert">Could not load partner details. <button className="btn-secondary" onClick={() => query.refetch()}>Retry</button></div> : partner ?
@@ -469,8 +469,11 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                   const val = bank[key] ?? '';
                   const bankNumber = bank.id ? bankNumbers.get(bank.id) : undefined;
                   const savedNumber = bankNumber?.data ?? (bank.accountNumberLast4 ? `•••• ${bank.accountNumberLast4}` : null);
+                  const originalBank = bank.id ? (partner?.bankAccounts ?? []).find((item: Bank) => item.id === bank.id) : undefined;
+                  const accountNumberUnavailable = bank !== draftBank && Boolean(originalBank && !originalBank.accountNumber && !savedNumber);
+                  const bankApprovalGuidance = bank !== draftBank && (accountNumberUnavailable || banks !== null);
                   const showSavedNumber = bank !== draftBank && !bank.accountNumber &&
-                    (key === 'accountNumber' || key === 'confirmAccountNumber') && Boolean(savedNumber || bankNumber?.isPending);
+                    (key === 'accountNumber' || key === 'confirmAccountNumber') && Boolean(savedNumber);
                   const err = showSavedNumber ? null : key === 'confirmAccountNumber' && val && val !== bank.accountNumber
                     ? 'Account numbers must match.' : validateBankField(key, val);
                   const maxLength = key === 'accountNumber' || key === 'confirmAccountNumber' ? 20 : key === 'ifscCode' ? 11 : key === 'accountHolderName' ? 100 : undefined;
@@ -506,9 +509,10 @@ export const PartnerEditor: React.FC<{ id: string; onClose: () => void; section?
                           />
                         </label>
                       </div>
-                      {isInvalid && <p role="alert" className="text-xs text-red-600 mt-1">
-                        {key === 'accountNumber' && !val && bank !== draftBank
-                          ? 'Account number is unavailable in this form.' : err}
+                      {(isInvalid || (key === 'accountNumber' && bankApprovalGuidance)) && <p role="alert" className="text-xs text-red-600 mt-1">
+                        {key === 'accountNumber' && bankApprovalGuidance
+                          ? <>Account number is unavailable in this form. <a className="underline" href="/bank-accounts">Bank Approvals</a></>
+                          : err}
                       </p>}
                     </div>
                   );

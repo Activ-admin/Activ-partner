@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  GoneException,
   Get,
   HttpCode,
   HttpStatus,
@@ -26,13 +27,18 @@ import { UpdateDefaultCommissionDto } from './dto/update-default-commission.dto'
 export class CommissionController {
   constructor(private readonly commissionService: CommissionService) {}
 
+  private legacyWritesDisabled(): never {
+    throw new GoneException(
+      'Legacy commission writes are retired. Use POST /financial-policies to publish a canonical policy revision.',
+    );
+  }
+
   @Post()
   @ApiBearerAuth()
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Create city commission (Admin only)' })
   async create(@Body() dto: CreateCityCommissionDto) {
-    const data = await this.commissionService.create(dto);
-    return { message: 'City commission created successfully', data };
+    return this.legacyWritesDisabled();
   }
 
   @Get()
@@ -91,16 +97,13 @@ export class CommissionController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Update the nationwide default commission (Admin only)' })
   async updateDefault(@Body() dto: UpdateDefaultCommissionDto) {
-    const data = await this.commissionService.updateDefaultCommission(
-      dto.commissionPercentage,
-    );
-    return { message: 'Default commission updated successfully', data };
+    return this.legacyWritesDisabled();
   }
 
   // NOTE: this route must come before /:id to avoid route collision
   @Get('city/:city')
   @Public()
-  @ApiOperation({ summary: 'Get commission percentage by city name (Public). Returns the nationwide rate if not configured.' })
+  @ApiOperation({ summary: 'Get the canonical commission percentage by city name (Public)' })
   @ApiParam({ name: 'city', example: 'Mumbai', description: 'City name' })
   async getByCity(@Param('city') city: string, @Query('state') state?: string) {
     const data = await this.commissionService.getCommissionByCity(city, state);
@@ -121,8 +124,7 @@ export class CommissionController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Update city commission (Admin only)' })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCityCommissionDto) {
-    const data = await this.commissionService.update(id, dto);
-    return { message: 'City commission updated successfully', data };
+    return this.legacyWritesDisabled();
   }
 
   @Delete(':id')
@@ -131,7 +133,6 @@ export class CommissionController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete city commission (Admin only)' })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
-    await this.commissionService.remove(id);
-    return { message: 'City commission deleted successfully', data: null };
+    return this.legacyWritesDisabled();
   }
 }

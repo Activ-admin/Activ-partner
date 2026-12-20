@@ -124,7 +124,7 @@ describe('database payout history', () => {
     expect(csv).toContain('"Venue Name","Arena, ""One"""');
     expect(csv).toContain('Venue Payout Statement Period: 10 Oct 2026 - 10 Oct 2026');
     expect(csv).toContain('"Booking Date","Booking ID","Transaction ID","Activity","Customer Name","Booking Amount","ACTIV Commission","GST on Commission","Net Before Refund","Refund Amount","Refund Reason","Final Net","Status"');
-    expect(csv).toContain(`"10-10-2026","B2","TX1","Football","'=NAME",500.00,50.00,9.00,441.00,100.00,"",341.00,"Partial Refund"`);
+    expect(csv).toContain(`"10-10-2026","B2","TX1","Football","'=NAME",500.00,50.00,"Unavailable","Unavailable",100.00,"",341.00,"Partial Refund"`);
     expect(csv).toContain('"Gross Bookings",1000.00');
     expect(csv).toContain('"Net Payable",782.00');
     expect(csv).toContain('"Venue ID","VEN2"');

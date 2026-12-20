@@ -1,11 +1,9 @@
 import type { PayoutsService } from "./payouts.service";
 import type { PayoutQueryDto } from "./dto/payout-query.dto";
 
-const GST_ON_COMMISSION_RATE = 0.18;
-
 export function computeBreakdown(
-  totalAmount: number,
-  commissionPercent: number,
+  totalAmount: number | null | undefined,
+  commissionPercent: number | null | undefined,
   snapshot?: unknown,
 ) {
   const financial =
@@ -19,23 +17,65 @@ export function computeBreakdown(
     Number.isInteger(applied?.rateBps)
   ) {
     const activCommission = applied.amountPaise / 100;
+    const frozenGst = (snapshot as any).gst?.partnerCommission?.totalPaise;
+    const frozenEntitlement = (snapshot as any).financial?.partnerEntitlementPaise;
+    const gstOnCommission = Number.isSafeInteger(frozenGst) ? frozenGst / 100 : 0;
     return {
       commissionPercent: applied.rateBps / 100,
       activCommission,
-      gstOnCommission: 0,
+      gstOnCommission,
       netReceived:
-        Math.max(financial.partnerNetBasePaise - applied.amountPaise, 0) / 100,
+        Number.isSafeInteger(frozenEntitlement)
+          ? Math.max(frozenEntitlement, 0) / 100
+          : Math.max(financial.partnerNetBasePaise - applied.amountPaise - (Number.isSafeInteger(frozenGst) ? frozenGst : 0), 0) / 100,
+        financialAmountsVerified: true,
+        financialAmountsAvailable: true,
     };
   }
-  const round2 = (n: number) => Math.round(n * 100) / 100;
-  const activCommission = round2((totalAmount * commissionPercent) / 100);
-  const gstOnCommission = round2(activCommission * GST_ON_COMMISSION_RATE);
-  const netReceived = round2(totalAmount - activCommission - gstOnCommission);
-  return { commissionPercent, activCommission, gstOnCommission, netReceived };
+  if (
+    typeof totalAmount !== "number" ||
+    !Number.isFinite(totalAmount) ||
+    typeof commissionPercent !== "number" ||
+    !Number.isFinite(commissionPercent) ||
+    commissionPercent < 0 ||
+    commissionPercent > 100
+  ) {
+    return {
+      commissionPercent: null,
+      activCommission: null,
+      gstOnCommission: null,
+      netReceived: null,
+      financialAmountsVerified: false,
+      financialAmountsAvailable: false,
+    };
+  }
+  const activCommission = Math.round((totalAmount * commissionPercent) * 100) / 10000;
+  if (commissionPercent === 0) {
+    return {
+      commissionPercent,
+      activCommission: 0,
+      gstOnCommission: 0,
+      netReceived: totalAmount,
+      financialAmountsVerified: false,
+      financialAmountsAvailable: true,
+    };
+  }
+  // Without a frozen snapshot, historical GST is unavailable. Never
+  // reconstruct it from a current or invented rate.
+  const gstOnCommission = null;
+  const netReceived = null;
+  return {
+    commissionPercent,
+    activCommission,
+    gstOnCommission,
+    netReceived,
+    financialAmountsVerified: false,
+    financialAmountsAvailable: true,
+  };
 }
 
 export const companyPairs: Array<[string, string, boolean?]> = [
-  ["GSTIN", "33ABCCA3430E1ZD"],
+  ["GSTIN", "Not configured"],
   ["PAN", "ABCCA3430E"],
   ["CIN", "U62099TN2025PTC177779"],
   ["Website", "activ.live", true],
@@ -182,23 +222,29 @@ export function payoutCsv(
       gst = 0,
       refunds = 0,
       payable = 0;
+    let financialAmountsComplete = true;
     for (const { payout, detail } of group) {
       if (!payout) continue;
-      const amount = Number(detail?.total_paise ?? 0);
+      const amount = detail?.total_paise == null ? null : Number(detail.total_paise);
       const refund = Number(detail?.refunded ?? 0);
       const breakdown = computeBreakdown(
-        amount / 100,
-        Number(detail?.commission_percent ?? 5),
+        amount == null ? null : amount / 100,
+        detail?.commission_percent == null ? null : Number(detail.commission_percent),
         detail?.financial_snapshot,
       );
-      const fee = Math.round(breakdown.activCommission * 100);
-      const tax = Math.round(breakdown.gstOnCommission * 100);
-      const before = Math.round(breakdown.netReceived * 100);
+      const fee = breakdown.activCommission == null ? null : Math.round(breakdown.activCommission * 100);
+      const tax = breakdown.gstOnCommission == null ? null : Math.round(breakdown.gstOnCommission * 100);
+      const before = breakdown.netReceived == null ? null : Math.round(breakdown.netReceived * 100);
+      const booked = detail?.booking_reference;
+      const available = breakdown.financialAmountsAvailable && amount != null;
+      financialAmountsComplete &&= !booked || available;
+      const displayAmount = (value: number | null) =>
+        value == null ? "Unavailable" : value;
       // Allocations are already net of settlement adjustments.
       const final =
         detail?.allocated != null
           ? Number(detail.allocated)
-          : payout.source === "booking"
+          : payout.source === "booking" && before != null
             ? before - refund
             : Math.round(payout.amount * 100);
       const status =
@@ -211,7 +257,6 @@ export function payoutCsv(
             : payout.status === "pending"
               ? "Pending"
               : "Failed";
-      const booked = detail?.booking_reference;
       report.push([
         day(
           detail?.created_at ??
@@ -222,18 +267,18 @@ export function payoutCsv(
         detail?.transaction_id || payout.reference || payout.id,
         detail?.activity,
         detail?.customer,
-        booked ? amount : null,
-        booked ? fee : null,
-        booked ? tax : null,
-        booked ? before : null,
+        booked ? displayAmount(amount) : null,
+        booked ? displayAmount(fee) : null,
+        booked ? displayAmount(tax) : null,
+        booked ? displayAmount(before) : null,
         refund || "Nil",
         "",
         final,
         status,
       ]);
-      gross += amount;
-      commission += fee;
-      gst += tax;
+      if (amount != null) gross += amount;
+      if (fee != null) commission += fee;
+      if (tax != null) gst += tax;
       refunds += refund;
       payable += final;
     }
@@ -241,11 +286,11 @@ export function payoutCsv(
       [],
       [],
       ["Summary"],
-      ["Gross Bookings", gross],
-      ["Commission", commission],
-      ["GST", gst],
+      ["Gross Bookings", financialAmountsComplete ? gross : "Unavailable"],
+      ["Commission", financialAmountsComplete ? commission : "Unavailable"],
+      ["GST", financialAmountsComplete ? gst : "Unavailable"],
       ["Refund", refunds],
-      ["Net Payable", payable],
+      ["Net Payable", financialAmountsComplete ? payable : "Unavailable"],
       [],
       [],
       ["Note"],

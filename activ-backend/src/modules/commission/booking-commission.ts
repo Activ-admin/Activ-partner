@@ -1,4 +1,4 @@
-export function computeBookingCommission(totalAmount: number, commissionPercent: number, snapshot?: unknown) {
+export function computeBookingCommission(totalAmount: number, commissionPercent: number | null | undefined, snapshot?: unknown) {
   const financial = snapshot && typeof snapshot === 'object' && 'financial' in snapshot
     ? (snapshot as any).financial
     : null;
@@ -10,13 +10,33 @@ export function computeBookingCommission(totalAmount: number, commissionPercent:
   ) {
     const partnerBasePaise = financial.partnerNetBasePaise as number;
     const commissionPaise = applied.amountPaise as number;
+    const gstPaise = Number(financial?.gst?.partnerCommission?.totalPaise ?? 0);
     return {
       commissionPercent: applied.rateBps / 100,
       grossPlatformFee: commissionPaise / 100,
-      gstOnCommission: 0,
-      partnerEntitlement: Math.max(partnerBasePaise - commissionPaise, 0) / 100,
+      gstOnCommission: Number.isSafeInteger(gstPaise) ? gstPaise / 100 : null,
+      partnerEntitlement: Number.isSafeInteger(gstPaise)
+        ? Math.max(partnerBasePaise - commissionPaise - gstPaise, 0) / 100
+        : null,
       settlementStatus: 'NOT_TRACKED',
       financialAmountsVerified: true,
+    };
+  }
+  if (
+    !Number.isFinite(totalAmount) ||
+    typeof commissionPercent !== 'number' ||
+    !Number.isFinite(commissionPercent) ||
+    commissionPercent < 0 ||
+    commissionPercent > 100
+  ) {
+    return {
+      commissionPercent: null,
+      grossPlatformFee: null,
+      gstOnCommission: null,
+      partnerEntitlement: null,
+      settlementStatus: 'NOT_TRACKED',
+      financialAmountsVerified: false,
+      financialAmountsAvailable: false,
     };
   }
   const round2 = (amount: number) => Math.round(amount * 100) / 100;

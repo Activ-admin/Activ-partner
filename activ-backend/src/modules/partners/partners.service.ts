@@ -423,6 +423,11 @@ export class PartnersService {
       'businessDescription', 'country', 'bankAccountNumber',
       'bankIfscCode', 'bankAccountHolderName',
     ].filter((field) => (updatePartnerDto as any)[field] !== undefined);
+    if (Array.isArray(updatePartnerDto.bankAccounts)) {
+      throw new BadRequestException(
+        'Bank account changes must use the audited bank-account review workflow',
+      );
+    }
     if (unsupported.length > 0) {
       throw new BadRequestException(`Unsupported partner profile fields: ${unsupported.join(', ')}`);
     }

@@ -40,6 +40,7 @@ export class FinancialPoliciesController {
     @Query("countryCode") countryCode?: string,
     @Query("venueId") venueId?: string,
     @Query("partnerId") partnerId?: string,
+    @Query("activityId") activityId?: string,
   ) {
     return this.policies.list({
       policyType,
@@ -49,17 +50,18 @@ export class FinancialPoliciesController {
       countryCode,
       venueId,
       partnerId,
+      activityId,
     });
   }
 
   @Get("options")
-  options() {
-    return this.policies.options();
+  options(@Query("venueId") venueId?: string) {
+    return this.policies.options(venueId);
   }
 
   @Get("preview")
-  preview(@Query("venueId") venueId: string, @Query("at") at?: string) {
-    return this.policies.preview(venueId, at);
+  preview(@Query("venueId") venueId: string, @Query("at") at?: string, @Query("activityId") activityId?: string) {
+    return this.policies.preview(venueId, at, activityId);
   }
 
   @Post()

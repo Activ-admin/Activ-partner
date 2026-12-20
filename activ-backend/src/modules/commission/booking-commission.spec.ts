@@ -30,4 +30,23 @@ describe('computeBookingCommission snapshot authority', () => {
       financialAmountsVerified: false,
     });
   });
+
+  it('does not invent a commission rate when historical evidence is missing', () => {
+    expect(computeBookingCommission(1000, null)).toMatchObject({
+      commissionPercent: null,
+      grossPlatformFee: null,
+      partnerEntitlement: null,
+      financialAmountsVerified: false,
+      financialAmountsAvailable: false,
+    });
+  });
+
+  it('preserves an explicit zero commission rate', () => {
+    expect(computeBookingCommission(1000, 0)).toMatchObject({
+      commissionPercent: 0,
+      grossPlatformFee: 0,
+      partnerEntitlement: 1000,
+      financialAmountsVerified: false,
+    });
+  });
 });

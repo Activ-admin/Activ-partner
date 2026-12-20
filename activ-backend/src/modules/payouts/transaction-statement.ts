@@ -8,10 +8,10 @@ type Statement = {
   isGstRegistered: boolean | null;
   grossBookingAmount: number;
   commissionPercent: number | null;
-  activCommission: number;
+  activCommission: number | null;
   gstOnCommission: number | null;
-  netReceived: number;
-  amountReceived: number;
+  netReceived: number | null;
+  amountReceived: number | null;
   transactionId: string;
   bank: {
     accountHolderName?: string;
@@ -51,7 +51,8 @@ export async function renderStatement(statement: Statement) {
   const font = await outDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await outDoc.embedFont(StandardFonts.HelveticaBold);
 
-  const money = (v: number) => `Rs. ${v.toFixed(2)}`;
+  const money = (v: number | null | undefined) =>
+    v == null ? "Unavailable" : `Rs. ${v.toFixed(2)}`;
   const statusLabel =
     statement.status.charAt(0).toUpperCase() + statement.status.slice(1);
   const payoutDateLabel = statement.payoutDate

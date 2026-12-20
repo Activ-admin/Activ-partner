@@ -46,13 +46,14 @@ export class FinancialPoliciesService {
         ...(target.cityCode ? { city_code: this.city(target.cityCode) } : {}),
         ...(target.venueId ? { venue_id: target.venueId } : {}),
         ...(target.partnerId ? { partner_id: target.partnerId } : {}),
+        ...(target.activityId ? { activity_id: target.activityId } : {}),
       },
       orderBy: [{ created_at: "desc" }, { version: "desc" }],
     });
   }
 
-  async options() {
-    const [profiles, partners] = await Promise.all([
+  async options(venueId?: string) {
+    const [profiles, partners, activities] = await Promise.all([
       this.prisma.partner_venue_profiles.findMany({
         where: { venues: { deleted_at: null }, city: { not: null }, state: { not: null } },
         select: { city: true, state: true },
@@ -63,6 +64,11 @@ export class FinancialPoliciesService {
         select: { id: true, legal_name: true },
         orderBy: { legal_name: "asc" },
       }),
+      venueId ? this.prisma.venue_activities.findMany({
+        where: { venue_id: venueId, status: "APPROVED" },
+        select: { activity_id: true, activities: { select: { name: true, sport_code: true } } },
+        orderBy: { activities: { name: "asc" } },
+      }) : Promise.resolve([]),
     ]);
     const locations = new Map<
       string,
@@ -91,6 +97,11 @@ export class FinancialPoliciesService {
       partners: partners.map((partner) => ({
         id: partner.id,
         label: partner.legal_name,
+      })),
+      activities: activities.map((item: any) => ({
+        id: item.activity_id,
+        name: item.activities.name,
+        category: item.activities.sport_code,
       })),
     };
   }
@@ -159,7 +170,7 @@ export class FinancialPoliciesService {
     });
   }
 
-  async preview(venueId: string, atInput?: string) {
+  async preview(venueId: string, atInput?: string, activityId?: string) {
     const at = atInput ? new Date(atInput) : new Date();
     if (Number.isNaN(at.getTime()))
       throw new BadRequestException("Invalid preview date");
@@ -174,6 +185,7 @@ export class FinancialPoliciesService {
       },
     });
     if (!venue) throw new NotFoundException("Venue not found");
+    await this.validateActivityTarget(venueId, venue.partner_id, activityId);
     const location = this.venueLocation(venue);
     const [partnerCommission, customerPlatformFee] = await Promise.all([
       this.resolve(
@@ -182,6 +194,7 @@ export class FinancialPoliciesService {
         venue.partner_id,
         location,
         at,
+        activityId,
       ),
       this.resolve(
         FinancialPolicyType.CUSTOMER_PLATFORM_FEE,
@@ -195,6 +208,7 @@ export class FinancialPoliciesService {
   }
 
   async create(dto: CreateFinancialPolicyDto, actorId?: string) {
+    this.assertPartnerOwnedPolicy(dto.policyType);
     if (
       dto.scope === FinancialPolicyScope.PARTNER &&
       !this.partnerPolicyScopeApproved()
@@ -207,6 +221,14 @@ export class FinancialPoliciesService {
         `Rate exceeds the approved limit of ${this.maxRateBps() / 100}%`,
       );
     const target = this.target(dto);
+    if (dto.scope === FinancialPolicyScope.ACTIVITY) {
+      const venue = await this.prisma.venues.findUnique({
+        where: { id: dto.venueId },
+        select: { id: true, partner_id: true },
+      });
+      if (!venue) throw new NotFoundException("Venue not found");
+      await this.validateActivityTarget(venue.id, venue.partner_id, dto.activityId);
+    }
     const effectiveFrom = dto.effectiveFrom
       ? new Date(dto.effectiveFrom)
       : new Date();
@@ -258,9 +280,15 @@ export class FinancialPoliciesService {
   }
 
   async reset(targetDto: ResetFinancialPolicyDto, actorId?: string) {
+    this.assertPartnerOwnedPolicy(targetDto.policyType);
     if (targetDto.scope === FinancialPolicyScope.GLOBAL)
       throw new BadRequestException("Global policies cannot inherit");
     const target = this.target(targetDto);
+    if (targetDto.scope === FinancialPolicyScope.ACTIVITY) {
+      const venue = await this.prisma.venues.findUnique({ where: { id: targetDto.venueId }, select: { id: true, partner_id: true } });
+      if (!venue) throw new NotFoundException("Venue not found");
+      await this.validateActivityTarget(venue.id, venue.partner_id, targetDto.activityId);
+    }
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
       const lockKey = this.lockKey(
@@ -342,6 +370,7 @@ export class FinancialPoliciesService {
       city_code: string;
     } | null,
     at: Date,
+    activityId?: string,
   ) {
     const active = {
       policy_type: type,
@@ -350,6 +379,9 @@ export class FinancialPoliciesService {
       OR: [{ effective_to: null }, { effective_to: { gt: at } }],
     };
     const targets = [
+      ...(type === FinancialPolicyType.PARTNER_COMMISSION && activityId
+        ? [{ scope: FinancialPolicyScope.ACTIVITY, venue_id: venueId, activity_id: activityId }]
+        : []),
       { scope: FinancialPolicyScope.VENUE, venue_id: venueId },
       ...(this.partnerPolicyScopeApproved()
         ? [{ scope: FinancialPolicyScope.PARTNER, partner_id: partnerId }]
@@ -376,6 +408,7 @@ export class FinancialPoliciesService {
       | "cityCode"
       | "venueId"
       | "partnerId"
+      | "activityId"
     >,
   ) {
     if (dto.scope === FinancialPolicyScope.GLOBAL) {
@@ -384,7 +417,8 @@ export class FinancialPoliciesService {
         dto.stateCode ||
         dto.cityCode ||
         dto.venueId ||
-        dto.partnerId
+        dto.partnerId ||
+        dto.activityId
       )
         throw new BadRequestException("Global policy cannot have a target");
       return {
@@ -393,6 +427,7 @@ export class FinancialPoliciesService {
         city_code: null,
         venue_id: null,
         partner_id: null,
+        activity_id: null,
       };
     }
     if (dto.scope === FinancialPolicyScope.CITY) {
@@ -401,7 +436,8 @@ export class FinancialPoliciesService {
         !dto.stateCode ||
         !dto.cityCode ||
         dto.venueId ||
-        dto.partnerId
+        dto.partnerId ||
+        dto.activityId
       )
         throw new BadRequestException(
           "City policy requires country, state and city",
@@ -410,6 +446,7 @@ export class FinancialPoliciesService {
         ...this.location(dto.countryCode, dto.stateCode, dto.cityCode),
         venue_id: null,
         partner_id: null,
+        activity_id: null,
       };
     }
     if (dto.scope === FinancialPolicyScope.PARTNER) {
@@ -418,7 +455,8 @@ export class FinancialPoliciesService {
         dto.countryCode ||
         dto.stateCode ||
         dto.cityCode ||
-        dto.venueId
+        dto.venueId ||
+        dto.activityId
       )
         throw new BadRequestException("Partner policy requires only partnerId");
       return {
@@ -427,6 +465,19 @@ export class FinancialPoliciesService {
         city_code: null,
         venue_id: null,
         partner_id: dto.partnerId,
+        activity_id: null,
+      };
+    }
+    if (dto.scope === FinancialPolicyScope.ACTIVITY) {
+      if (!dto.venueId || !dto.activityId || dto.partnerId || dto.countryCode || dto.stateCode || dto.cityCode)
+        throw new BadRequestException("Activity policy requires only venueId and activityId");
+      return {
+        country_code: null,
+        state_code: null,
+        city_code: null,
+        venue_id: dto.venueId,
+        partner_id: null,
+        activity_id: dto.activityId,
       };
     }
     if (
@@ -434,7 +485,8 @@ export class FinancialPoliciesService {
       dto.partnerId ||
       dto.countryCode ||
       dto.stateCode ||
-      dto.cityCode
+      dto.cityCode ||
+      dto.activityId
     )
       throw new BadRequestException("Venue policy requires only venueId");
     return {
@@ -443,6 +495,7 @@ export class FinancialPoliciesService {
       city_code: null,
       venue_id: dto.venueId,
       partner_id: null,
+      activity_id: null,
     };
   }
 
@@ -486,6 +539,14 @@ export class FinancialPoliciesService {
     );
   }
 
+  private assertPartnerOwnedPolicy(policyType: FinancialPolicyType) {
+    if (policyType !== FinancialPolicyType.PARTNER_COMMISSION) {
+      throw new ConflictException(
+        "Partner Admin can only create or reset PARTNER_COMMISSION policies",
+      );
+    }
+  }
+
   private lockKey(
     policyType: FinancialPolicyType,
     scope: FinancialPolicyScope,
@@ -495,6 +556,7 @@ export class FinancialPoliciesService {
       city_code: string | null;
       partner_id: string | null;
       venue_id: string | null;
+      activity_id: string | null;
     },
   ) {
     return [
@@ -505,7 +567,19 @@ export class FinancialPoliciesService {
       target.city_code ?? "",
       target.partner_id ?? "",
       target.venue_id ?? "",
+      ...(target.activity_id ? [target.activity_id] : []),
     ].join(":");
+  }
+
+  private async validateActivityTarget(venueId: string, partnerId: string, activityId?: string) {
+    if (!activityId) return;
+    const link = await this.prisma.venue_activities.findFirst({
+      where: { venue_id: venueId, activity_id: activityId, status: "APPROVED" },
+      select: { activity_id: true },
+    });
+    if (!link) throw new BadRequestException("Activity does not belong to the selected venue");
+    const venue = await this.prisma.venues.findUnique({ where: { id: venueId }, select: { partner_id: true } });
+    if (!venue || venue.partner_id !== partnerId) throw new BadRequestException("Activity venue partner mismatch");
   }
 
   private async audit(

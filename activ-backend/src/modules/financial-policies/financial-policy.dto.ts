@@ -28,6 +28,10 @@ export class CreateFinancialPolicyDto {
   @IsUUID()
   partnerId?: string;
 
+  @IsOptional()
+  @IsUUID()
+  activityId?: string;
+
   @IsInt()
   @Min(0)
   @Max(10_000)
@@ -69,6 +73,10 @@ export class FinancialPolicyTargetDto {
   @IsOptional()
   @IsUUID()
   partnerId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  activityId?: string;
 }
 
 export enum FinancialPolicyResetMode {

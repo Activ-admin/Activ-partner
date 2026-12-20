@@ -971,6 +971,7 @@ model financial_policy_revisions {
   city_code      String?
   venue_id       String?              @db.Uuid
   partner_id     String?              @db.Uuid
+  activity_id    String?              @db.Uuid
   rate_bps       Int
   version        Int
   effective_from DateTime
@@ -986,6 +987,7 @@ model financial_policy_revisions {
   @@index([country_code, state_code, city_code, policy_type, effective_from])
   @@index([venue_id, policy_type, effective_from])
   @@index([partner_id, policy_type, effective_from])
+  @@index([venue_id, activity_id, policy_type, effective_from])
 }
 
 model payment_webhook_events {
@@ -1285,6 +1287,7 @@ enum FinancialPolicyScope {
   CITY
   PARTNER
   VENUE
+  ACTIVITY
 }
 
 enum ReviewStatus {

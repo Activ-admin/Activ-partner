@@ -1980,7 +1980,10 @@ export class VenuesService {
       hasSeenWelcome: venue.has_seen_welcome,
       venueReference: venue.public_reference ?? null,
       publicReference: venue.public_reference ?? null,
-      commission: Number(venue.commission_percent ?? 10),
+      commission:
+        venue.commission_percent === null || venue.commission_percent === undefined
+          ? null
+          : Number(venue.commission_percent),
       images: venue.partner_venue_images.map((image) => ({
         id: image.id,
         venueId: image.venue_id,

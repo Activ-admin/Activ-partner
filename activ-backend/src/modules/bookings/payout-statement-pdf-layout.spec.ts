@@ -168,4 +168,17 @@ describe('PayoutStatementPdfLayout', () => {
     expectCellsStayInsideGrid();
     expect(texts.mock.calls.find(([, options]) => options.y === 471.21)?.[0]).toBe('-');
   });
+
+  it('renders unavailable historical financial amounts without inventing zeroes', async () => {
+    jest.spyOn(service as any, 'getPayoutStatement').mockResolvedValue({
+      ...statement,
+      commissionPercent: null,
+      activCommission: null,
+      gstOnCommission: null,
+      netReceived: null,
+      amountReceived: null,
+    });
+    await service.generatePayoutStatementPdf('booking-1', { id: 'user-1', role: 'partner' });
+    expect(texts.mock.calls.map(([value]) => value)).toContain('Unavailable');
+  });
 });

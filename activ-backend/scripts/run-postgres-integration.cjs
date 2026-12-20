@@ -1,13 +1,11 @@
 // Creates its own loopback-only cluster. Never consumes DATABASE_URL/DB_* or .env.
-const { execFile, spawn } = require("child_process");
-const { promisify } = require("util");
+const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const net = require("net");
 const { randomUUID } = require("crypto");
 const { Client } = require("pg");
-const exec = promisify(execFile);
 const root = path.resolve(__dirname, "..");
 const directory = fs.mkdtempSync(
   path.join(os.tmpdir(), "activ-pg-integration-"),
@@ -25,19 +23,49 @@ const marker = randomUUID();
 let started = false;
 let client;
 async function run(file, args, env, cwd = root) {
-  try {
-    return await exec(file, args, {
+  return await new Promise((resolve, reject) => {
+    const child = spawn(file, args, {
       cwd,
       env,
       windowsHide: true,
-      maxBuffer: 8 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
     });
-  } catch (error) {
-    // Only synthetic credentials are passed to subprocesses; do not dump inherited env.
-    throw new Error(
-      `${path.basename(file)} failed (${error.code}): ${error.stdout || ""}\n${error.stderr || ""}`,
-    );
-  }
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      const text = chunk.toString();
+      stdout += text;
+      process.stdout.write(text);
+    });
+    child.stderr.on("data", (chunk) => {
+      const text = chunk.toString();
+      stderr += text;
+      process.stderr.write(text);
+    });
+    child.once("error", (error) => reject(new Error(
+      `${path.basename(file)} failed to start (${error.code || error.message})\n` +
+      `command: ${file} ${args.join(" ")}\n` +
+      `cwd: ${cwd}`,
+    )));
+    child.once("close", (code, signal) => {
+      if (code === 0) return resolve({ stdout, stderr, code, signal });
+      reject(new Error(
+        `${path.basename(file)} failed\n` +
+        `command: ${file} ${args.join(" ")}\n` +
+        `cwd: ${cwd}\n` +
+        `exitCode: ${code ?? "null"}\n` +
+        `signal: ${signal ?? "none"}\n` +
+        `stdout:\n${stdout}\n` +
+        `stderr:\n${stderr}`,
+      ));
+    });
+  });
+}
+
+function jestArgs(pattern = process.env.ACTIV_PG_TEST_PATTERN) {
+  return pattern
+    ? ["--runTestsByPath", pattern]
+    : [];
 }
 async function control(args) {
   // A Windows PostgreSQL child may retain pipes after pg_ctl exits. Do not wait
@@ -111,6 +139,15 @@ async function main() {
     DB_SSL: "false",
     ACTIV_PG_TEST_URL: connectionString,
     ACTIV_PG_TEST_MARKER: marker,
+    JWT_SECRET: "isolated-http-test-secret",
+    JWT_EXPIRY: "1h",
+    JWT_ACCESS_SECRET: "isolated-user-http-access-secret",
+    JWT_REFRESH_SECRET: "isolated-user-http-refresh-secret",
+    EMAIL_DELIVERY_STORAGE_KEY: "isolated-email-delivery-storage-key-32-bytes",
+    MSG91_OTP_ENABLED: "true",
+    MSG91_AUTHKEY: "isolated-msg91-auth-key",
+    MSG91_OTP_TEMPLATE_ID: "abcdefabcdefabcdefabcdef",
+    MSG91_TEAM_INVITE_TEMPLATE_ID: "fedcbafedcbafedcbafedcba",
   };
   const prisma = (args) =>
     run(
@@ -279,6 +316,10 @@ async function main() {
     "20261208121000_add_partner_policy_scope",
     "20261210120000_venue_document_review",
     "20261216120000_dynamic_booking_configuration",
+    "20261219000100_add_activity_partner_commission",
+    "20261219000200_fix_activity_commission_constraints",
+    "20261220000100_allow_platform_discount_funding_ledger",
+    "20261221000100_allow_gst_liability_ledger_accounts",
   ];
   for (const name of history.filter((name) => !additions.includes(name))) {
     await prisma(["migrate", "resolve", "--applied", name]);
@@ -297,7 +338,7 @@ async function main() {
   console.log(
     "Isolated PostgreSQL ready; additive migration applied and repeat deploy verified.",
   );
-  if (process.env.ACTIV_USER_POSTGRES_TEST_ROOT) {
+  if (process.env.ACTIV_USER_POSTGRES_TEST_ROOT && process.env.ACTIV_SKIP_USER_POSTGRES_TESTS !== "true") {
     const userRoot = path.resolve(process.env.ACTIV_USER_POSTGRES_TEST_ROOT);
     const userResult = await run(
       process.execPath,
@@ -307,12 +348,11 @@ async function main() {
         "test/postgres/jest.config.cjs",
         "--runInBand",
         "--no-cache",
+        ...jestArgs(process.env.ACTIV_PG_USER_TEST_PATTERN),
       ],
       env,
       userRoot,
     );
-    process.stdout.write(userResult.stdout);
-    process.stderr.write(userResult.stderr);
   }
   const result = await run(
     process.execPath,
@@ -322,11 +362,10 @@ async function main() {
       "test/postgres/jest.config.cjs",
       "--runInBand",
       "--no-cache",
+      ...jestArgs(),
     ],
     env,
   );
-  process.stdout.write(result.stdout);
-  process.stderr.write(result.stderr);
 }
 main()
   .catch((error) => {

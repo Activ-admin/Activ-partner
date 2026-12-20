@@ -88,7 +88,7 @@ export class PayoutsService {
       grossBookingAmount: gross,
       commissionPercent: gross && row.commission ? Number((100 * row.commission / gross).toFixed(2)) : null,
       activCommission: row.commission,
-      gstOnCommission: null,
+      gstOnCommission: row.commissionGst,
       netReceived: row.creditedAmount,
       amountReceived: row.creditedAmount,
       transactionId: row.reference || row.id,
@@ -152,6 +152,10 @@ export class PayoutsService {
             FROM settlement_allocations allocation
             JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
             WHERE allocation.batch_id = batch.id), 0)::bigint commission_paise,
+          COALESCE((SELECT sum((entry.policy_snapshot #>> '{gst,partnerCommission,totalPaise}')::bigint)
+            FROM settlement_allocations allocation
+            JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
+            WHERE allocation.batch_id = batch.id), 0)::bigint commission_gst_paise,
           COALESCE((SELECT sum(allocation.amount_paise)
             FROM settlement_allocations allocation
             JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
@@ -174,7 +178,7 @@ export class PayoutsService {
           payout.failure_reason, bank.bank_name,
           COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
           bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
-          0::bigint, 0::bigint,
+          0::bigint, 0::bigint, 0::bigint,
           CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
@@ -185,7 +189,7 @@ export class PayoutsService {
           NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text, NULL::text,
           bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
           bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
-          0::bigint, 0::bigint, 0::bigint
+          0::bigint, 0::bigint, 0::bigint, 0::bigint
         FROM bookings b
         JOIN slots s ON s.id = b.slot_id
         JOIN facilities f ON f.id = s.facility_id
@@ -218,6 +222,7 @@ export class PayoutsService {
         reference: row.reference,
         amount: Number(row.amount_paise) / 100,
         commission: Number(row.commission_paise) / 100,
+        commissionGst: Number(row.commission_gst_paise ?? 0) / 100,
         adjustments: Number(row.adjustments_paise) / 100,
         status: row.status,
         rawStatus: row.raw_status,

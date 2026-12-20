@@ -72,7 +72,7 @@ describe('payout history CSV', () => {
     expect(allText).toContain('ACTIVPULSE BOOKING PRIVATE LIMITED');
     expect(allText).toContain('Payout Statement');
     expect(allText).toContain('Company Details');
-    expect(allText).toContain('33ABCCA3430E1ZD');
+    expect(allText).toContain('33AAACA3430E1ZD');
     expect(allText).toContain('Venue Details');
     expect(allText).toContain('VEN000124');
     expect(allText).toContain('ABC Sports Arena');
@@ -84,7 +84,7 @@ describe('payout history CSV', () => {
     expect(allText).toContain('PAY-1');
     expect(allText).toContain('Badminton');
     expect(allText).toContain('Rahul Sharma');
-    expect(allText).toContain('₹94.10');
+    expect(allText).toContain('Unavailable');
     expect(allText).toContain('Success');
     expect(allText).toContain('Summary');
     expect(allText).toContain('Net Payable');

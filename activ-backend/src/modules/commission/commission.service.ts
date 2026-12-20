@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { City, State } from "country-state-city";
@@ -14,8 +16,6 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { CreateCityCommissionDto } from "./dto/create-city-commission.dto";
 import { UpdateCityCommissionDto } from "./dto/update-city-commission.dto";
 import type { CityCommissionRecord as CityCommission } from '../../common/domain-types';
-
-export const DEFAULT_COMMISSION = 5;
 
 @Injectable()
 export class CommissionService {
@@ -46,6 +46,9 @@ export class CommissionService {
   }
 
   async create(dto: CreateCityCommissionDto): Promise<CityCommission> {
+    throw new GoneException(
+      "Legacy commission writes are retired; use the financial policy revision service",
+    );
     const normalizedCity = this.normalize(dto.city);
     const normalizedState = this.normalize(dto.state) || null;
     this.validateLocation(normalizedCity, normalizedState);
@@ -124,10 +127,10 @@ export class CommissionService {
   ): Promise<[Array<{
     city: string;
     state: string;
-    commissionPercentage: number;
-    source: "city" | "state" | "default";
+    commissionPercentage: number | null;
+    source: "city" | "state" | "default" | "unconfigured";
     overrideId: string | null;
-  }>, number]> {
+    }>, number]> {
     const states = State.getStatesOfCountry("IN");
     const stateNames = new Map(states.map((state) => [state.isoCode, state.name]));
     const search = this.normalize(pagination.search);
@@ -185,8 +188,8 @@ export class CommissionService {
       const rule = exact ?? stateRule ?? defaultRule;
       return {
         ...location,
-        commissionPercentage: rule ? rule.commission_bps / 100 : DEFAULT_COMMISSION,
-        source: exact ? "city" as const : stateRule ? "state" as const : "default" as const,
+        commissionPercentage: rule ? rule.commission_bps / 100 : null,
+        source: exact ? "city" as const : stateRule ? "state" as const : rule ? "default" as const : "unconfigured" as const,
         overrideId: exact?.id ?? null,
       };
     });
@@ -208,6 +211,9 @@ export class CommissionService {
     id: string,
     dto: UpdateCityCommissionDto,
   ): Promise<CityCommission> {
+    throw new GoneException(
+      "Legacy commission writes are retired; use the financial policy revision service",
+    );
     const commission = await this.findOne(id);
     const normalizedCity =
       dto.city === undefined ? commission.city : this.normalize(dto.city);
@@ -252,6 +258,9 @@ export class CommissionService {
   }
 
   async remove(id: string): Promise<void> {
+    throw new GoneException(
+      "Legacy commission writes are retired; use the financial policy revision service",
+    );
     await this.findOne(id);
     await this.prisma.partner_city_commissions.delete({ where: { id } });
     await this.cache?.invalidateTags("commissions");
@@ -270,28 +279,29 @@ export class CommissionService {
     commissionPercentage: number;
     isPersisted: boolean;
   }> {
-    const fetcher = async () => {
-      const record = await this.findActiveDefault();
-      return {
-        commissionPercentage: record
-          ? record.commission_bps / 100
-          : DEFAULT_COMMISSION,
-        isPersisted: Boolean(record),
-      };
-    };
-    if (!this.cache) return fetcher();
-    return this.cache.getOrSet(
-      this.cache.keys.commissionDefault(),
-      CACHE_TTL_SECONDS.COMMISSION_CONFIG,
-      fetcher,
-      ["commissions"],
-    );
+    const now = new Date();
+    const policy = await this.prisma.financial_policy_revisions.findFirst({
+      where: {
+        policy_type: "PARTNER_COMMISSION",
+        scope: "GLOBAL",
+        effective_from: { lte: now },
+        OR: [{ effective_to: null }, { effective_to: { gte: now } }],
+      },
+      orderBy: { effective_from: "desc" },
+    });
+    if (!policy) {
+      throw new ServiceUnavailableException("No active canonical global commission policy");
+    }
+    return { commissionPercentage: policy.rate_bps / 100, isPersisted: true };
   }
 
   async updateDefaultCommission(commissionPercentage: number): Promise<{
     commissionPercentage: number;
     isPersisted: boolean;
   }> {
+    throw new GoneException(
+      "Legacy commission writes are retired; use the financial policy revision service",
+    );
     const existing = await this.findActiveDefault();
     const now = new Date();
     const data = {
@@ -347,55 +357,36 @@ export class CommissionService {
     const normalizedCity = this.normalize(city);
     const normalizedState = this.normalize(state) || null;
     const now = new Date();
-    const locations = [
-      ...(normalizedState
-        ? [{ city_code: normalizedCity, state_code: normalizedState }]
-        : []),
-      { city_code: normalizedCity, state_code: null },
-      ...(normalizedState
-        ? [{ city_code: "", state_code: normalizedState }]
-        : []),
-    ];
-    // Prefer the most specific matching rule, then the existing city-only rule.
-    for (const location of locations) {
-      const record = await this.prisma.partner_city_commissions.findFirst({
-        where: {
-          partner_id: null,
-          city_code: { equals: location.city_code, mode: "insensitive" },
-          state_code:
-            location.state_code === null
-              ? null
-              : { equals: location.state_code, mode: "insensitive" },
-          // Ignore invalid legacy zero-rate overrides and fall through to
-          // the effective positive city/state/global policy.
-          commission_bps: { gt: 0 },
-          effective_from: { lte: now },
-          OR: [{ effective_to: null }, { effective_to: { gte: now } }],
-        },
-        orderBy: { effective_from: "desc" },
-      });
-
-      if (record) {
-        return {
-          city: record.city_code,
-          state: record.state_code,
-          commissionPercentage: record.commission_bps / 100,
-          isDefault: false,
-        };
-      }
+    const cityPolicy = await this.prisma.financial_policy_revisions.findFirst({
+      where: {
+        policy_type: "PARTNER_COMMISSION",
+        scope: "CITY",
+        country_code: "in",
+        state_code: normalizedState,
+        city_code: normalizedCity,
+        effective_from: { lte: now },
+        OR: [{ effective_to: null }, { effective_to: { gte: now } }],
+      },
+      orderBy: { effective_from: "desc" },
+    });
+    if (cityPolicy) {
+      return {
+        city: normalizedCity,
+        state: normalizedState,
+        commissionPercentage: cityPolicy.rate_bps / 100,
+        isDefault: false,
+      };
     }
 
-    const globalPolicy = this.prisma.financial_policy_revisions
-      ? await this.prisma.financial_policy_revisions.findFirst({
-          where: {
-            policy_type: "PARTNER_COMMISSION",
-            scope: "GLOBAL",
-            effective_from: { lte: now },
-            OR: [{ effective_to: null }, { effective_to: { gte: now } }],
-          },
-          orderBy: { effective_from: "desc" },
-        })
-      : null;
+    const globalPolicy = await this.prisma.financial_policy_revisions.findFirst({
+      where: {
+        policy_type: "PARTNER_COMMISSION",
+        scope: "GLOBAL",
+        effective_from: { lte: now },
+        OR: [{ effective_to: null }, { effective_to: { gte: now } }],
+      },
+      orderBy: { effective_from: "desc" },
+    });
     if (globalPolicy) {
       return {
         city: normalizedCity,
@@ -405,21 +396,8 @@ export class CommissionService {
       };
     }
 
-    const defaultRule = await this.findActiveDefault();
-    if (defaultRule) {
-      return {
-        city: normalizedCity,
-        state: normalizedState,
-        commissionPercentage: defaultRule.commission_bps / 100,
-        isDefault: true,
-      };
-    }
-
-    return {
-      city: normalizedCity,
-      state: normalizedState,
-      commissionPercentage: DEFAULT_COMMISSION,
-      isDefault: true,
-    };
+    throw new ServiceUnavailableException(
+      `No active canonical commission policy for ${city}${state ? `, ${state}` : ""}`,
+    );
   }
 }

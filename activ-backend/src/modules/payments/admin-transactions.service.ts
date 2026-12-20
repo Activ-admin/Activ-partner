@@ -46,7 +46,7 @@ const bookingSelect = {
 type Booking = Prisma.bookingsGetPayload<{ select: typeof bookingSelect }>;
 
 function bookingDetails(booking: Booking) {
-  const venue = booking.slots.facilities.venues;
+  const venue = (booking as any).slots.facilities.venues;
   return {
     bookingReference: booking.booking_reference,
     customer: booking.users.name || booking.users.id,
@@ -232,8 +232,7 @@ export class AdminTransactionsService {
               commission: computeBookingCommission(
                 Number(payment.bookings.total_paise) / 100,
                 Number(
-                  payment.bookings.slots.facilities.venues.commission_percent ??
-                    5,
+                  (payment.bookings as any).slots.facilities.venues.commission_percent,
                 ),
                 payment.bookings.financial_snapshot,
               ),

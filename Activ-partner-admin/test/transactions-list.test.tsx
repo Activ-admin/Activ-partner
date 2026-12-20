@@ -35,7 +35,8 @@ it('paginates payments and opens each transaction type at page one', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Refunds' }));
   expect(await screen.findByText('refunds-1')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Commission estimates' }));
-  expect(await screen.findByText('ACTIV commission (5%) · 50.00 INR · frozen snapshot')).toBeTruthy();
+  expect(await screen.findByText('ACTIV commission excl. GST (5%) · 50.00 INR · frozen snapshot')).toBeTruthy();
+  expect(screen.getByText('Total commission incl. GST · 59.00 INR')).toBeTruthy();
   expect(screen.getByText('Calculated partner entitlement (not a completed bank payout) · 941.00 INR')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Partner payouts' }));
   expect(await screen.findByText('payouts-1')).toBeTruthy();

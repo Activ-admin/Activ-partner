@@ -11,6 +11,23 @@ Do not copy either legacy source into `financial_policy_revisions` automatically
 - The new migration therefore creates only the two requested, configurable 200 bps global defaults. Legacy rows remain readable for a manual approval exercise.
 - A 0 bps revision is valid in the new engine. Absence of a city/venue revision means inheritance; `NULL` is never converted to zero.
 
+## Phase 2.2 legacy route control
+
+The legacy `/commissions` mutation routes are controlled-deprecation endpoints.
+POST, PATCH, and DELETE return `410 Gone` and do not write
+`partner_city_commissions`. This prevents an administrator or stale client from
+receiving a successful response while leaving the canonical booking resolver
+unchanged. New policy writes must use `POST /financial-policies`.
+
+The legacy public city lookup reads only active canonical CITY and GLOBAL
+`financial_policy_revisions`. It no longer reads legacy city rows, ignores zero
+rates, or invents a 5% fallback. If no canonical policy exists it returns an
+unavailable response, preserving the distinction between an explicit 0% policy
+and missing configuration.
+
+Legacy rows are retained for reconciliation only. They are not migrated,
+deleted, or treated as booking authority in this phase.
+
 ## Existing legacy rules
 
 | ID | City | State | Rate | Assessment |

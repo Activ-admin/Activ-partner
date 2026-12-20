@@ -29,6 +29,7 @@ export interface Transaction {
     commissionPercent: number;
     grossPlatformFee: number;
     gstOnCommission: number;
+    totalCommissionInclGst?: number;
     partnerEntitlement: number;
     settlementStatus: 'NOT_TRACKED';
     financialAmountsVerified: boolean;

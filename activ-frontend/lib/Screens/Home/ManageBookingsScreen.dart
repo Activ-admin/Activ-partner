@@ -31,6 +31,7 @@ class _Booking {
     required this.participants,
     required this.totalAmount,
     this.commission,
+    this.commissionGst,
     this.partnerEntitlement,
     this.commissionRatePercent,
     required this.paymentMode,
@@ -52,6 +53,7 @@ class _Booking {
   final int participants;
   final double totalAmount;
   final double? commission;
+  final double? commissionGst;
   final double? partnerEntitlement;
   final double? commissionRatePercent;
   final String paymentMode;
@@ -102,6 +104,8 @@ class _Booking {
       totalAmount: total,
       commission:
           double.tryParse(json['partnerCommissionAmount']?.toString() ?? ''),
+      commissionGst:
+          double.tryParse(json['partnerCommissionGst']?.toString() ?? ''),
       partnerEntitlement:
           double.tryParse(json['partnerEntitlement']?.toString() ?? ''),
       commissionRatePercent: double.tryParse(
@@ -141,6 +145,8 @@ class _Booking {
       totalAmount: total,
       commission:
           double.tryParse(json['partnerCommissionAmount']?.toString() ?? ''),
+      commissionGst:
+          double.tryParse(json['partnerCommissionGst']?.toString() ?? ''),
       partnerEntitlement:
           double.tryParse(json['partnerEntitlement']?.toString() ?? ''),
       commissionRatePercent: double.tryParse(
@@ -1065,6 +1071,19 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                             booking.commission == null
                                 ? 'Unavailable for this historical booking'
                                 : '${_money.format(booking.commission!)}${booking.commissionRatePercent == null ? '' : ' (${booking.commissionRatePercent}%)'}'
+                          ),
+                          (
+                            'GST on Commission',
+                            booking.commissionGst == null
+                                ? 'Unavailable for this historical booking'
+                                : _money.format(booking.commissionGst!)
+                          ),
+                          (
+                            'Total Deductions',
+                            booking.commission == null
+                                ? 'Unavailable for this historical booking'
+                                : _money.format(booking.commission! +
+                                    (booking.commissionGst ?? 0))
                           ),
                           (
                             'Calculated Partner Entitlement',

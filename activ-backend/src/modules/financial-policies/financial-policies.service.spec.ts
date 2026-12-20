@@ -1,5 +1,6 @@
 import { FinancialPolicyScope, FinancialPolicyType } from '../../generated/prisma/client';
 import { FinancialPoliciesService } from './financial-policies.service';
+import { FinancialPolicyResetMode } from './financial-policy.dto';
 import { financialPolicyMaxRateBps, partnerPolicyScopeApproved } from './financial-policy-config';
 
 describe('FinancialPoliciesService', () => {
@@ -62,6 +63,52 @@ describe('FinancialPoliciesService', () => {
       rateBps: 500,
       reason: 'Proposed partner override',
     }, 'admin')).rejects.toThrow('disabled until business precedence approval');
+  });
+
+  it('rejects customer platform fee mutations in Partner Admin', async () => {
+    const service = new FinancialPoliciesService({} as any);
+    await expect(service.create({
+      policyType: FinancialPolicyType.CUSTOMER_PLATFORM_FEE,
+      scope: FinancialPolicyScope.VENUE,
+      venueId: '00000000-0000-4000-8000-000000000001',
+      rateBps: 200,
+      reason: 'Should be owned by User Admin',
+    }, 'admin')).rejects.toThrow('Partner Admin can only');
+    await expect(service.reset({
+      policyType: FinancialPolicyType.CUSTOMER_PLATFORM_FEE,
+      scope: FinancialPolicyScope.VENUE,
+      venueId: '00000000-0000-4000-8000-000000000001',
+      mode: FinancialPolicyResetMode.CURRENT,
+      reason: 'Should be owned by User Admin',
+    }, 'admin')).rejects.toThrow('Partner Admin can only');
+  });
+
+  it('validates activity targets and accepts explicit zero activity commission', async () => {
+    const tx: any = {
+      $executeRaw: jest.fn(),
+      financial_policy_revisions: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(({ data }) => Promise.resolve({ ...data, id: 'activity-revision' })),
+      },
+      audit_events: { create: jest.fn() },
+    };
+    const prisma: any = {
+      venues: { findUnique: jest.fn().mockResolvedValue({ id: 'venue', partner_id: 'partner' }) },
+      venue_activities: { findFirst: jest.fn(({ where }) => Promise.resolve(where.activity_id === 'activity' ? { activity_id: 'activity' } : null)) },
+      $transaction: (work: any) => work(tx),
+    };
+    const service = new FinancialPoliciesService(prisma, { get: jest.fn((key: string) => key === 'FINANCIAL_PARTNER_POLICY_SCOPE_APPROVED' ? 'true' : undefined) } as any);
+    const revision = await service.create({
+      policyType: FinancialPolicyType.PARTNER_COMMISSION,
+      scope: FinancialPolicyScope.ACTIVITY,
+      venueId: 'venue', activityId: 'activity', rateBps: 0, reason: 'Approved activity waiver',
+    }, 'admin');
+    expect(revision).toMatchObject({ scope: FinancialPolicyScope.ACTIVITY, venue_id: 'venue', activity_id: 'activity', rate_bps: 0 });
+    await expect(service.create({
+      policyType: FinancialPolicyType.PARTNER_COMMISSION,
+      scope: FinancialPolicyScope.ACTIVITY,
+      venueId: 'venue', activityId: 'other', rateBps: 200, reason: 'Wrong activity',
+    }, 'admin')).rejects.toThrow('does not belong to the selected venue');
   });
 
   it('rejects malformed approval and maximum-rate configuration', () => {

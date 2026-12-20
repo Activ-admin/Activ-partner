@@ -93,8 +93,9 @@ export function TransactionsList() {
                         <td className="whitespace-nowrap px-4 py-3 text-xs">
                           {row.commission && (
                             <>
-                              <div>ACTIV commission ({row.commission.commissionPercent}%) · {formatAmount(row.commission.grossPlatformFee, row.currency)}{row.commission.financialAmountsVerified === false ? ' · legacy estimate' : ' · frozen snapshot'}</div>
-                              <div>GST · {formatAmount(row.commission.gstOnCommission, row.currency)}</div>
+                              <div>ACTIV commission excl. GST ({row.commission.commissionPercent}%) · {formatAmount(row.commission.grossPlatformFee, row.currency)}{row.commission.financialAmountsVerified === false ? ' · legacy estimate' : ' · frozen snapshot'}</div>
+                              <div>GST on commission · {formatAmount(row.commission.gstOnCommission, row.currency)}</div>
+                              <div>Total commission incl. GST · {formatAmount(row.commission.totalCommissionInclGst ?? (row.commission.grossPlatformFee + row.commission.gstOnCommission), row.currency)}</div>
                               <div>Calculated partner entitlement (not a completed bank payout) · {formatAmount(row.commission.partnerEntitlement, row.currency)}</div>
                             </>
                           )}
