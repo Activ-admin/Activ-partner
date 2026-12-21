@@ -148,6 +148,12 @@ async function main() {
     MSG91_AUTHKEY: "isolated-msg91-auth-key",
     MSG91_OTP_TEMPLATE_ID: "abcdefabcdefabcdefabcdef",
     MSG91_TEAM_INVITE_TEMPLATE_ID: "fedcbafedcbafedcbafedcba",
+    // Keep legacy/non-GST scenarios deterministic. GST-specific tests opt in
+    // explicitly and restore this value when they finish.
+    FINANCIAL_GST_ENABLED: "false",
+    GST_TAX_JURISDICTION: "INTRA_STATE",
+    GST_RECIPIENT_CLASSIFICATION: "B2C",
+    GST_SUPPLIER_TAX_PROFILE_VERSION: "isolated-gst-disabled",
   };
   const prisma = (args) =>
     run(
