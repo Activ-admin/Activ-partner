@@ -176,7 +176,7 @@ describe('atomic venue approval', () => {
     expect(Object.values(f.state.deliveries)).toHaveLength(1);
     expect(f.events.indexOf('commit')).toBeLessThan(f.events.indexOf('provider'));
     expect(f.gmail.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientEmail: 'owner@example.com', recipientName: 'Owner',
-      html: expect.stringContaining('Arena'), inlineImages: [expect.objectContaining({ cid: 'activ-partner-logo' })] }));
+      html: expect.stringContaining('Arena'), inlineImages: expect.arrayContaining([expect.objectContaining({ cid: 'activ-partner-logo' })]) }));
     expect(f.acquired).toEqual(['partners:partner', 'venues:venue', 'users:owner']);
   });
 

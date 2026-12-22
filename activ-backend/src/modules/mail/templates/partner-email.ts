@@ -5,6 +5,7 @@ export type EmailData = {
   businessName?: string;
   venueName?: string;
   activityName?: string;
+  commissions?: { name: string; rateBps: number | null }[];
   reason?: string;
   reference?: string;
   bankName?: string;
@@ -412,6 +413,8 @@ const safeUrl = (value: string | undefined, fallback: string) => {
   }
 };
 
+export const partnerImageIds = ["activ-partner-logo","app-store","google-play","instagram","linkedin","youtube","x"] as const;
+
 export function renderPartnerEmail(
   id: EmailTemplateId,
   data: EmailData = {},
@@ -484,6 +487,11 @@ export function renderPartnerEmail(
     ["Temporary Password", data.password],
     ["Mobile Number", data.phone],
   ];
+  if (id === "venue_approved") {
+    for (const { name, rateBps } of data.commissions ?? []) {
+      rows.push(["Commission for " + name, rateBps == null ? "To be confirmed" : rateBps / 100 + "% per booking"]);
+    }
+  }
   const paragraph = (text: string) =>
     `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#30363b;">${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
   const detailRows = rows
@@ -493,19 +501,18 @@ export function renderPartnerEmail(
         `<tr><td width="35%" style="padding:12px 14px;border-bottom:1px solid #e6e9e7;font-size:12px;color:#424b48;vertical-align:top;">${escapeHtml(label)}</td><td style="padding:12px 14px;border-bottom:1px solid #e6e9e7;font-size:13px;font-weight:600;color:#17231d;word-break:break-word;">${["Application Status", "Request Status"].includes(label) ? `<span style="display:inline-block;padding:4px 12px;border-radius:20px;background:${badgeBackground};color:${color};font-size:12px;">${escapeHtml(value)}</span>` : escapeHtml(value)}</td></tr>`,
     )
     .join("");
-  const store = (name: string, subtitle: string, url?: string) =>
-    `<a href="${escapeHtml(safeUrl(url, project))}" style="display:inline-block;background:#080c0a;border-radius:5px;color:#fff;text-decoration:none;padding:6px 10px;margin:5px 5px 0 0;line-height:1.15;"><span style="font-size:8px;">${subtitle}</span><br><span style="font-size:15px;font-weight:600;">${name}</span></a>`;
-  const social = [
-    ["Instagram", "IG", brand.instagramUrl, "#d84782"],
-    ["LinkedIn", "in", brand.linkedinUrl, "#087db3"],
-    ["YouTube", "▶", brand.youtubeUrl, "#e82222"],
-    ["X", "X", brand.xUrl, "#111111"],
-  ]
-    .map(
-      ([label, glyph, url, background]) =>
-        `<a aria-label="${label}" href="${escapeHtml(safeUrl(url, project))}" style="display:inline-block;margin:8px 5px 0 0;width:25px;height:25px;line-height:25px;text-align:center;border-radius:50%;background:${background};color:#fff;text-decoration:none;font-size:12px;font-weight:700;">${glyph}</a>`,
-    )
-    .join("");
+  const stores = [
+    ["App Store", "app-store", safeUrl(brand.appStoreUrl, "https://apps.apple.com/in/app/activ-partner/id6793596032")],
+    ["Google Play", "google-play", safeUrl(brand.playStoreUrl, "https://play.google.com/store/apps/details?id=com.activ.partnerapp")],
+  ] as const;
+  const socials = [
+    ["Instagram", "instagram", safeUrl(brand.instagramUrl, "https://www.instagram.com/joinactivtoday/")],
+    ["LinkedIn", "linkedin", safeUrl(brand.linkedinUrl, "https://www.linkedin.com/in/activtoday/")],
+    ["YouTube", "youtube", safeUrl(brand.youtubeUrl, "https://www.youtube.com/@ACTIVMinds")],
+    ["X", "x", safeUrl(brand.xUrl, "https://x.com/activtoday")],
+  ] as const;
+  const imageLink = ([label, cid, url]: readonly [string, typeof partnerImageIds[number], string], width: number) =>
+    `<a href="${escapeHtml(url)}" style="display:block;color:#103d83;"><img src="cid:${cid}" alt="${label}" width="${width}" style="display:block;border:0;width:100%;max-width:${width}px;height:auto;"></a>`;
   const logo = brand.logoUrl?.startsWith("cid:")
     ? brand.logoUrl
     : safeUrl(brand.logoUrl, "cid:activ-partner-logo");
@@ -514,10 +521,9 @@ export function renderPartnerEmail(
 @media screen and (max-width:480px) {
   .content { padding:20px 16px !important; }
   .content h1 { font-size:22px !important; }
-  .details td, .footer td { display:block !important; width:auto !important; }
+  .details td { display:block !important; width:auto !important; }
   .details td:first-child { padding-bottom:4px !important; border-bottom:0 !important; }
   .details td:last-child { padding-top:0 !important; }
-  .footer td { padding:0 0 14px !important; border:0 !important; text-align:center; }
 }
 </style></head><body style="margin:0;padding:0;background:#f3f7fa;font-family:Arial,Helvetica,sans-serif;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(template.heading)} ${escapeHtml(template.highlight)}</div>
@@ -530,8 +536,23 @@ ${template.paragraphs.map(paragraph).join("")}
 ${data.reason ? `<div style="padding:14px 16px;margin-bottom:18px;border-left:3px solid ${color};background:#fafaf8;"><strong style="font-size:13px;">${template.tone === "red" ? "Reason / review notes" : "Requested changes / notes"}</strong>${paragraph(data.reason)}</div>` : ""}
 ${data.message ? `${id === "callback_request" ? '<h2 style="font-size:16px;margin:20px 0 10px;color:#17231d;">Partner query</h2>' : ""}${paragraph(data.message)}` : ""}
 ${paragraph("Regards,")}<p style="font-size:14px;margin:-10px 0 22px;font-weight:700;color:#17231d;">Team ACTIV</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="footer" style="border-top:1px solid #e6ebea;padding-top:16px;"><tr><td width="60%" style="vertical-align:top;padding-right:8px;"><p style="font-size:11px;margin:0 0 3px;color:#374740;">Download ACTIV Partner App</p>${store("App Store", "Download on the", brand.appStoreUrl)}${store("Google Play", "GET IT ON", brand.playStoreUrl)}</td><td style="vertical-align:top;border-left:1px solid #edf0ee;padding-left:14px;"><p style="font-size:11px;margin:0;color:#374740;">Follow us on</p>${social}</td></tr></table>
-<p style="text-align:center;font-size:10px;line-height:1.6;color:#727d76;margin:22px 0 0;">Questions? Contact <a href="mailto:${escapeHtml(support)}" style="color:#467dba;">${escapeHtml(support)}</a> &nbsp; | &nbsp; Official website: <a href="${escapeHtml(website)}" style="color:#467dba;">${escapeHtml(website.replace(/\/$/, ""))}</a></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6ebea;">
+<tr><td align="center" style="padding:20px 0 16px;font-size:12px;color:#181818;">Download ACTIV Partner App</td></tr>
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:282px;table-layout:fixed;"><tr>
+<td align="right" width="47%">${imageLink(stores[0], 126)}</td>
+<td width="5%"></td>
+<td align="left" width="48%">${imageLink(stores[1], 134)}</td>
+</tr></table>
+</td></tr>
+<tr><td align="center" style="padding:16px 0 8px;font-size:12px;color:#181818;">Follow us on</td></tr>
+<tr><td align="center"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+${socials.map(link => `<td style="padding:5px 10px;">${imageLink(link, 25)}</td>`).join("")}
+</tr></table></td></tr>
+<tr><td align="center" style="padding-top:16px;font-size:12px;line-height:22px;color:#181818;">
+Questions? Contact <a href="mailto:${escapeHtml(support)}" style="color:#103d83;font-weight:600;text-decoration:underline;">${escapeHtml(support)}</a><br>
+Official website: <a href="${escapeHtml(website)}" style="color:#103d83;font-weight:600;text-decoration:underline;">${escapeHtml(website.replace(/\/$/, ""))}</a>
+</td></tr></table>
 </td></tr></table></td></tr></table></body></html>`;
   const text = [
     `Hi ${id === "callback_request" ? "ACTIV Support" : data.partnerName?.trim() || "Partner"},`,
@@ -548,6 +569,7 @@ ${data.message}`
         : data.message
       : "",
     "Regards,\nTeam ACTIV",
+    [...stores, ...socials].map(([name, , url]) => `${name}: ${url}`).join("\n"),
     `Questions? Contact ${support}`,
     `ACTIV Partner: ${project}`,
     `Official website: ${website}`,

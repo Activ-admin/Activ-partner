@@ -85,9 +85,10 @@ class OnboardingLogo extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 360;
     return Center(
       child: Image.asset(
-        'assets/logo.png',
+        'assets/logo/logo.png',
         width: compact ? 100 : 118,
-        height: compact ? 60 : 68,
+        height: compact ? 100 : 118,
+        filterQuality: FilterQuality.high,
         fit: BoxFit.contain,
         semanticLabel: 'ACTIV Partner',
       ),
@@ -100,10 +101,7 @@ class OnboardingHeader extends StatelessWidget {
   const OnboardingHeader({super.key});
 
   @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.only(top: 14),
-        child: OnboardingLogo(),
-      );
+  Widget build(BuildContext context) => const OnboardingLogo();
 }
 
 class OnboardingButton extends StatelessWidget {

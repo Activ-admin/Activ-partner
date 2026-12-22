@@ -4,4 +4,5 @@
     <color name="colorPrimaryDark">#000000</color>
     <color name="colorAccent">#FFFFFF</color>
     <color name="launch_background">#F3F9D7</color>
+    <color name="notification_accent">#497524</color>
 </resources>

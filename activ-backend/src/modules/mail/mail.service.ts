@@ -200,7 +200,7 @@ export class MailService extends LegacyMailService implements OnModuleInit {
     }
     return { ...this.brandedEmail(id, data), recipientEmail: job.recipient,
       recipientName: job.method === 'callback' ? 'ACTIV Support' : data.partnerName,
-      inlineImages: [this.logoAttachment()],
+      inlineImages: this.brandImages(),
       ...(job.method === 'agreement' ? { pdfBuffer: p.pdfBuffer, filename: p.filename } : {}),
       ...(job.method === 'smtpAgreement' ? { pdfBuffer: Buffer.from(p.agreement.base64, 'base64'), filename: p.agreement.filename } : {}) };
   }

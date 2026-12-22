@@ -204,3 +204,14 @@ describe('FinancialPoliciesService', () => {
     },
   );
 });
+
+it('snapshots zero and fractional commissions by approved activity', async () => {
+  const tx = {
+    venue_activities: { findMany: jest.fn().mockResolvedValue(['Tennis', 'Yoga'].map(name => ({ activity_id: name, activities: { name } }))) },
+    financial_policy_revisions: { findFirst: jest.fn(({ where }) => ({ rate_bps: where.activity_id === 'Yoga' ? 725 : 0 })) },
+  };
+  const rates = await new FinancialPoliciesService({} as any).approvalCommissions(tx as any, {
+    id: 'v', partner_id: 'p', city_code: 'Indore', partner_venue_profiles: null,
+  }, new Date());
+  expect(rates).toEqual([{ name: 'Tennis', rateBps: 0 }, { name: 'Yoga', rateBps: 725 }]);
+});

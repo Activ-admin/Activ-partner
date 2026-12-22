@@ -1,3 +1,4 @@
+import { FinancialPoliciesService } from "../financial-policies/financial-policies.service";
 import { ActivityPhoto, sameActivityPhoto } from "./activity-photo";
 import {
   Injectable,
@@ -186,6 +187,7 @@ export class VenuesService {
     private readonly prisma: PrismaService,
     private readonly commissionService: CommissionService,
     private readonly partnerEmailService?: PartnerEmailService,
+    private readonly financialPolicies?: FinancialPoliciesService,
   ) {}
 
   private notifyPartnerOfAdminAction(
@@ -3297,17 +3299,6 @@ export class VenuesService {
           venueName,
         };
         const reactivating = venue.review_status === VenueStatus.SUSPENDED && !password;
-        const deliveryId = reactivating
-          ? await this.mailService.prepareVenueReactivationEmail(
-              { ...recipient, deliveryKey: `venue-reactivated:${id}:${approvalEventId}` }, tx,
-            )
-          : await this.mailService.preparePartnerApprovalEmail(
-              { ...recipient, password, deliveryKey: `venue-approved:${id}` }, tx, !!historicalReceipt,
-            );
-        if (!deliveryId)
-          throw new Error(
-            "Durable approval email preparation did not return a delivery record",
-          );
         const { bookingAcceptBeforeSuspension, ...metadata } = this.asRecord(venue.metadata);
         const restoringSuspendedVenue =
           venue.review_status === VenueStatus.SUSPENDED;
@@ -3341,6 +3332,19 @@ export class VenuesService {
         });
         await this.syncLegacyActivitySlotsInTransaction(tx, id);
         await syncLegacyActivityVisibility(tx, id);
+        const deliveryId = reactivating
+          ? await this.mailService.prepareVenueReactivationEmail(
+              { ...recipient, deliveryKey: `venue-reactivated:${id}:${approvalEventId}` }, tx,
+            )
+          : await this.mailService.preparePartnerApprovalEmail(
+              { ...recipient, password,
+                commissions: await this.financialPolicies?.approvalCommissions(tx, venue, now),
+                deliveryKey: `venue-approved:${id}` }, tx, !!historicalReceipt,
+            );
+        if (!deliveryId)
+          throw new Error(
+            "Durable approval email preparation did not return a delivery record",
+          );
         await tx.audit_events.create({
           data: {
             id: approvalEventId,

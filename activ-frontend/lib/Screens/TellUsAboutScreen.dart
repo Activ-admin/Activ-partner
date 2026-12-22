@@ -232,8 +232,7 @@ class _State extends State<TellUsAboutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 4),
-                    getStepBar(progress),
+                    getStepBarCount(progress, currentStep, totalSteps, topSpacing: 4),
                     getText(),
                     getSubText(),
                   ],
@@ -288,15 +287,6 @@ class _State extends State<TellUsAboutScreen> {
       ),
     );
   }
-
-  Widget getStepBar(double progress)
-  {
-    return Container(
-        margin: const EdgeInsets.fromLTRB(0, 0, 0, 0),
-        child: getStepBarCount(progress, currentStep, totalSteps),
-    );
-  }
-
 
   Widget getText()
   {

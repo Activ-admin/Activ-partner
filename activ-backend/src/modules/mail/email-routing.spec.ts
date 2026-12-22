@@ -34,7 +34,7 @@ describe('explicit Gmail-only email routing', () => {
     expect(nodemailer.createTransport).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(gmail.sendEmail.mock.calls[8][0]).toMatchObject({ pdfBuffer: Buffer.from('pdf'), filename: 'signed.pdf',
-      inlineImages: [expect.objectContaining({ cid: 'activ-partner-logo' })] });
+      inlineImages: expect.arrayContaining([expect.objectContaining({ cid: 'activ-partner-logo' })]) });
     expect(gmail.sendEmail.mock.calls[1][0].html).toContain('Arena');
   });
 
@@ -68,7 +68,9 @@ describe('explicit Gmail-only email routing', () => {
     expect(message.text).toContain('Partner Name: Owner & Partner');
     expect(message.text).not.toContain('partnerName:');
     const images = provider === 'gmail' ? message.inlineImages : message.attachments;
-    expect(images).toEqual([expect.objectContaining({ cid: 'activ-partner-logo' })]);
+    expect(images.map((image: { cid: string }) => image.cid).sort()).toEqual(
+      ['activ-partner-logo', 'app-store', 'google-play', 'instagram', 'linkedin', 'x', 'youtube'],
+    );
     expect(global.fetch).not.toHaveBeenCalled();
   });
 

@@ -360,6 +360,32 @@ export class FinancialPoliciesService {
     });
   }
 
+  async approvalCommissions(
+    tx: Prisma.TransactionClient,
+    venue: { id: string; partner_id: string; city_code: string;
+      partner_venue_profiles: { city: string | null; state: string | null } | null },
+    at: Date,
+  ) {
+    const activities = await tx.venue_activities.findMany({
+      where: { venue_id: venue.id, status: "APPROVED" },
+      select: { activity_id: true, activities: { select: { name: true } } },
+      orderBy: { activities: { name: "asc" } },
+    });
+    const location = this.venueLocation(venue);
+    return Promise.all(activities.map(async ({ activity_id, activities }) => {
+      try {
+        const policy = await this.resolve(
+          FinancialPolicyType.PARTNER_COMMISSION, venue.id, venue.partner_id,
+          location, at, activity_id, tx,
+        );
+        return { name: activities.name, rateBps: policy.rate_bps };
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+        return { name: activities.name, rateBps: null };
+      }
+    }));
+  }
+
   private async resolve(
     type: FinancialPolicyType,
     venueId: string,
@@ -371,6 +397,7 @@ export class FinancialPoliciesService {
     } | null,
     at: Date,
     activityId?: string,
+    db: Prisma.TransactionClient = this.prisma,
   ) {
     const active = {
       policy_type: type,
@@ -390,7 +417,7 @@ export class FinancialPoliciesService {
       { scope: FinancialPolicyScope.GLOBAL },
     ];
     for (const target of targets) {
-      const policy = await this.prisma.financial_policy_revisions.findFirst({
+      const policy = await db.financial_policy_revisions.findFirst({
         where: { ...active, ...target },
         orderBy: [{ effective_from: "desc" }, { version: "desc" }],
       });

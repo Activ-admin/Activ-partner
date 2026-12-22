@@ -17,7 +17,7 @@ describe('suspension emails', () => {
       recipientEmail: 'owner@example.com', subject: 'Your ACTIV venue has been suspended',
       text: expect.stringContaining('Reason: Invalid business details'),
       html: expect.stringContaining('Has Been Suspended'),
-      inlineImages: [expect.objectContaining({ cid: 'activ-partner-logo' })],
+      inlineImages: expect.arrayContaining([expect.objectContaining({ cid: 'activ-partner-logo' })]),
     }));
     expect(sender.sendEmail.mock.calls[0][0].text).toContain('Arena');
     expect(sender.sendEmail.mock.calls[0][0].text).toContain('support@activ.live');
@@ -52,7 +52,7 @@ describe('suspension emails', () => {
       subject: 'Your ACTIV partner account has been reactivated',
       text: expect.stringContaining('Your ACTIV partner account has been reactivated'),
       html: expect.stringContaining('Has Been Reactivated'),
-      inlineImages: [expect.objectContaining({ cid: 'activ-partner-logo' })],
+      inlineImages: expect.arrayContaining([expect.objectContaining({ cid: 'activ-partner-logo' })]),
     }));
   });
 });

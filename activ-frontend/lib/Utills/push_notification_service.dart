@@ -8,6 +8,9 @@ import 'package:no_context_navigation/no_context_navigation.dart';
 
 import '../Screens/Home/NotificationsScreen.dart';
 
+const _notificationIcon = 'ic_stat_activ';
+const _notificationColor = Color(0xFF497524);
+
 const AndroidNotificationChannel _highChannel = AndroidNotificationChannel(
   'activ_partner_high',
   'ACTIV Partner Notifications',
@@ -42,7 +45,7 @@ class PushNotificationService {
       debugPrint('ACTIV Partner notifications are disabled in system settings.');
     }
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings(_notificationIcon);
     const darwinInit = DarwinInitializationSettings();
     await _local.initialize(
       const InitializationSettings(
@@ -128,8 +131,8 @@ class PushNotificationService {
           channelDescription: _highChannel.description,
           importance: Importance.max,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-          color: const Color(0xFF1F271B),
+          icon: _notificationIcon,
+          color: _notificationColor,
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,

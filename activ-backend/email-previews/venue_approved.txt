@@ -12,8 +12,19 @@ Venue: Sports Arena Complex
 
 Application Status: Approved
 
+Commission for Badminton: 7.5% per booking
+
+Commission for Tennis: 5% per booking
+
 Regards,
 Team ACTIV
+
+App Store: https://apps.apple.com/in/app/activ-partner/id6793596032
+Google Play: https://play.google.com/store/apps/details?id=com.activ.partnerapp
+Instagram: https://www.instagram.com/joinactivtoday/
+LinkedIn: https://www.linkedin.com/in/activtoday/
+YouTube: https://www.youtube.com/@ACTIVMinds
+X: https://x.com/activtoday
 
 Questions? Contact support@activ.live
 

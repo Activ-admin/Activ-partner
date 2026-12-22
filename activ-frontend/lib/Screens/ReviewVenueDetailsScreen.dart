@@ -36,16 +36,10 @@ class _State extends State<ReviewVenueDetailsScreen> {
       questions = [],
       categoryTimings = [];
   List<String> amenities = [];
-  double? commissionPct;
-  bool commissionLoading = true, loading = true, saving = false;
+  bool loading = true, saving = false;
   bool pendingVenueUpdate = false;
-  String? loadError, commissionError;
+  String? loadError;
   int _loadVersion = 0;
-
-  String get city => venue['venue_city']?.toString() ?? '';
-  String get commissionLabel => commissionPct == null
-      ? '-'
-      : '${commissionPct!.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}%';
 
   dynamic _decode(String? raw, dynamic fallback) {
     if (raw == null || raw.isEmpty) return fallback;
@@ -83,7 +77,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
           'venue_details',
           'operate_value',
           'place_offer',
-          'venue_commission',
           'activity_questions_display',
           'activity_review_timings',
         ])
@@ -92,7 +85,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
       if (!mounted || version != _loadVersion) return;
       final decodedVenue = _decode(values[7], {});
       final offers = _decode(values[9], {});
-      final cachedCommission = double.tryParse(values[10] ?? '');
       setState(() {
         ownerFullName = values[0] ?? '';
         ownerEmail = values[1] ?? '';
@@ -109,65 +101,18 @@ class _State extends State<ReviewVenueDetailsScreen> {
             .map((e) => e['title']?.toString() ?? '')
             .where((e) => e.isNotEmpty)
             .toList();
-        questions = _maps(_decode(values[11], []))
+        questions = _maps(_decode(values[10], []))
             .where((q) => !isPlaceholderActivityQuestion(q['questionText'])).toList();
-        categoryTimings = _maps(_decode(values[12], []));
-        commissionPct = cachedCommission != null &&
-                cachedCommission >= 0 &&
-                cachedCommission <= 100
-            ? cachedCommission
-            : null;
+        categoryTimings = _maps(_decode(values[11], []));
         loading = false;
         loadError = null;
       });
-      await _fetchCommission(version);
     } catch (_) {
       if (mounted) {
         setState(() {
           loading = false;
           loadError = 'Could not load your saved details.';
         });
-      }
-    }
-  }
-
-  Future<void> _fetchCommission(int version) async {
-    if (city.isEmpty) {
-      setState(() {
-        commissionLoading = false;
-        commissionError = null;
-      });
-      return;
-    }
-    final requestCity = city;
-    setState(() {
-      commissionLoading = true;
-      commissionError = null;
-    });
-    try {
-      final response = await (widget.client?.get ?? http.get)(
-        Uri.parse(
-            '$COMMISSION_BY_CITY_URL/${Uri.encodeComponent(requestCity)}')
-            .replace(queryParameters: {'state': venue['venue_state']?.toString() ?? ''}),
-        headers: {'accept': '*/*'},
-      );
-      if (!mounted || version != _loadVersion) return;
-      final body = _decode(response.body, {});
-      final pct = body is Map && body['data'] is Map
-          ? double.tryParse(
-              body['data']['commissionPercentage']?.toString() ?? '')
-          : null;
-      if (response.statusCode != 200 || pct == null || pct < 0 || pct > 100) {
-        throw const FormatException('Invalid commission response');
-      }
-      setState(() => commissionPct = pct);
-    } catch (_) {
-      if (mounted && version == _loadVersion) {
-        setState(() => commissionError = 'Unable to refresh the rate.');
-      }
-    } finally {
-      if (mounted && version == _loadVersion) {
-        setState(() => commissionLoading = false);
       }
     }
   }
@@ -232,7 +177,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
           'phone': ownerMobileNumber.replaceAll(RegExp(r'\D'), ''),
           'venuePhone': contactNumber.replaceAll(RegExp(r'\D'), ''),
           'amenities': amenities,
-          if (commissionPct != null) 'commission': commissionPct,
         }),
       );
       if (!mounted) return false;
@@ -291,7 +235,7 @@ class _State extends State<ReviewVenueDetailsScreen> {
       label: const Text('Edit'));
 
   Widget _section(String title, Widget content,
-          {VoidCallback? onEdit, Widget? trailing}) =>
+          {VoidCallback? onEdit}) =>
       Container(
         margin: const EdgeInsets.only(top: 24),
         decoration: BoxDecoration(
@@ -310,8 +254,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
                           fontWeight: FontWeight.w700,
                           height: 1.4))),
               if (onEdit != null) _editButton(onEdit),
-              if (trailing != null) const SizedBox(width: 12),
-              if (trailing != null) trailing,
             ]),
           ),
           const Divider(height: 1, color: AppColors.gray),
@@ -411,151 +353,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
         ]),
         onEdit: () => _editSection(const VenueScreen(reviewMode: true)));
   }
-
-  Widget _commissionRow(
-          String title, String subtitle, String value, String valueLabel) =>
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              style:
-                  const TextStyle(fontFamily: 'Satoshi', height: 1.4)),
-          const SizedBox(height: 4),
-          Text(subtitle.replaceAll('\u20b9', 'INR '),
-              style: const TextStyle(
-                  fontSize: 12, color: AppColors.hintColor, height: 1.4)),
-        ])),
-        const SizedBox(width: 12),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          commissionLoading
-              ? const AppSkeleton(width: 42, height: 18, radius: 4)
-              : Text(value,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                      fontFamily: 'Satoshi',
-                      fontSize: 14,
-                      color: _editColor,
-                      height: 1.4)),
-          const SizedBox(height: 4),
-          Text(valueLabel,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                  fontSize: 12, color: AppColors.hintColor, height: 1.4)),
-        ])),
-      ]);
-
-  void _commissionInfo() => showDialog<void>(
-      context: context,
-      barrierColor: Colors.black54,
-      builder: (context) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 18),
-              decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [AppColors.yellowTop, AppColors.yellowBottom]),
-                  borderRadius: BorderRadius.circular(30)),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Commission Structure',
-                        style: TextStyle(
-                            fontFamily: 'Satoshi',
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.darkBlack))),
-                const SizedBox(height: 24),
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                        commissionPct == null
-                            ? 'The commission rate for your venue is currently unavailable. Please try refreshing the rate.'
-                            : 'The commission for your venue in $city is $commissionLabel per booking. Rates vary by city.',
-                        style: const TextStyle(
-                            fontFamily: 'Satoshi',
-                            fontSize: 16,
-                            height: 1.45,
-                            color: AppColors.darkBlack))),
-                const SizedBox(height: 22),
-                Center(
-                    child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF6D4CB3),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
-                            textStyle: const TextStyle(
-                                fontFamily: 'Satoshi',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500)),
-                        child: const Text('Close')))
-              ]))));
-
-  Widget _commission() => _section(
-      "ACTIV's Commission Structure",
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _commissionRow(
-            'For your venue in ${city.isEmpty ? 'your city' : city}',
-            'Standard rate',
-            commissionLabel,
-            'Per booking'),
-        const Divider(height: 24, color: AppColors.gray),
-        if (commissionError != null)
-          TextButton.icon(
-              onPressed: () => _fetchCommission(_loadVersion),
-              icon: const Icon(Icons.refresh, size: 16),
-              label: Text(commissionError!)),
-        Container(
-            padding: const EdgeInsets.all(12),
-            width: double.infinity,
-            decoration: BoxDecoration(
-                border: Border.all(color: _editColor),
-                borderRadius: BorderRadius.circular(8)),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text(
-                  'Note: Commission rates vary by city to ensure pricing and operational coverage across India.',
-                  style:
-                      TextStyle(fontSize: 13, color: _editColor, height: 1.5)),
-              TextButton(
-                  onPressed: _commissionInfo,
-                  style: TextButton.styleFrom(
-                      foregroundColor: _editColor,
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
-                      textStyle: const TextStyle(
-                          fontFamily: 'Satoshi',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700)),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(
-                        child: Text('Learn more about how commissions work',
-                            style: TextStyle(
-                                fontFamily: 'Satoshi',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700))),
-                    SizedBox(width: 4),
-                    Icon(Icons.arrow_forward, size: 16),
-                  ])),
-            ])),
-      ]),
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-            color: const Color(0xFFFFF0F1),
-            borderRadius: BorderRadius.circular(8)),
-        child: const Text('IMPORTANT',
-            style: TextStyle(
-                fontSize: 11,
-                color: AppColors.red,
-                fontFamily: 'Satoshi')),
-      ));
 
   Widget _amenities() => _section(
       'Amenities',
@@ -715,7 +512,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
               else ...[
                 _partnerDetails(),
                 _venueDetails(),
-                _commission(),
                 _amenities(),
                 _activities()
               ],

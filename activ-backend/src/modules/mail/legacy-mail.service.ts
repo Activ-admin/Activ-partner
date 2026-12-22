@@ -5,7 +5,7 @@ import * as nodemailer from "nodemailer";
 import { GoogleOAuthService } from "./google-oauth.service";
 import * as path from 'path';
 import * as fs from 'fs';
-import { EmailData, EmailTemplateId, renderPartnerEmail } from './templates/partner-email';
+import { EmailData, EmailTemplateId, partnerImageIds, renderPartnerEmail } from './templates/partner-email';
 
 @Injectable()
 export class LegacyMailService {
@@ -25,8 +25,13 @@ export class LegacyMailService {
     });
   }
 
-  protected logoAttachment() {
-    return { filename: 'activ-partner-logo.png', content: fs.readFileSync(path.join(__dirname, 'templates/assets/activ-partner-logo.png')), contentType: 'image/png', cid: 'activ-partner-logo' };
+  protected brandImages() {
+    return partnerImageIds.map(cid => ({
+      filename: cid + '.png',
+      content: fs.readFileSync(path.join(__dirname, 'templates/assets', cid + '.png')),
+      contentType: 'image/png',
+      cid,
+    }));
   }
 
   private hasBrandedTransport(): boolean {
@@ -38,7 +43,7 @@ export class LegacyMailService {
     if (!toEmail?.trim()) return false;
     try {
       const email = this.brandedEmail(id, data);
-      const logo = this.logoAttachment();
+      const images = this.brandImages();
       const user = this.configService.get<string>('MAIL_USER');
       const pass = this.configService.get<string>('MAIL_PASS');
       if (user && pass) {
@@ -51,7 +56,7 @@ export class LegacyMailService {
         try {
           await transport.sendMail({ from: { name: 'ACTIV Partner', address: this.configService.get('MAIL_FROM_EMAIL') || user },
             to: toEmail.trim(), replyTo: this.configService.get('SUPPORT_EMAIL') || 'support@activ.live',
-            ...email, attachments: [logo] });
+            ...email, attachments: images });
         } finally { transport.close(); }
       } else {
         if (this.googleOAuthService.hasRefreshToken?.() === false && this.configService.get('GOOGLE_TOKEN_SOURCE') !== 'database') {
@@ -59,7 +64,7 @@ export class LegacyMailService {
           return false;
         }
         await this.googleOAuthService.sendEmail({ recipientEmail: toEmail.trim(), recipientName: data.partnerName,
-          ...email, inlineImages: [logo] });
+          ...email, inlineImages: images });
       }
       return true;
     } catch {
@@ -90,7 +95,7 @@ export class LegacyMailService {
       pdfBuffer: params.pdfBuffer,
       filename: params.filename,
       html: this.brandedEmail('agreement_signed', { partnerName: params.partnerName, venueName: params.venueName, signedAt }).html,
-      inlineImages: [this.logoAttachment()],
+      inlineImages: this.brandImages(),
     });
   }
 
@@ -136,7 +141,7 @@ export class LegacyMailService {
         subject: "Your Signed Partnership Agreement – ACTIV Partner",
         text: `Hello ${params.partnerName},\n\nPlease find your signed partnership agreement attached.\n\nVenue: ${params.venueName}\nAccepted: ${signedAt} (IST)\n\nACTIV Partner Support`,
         attachments: [
-          this.logoAttachment(),
+          ...this.brandImages(),
           {
             filename: params.agreement.filename,
             content: Buffer.from(params.agreement.base64, "base64"),
@@ -180,13 +185,13 @@ export class LegacyMailService {
           await transport.sendMail({
             from: { name: 'ACTIV Partner Support', address: this.configService.get<string>('MAIL_FROM_EMAIL', user) },
             to: params.toEmail.trim(), replyTo: 'support@activ.live', subject, text,
-            html: branded.html, attachments: [this.logoAttachment()],
+            html: branded.html, attachments: this.brandImages(),
           });
         } finally {
           transport.close();
         }
       } else {
-        await this.googleOAuthService.sendEmail({ recipientEmail: params.toEmail.trim(), subject, text, html: branded.html, inlineImages: [this.logoAttachment()] });
+        await this.googleOAuthService.sendEmail({ recipientEmail: params.toEmail.trim(), subject, text, html: branded.html, inlineImages: this.brandImages() });
       }
       return true;
     } catch {
@@ -224,13 +229,13 @@ export class LegacyMailService {
           await transport.sendMail({
             from: { name: 'ACTIV Partner Support', address: this.configService.get<string>('MAIL_FROM_EMAIL', user) },
             to: params.toEmail.trim(), replyTo: 'support@activ.live', subject, text,
-            html: branded.html, attachments: [this.logoAttachment()],
+            html: branded.html, attachments: this.brandImages(),
           });
         } finally {
           transport.close();
         }
       } else {
-        await this.googleOAuthService.sendEmail({ recipientEmail: params.toEmail.trim(), subject, text, html: branded.html, inlineImages: [this.logoAttachment()] });
+        await this.googleOAuthService.sendEmail({ recipientEmail: params.toEmail.trim(), subject, text, html: branded.html, inlineImages: this.brandImages() });
       }
       return true;
     } catch {
@@ -281,9 +286,10 @@ export class LegacyMailService {
     partnerName: string;
     venueName: string;
     password: string;
+    commissions?: EmailData["commissions"];
   }): Promise<boolean> {
     const { toEmail, partnerName, venueName, password } = params;
-    if (this.hasBrandedTransport()) return this.sendLegacyTemplateEmail(toEmail, 'venue_approved', { partnerName, venueName, password, email: toEmail });
+    if (this.hasBrandedTransport()) return this.sendLegacyTemplateEmail(toEmail, 'venue_approved', { ...params, email: toEmail });
     const authkey = this.configService.get<string>("MSG91_AUTHKEY");
     const fromEmail = this.configService.get<string>("MSG91_FROM_EMAIL");
     const domain = this.configService.get<string>("MSG91_DOMAIN");
@@ -304,6 +310,9 @@ export class LegacyMailService {
             partnerName,
             email: toEmail,
             newPassword: password,
+            commissionBreakdown: params.commissions?.map(({ name, rateBps }) =>
+              name + ': ' + (rateBps == null ? 'To be confirmed' : rateBps / 100 + '% per booking')
+            ).join('\n'),
             appLink,
             venueName,
           },

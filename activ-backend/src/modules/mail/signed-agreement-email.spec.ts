@@ -48,7 +48,7 @@ describe('signed agreement email via Google Workspace SMTP', () => {
       pdfBuffer,
       filename: 'signed.pdf',
       html: expect.stringContaining('Has Been Signed'),
-      inlineImages: [expect.objectContaining({ cid: 'activ-partner-logo' })],
+      inlineImages: expect.arrayContaining([expect.objectContaining({ cid: 'activ-partner-logo' })]),
     }));
   });
 

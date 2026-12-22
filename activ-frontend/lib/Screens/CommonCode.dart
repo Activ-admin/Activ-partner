@@ -78,10 +78,10 @@ Widget getActivityStepLabel(int categoryIndex, int totalCategories, int subStep)
   );
 }
 
-Widget getStepBarCount(double progress, int currentStep, int totalSteps)
+Widget getStepBarCount(double progress, int currentStep, int totalSteps, {double topSpacing = 15})
 {
   return Container(
-      margin: const EdgeInsets.fromLTRB(0, 15, 0, 0),
+      margin: EdgeInsets.only(top: topSpacing),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

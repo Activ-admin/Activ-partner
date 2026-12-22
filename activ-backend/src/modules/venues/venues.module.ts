@@ -1,3 +1,4 @@
+import { FinancialPoliciesModule } from '../financial-policies/financial-policies.module';
 import { Module } from '@nestjs/common';
 import { VenuesService } from './venues.service';
 import { VenuesController } from './venues.controller';
@@ -12,6 +13,7 @@ import { CommissionModule } from '../commission/commission.module';
     NotificationsModule,
     AdminNotificationsModule,
     CommissionModule,
+    FinancialPoliciesModule,
   ],
   controllers: [VenuesController],
   providers: [VenuesService],

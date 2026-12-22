@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Android tints the opaque silhouette in the status bar and notification shade. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M1,18 L10.5,4.7 Q12,2.6 13.5,4.7 L23,18 H18.3 L12,9 L5.7,18 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,19 Q12,21 17,19 Q12,25 7,19 Z" />
+</vector>
