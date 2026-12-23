@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from "@nestjs/common";
 import { CommissionService } from "./commission.service";
+import { CommissionController } from "./commission.controller";
 
 describe("legacy commission read compatibility", () => {
   const now = new Date();
@@ -21,6 +22,17 @@ describe("legacy commission read compatibility", () => {
   beforeEach(() => {
     policies = { findFirst: jest.fn() };
     service = new CommissionService({ financial_policy_revisions: policies } as any);
+  });
+
+  it("returns only the active global percentage before city entry", async () => {
+    policies.findFirst.mockResolvedValueOnce({ ...global, rate_bps: 1500 });
+    const controller = new CommissionController(service);
+    const { data } = await controller.getGlobalEstimate();
+    expect(data).toEqual({ commissionPercentage: 15 });
+    expect(policies.findFirst.mock.calls[0][0].where).toMatchObject({
+      policy_type: "PARTNER_COMMISSION",
+      scope: "GLOBAL",
+    });
   });
 
   it("reads a canonical city policy and preserves explicit 0%", async () => {

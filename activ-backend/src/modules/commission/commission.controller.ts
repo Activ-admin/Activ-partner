@@ -68,6 +68,14 @@ export class CommissionController {
     return { message: 'Default commission fetched successfully', data };
   }
 
+  @Get('global')
+  @Public()
+  @ApiOperation({ summary: 'Get the current global commission estimate' })
+  async getGlobalEstimate() {
+    const { commissionPercentage } = await this.commissionService.getDefaultCommission();
+    return { message: 'Commission fetched successfully', data: { commissionPercentage } };
+  }
+
   @Get('cities')
   @ApiBearerAuth()
   @Roles(UserRole.ADMIN)

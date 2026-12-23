@@ -145,6 +145,7 @@ String get UPLOAD_SERVICE_IMAGES_URL => "$BASE_URL/venues";
 String get VENUE_AVAILABILITY_URL => "$BASE_URL/venues";
 String get QUESTIONS_BY_CATEGORY_URL => "$BASE_URL/questions/category";
 String get VENUE_ANSWERS_URL => "$BASE_URL/venues";
+String get GLOBAL_COMMISSION_URL => "$BASE_URL/commissions/global";
 String get COMMISSION_BY_CITY_URL => "$BASE_URL/commissions/city";
 String get MY_VENUES_URL => "$BASE_URL/venues/my-venues";
 String get MY_APPROVED_VENUES_URL => "$BASE_URL/venues/my-approved-venues";

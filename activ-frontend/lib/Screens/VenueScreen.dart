@@ -111,7 +111,11 @@ class _State extends State<VenueScreen> {
     userMobileNumber = checkString(await SharedPreference.readStr("userMobileNumber"));
     if (!mounted) return;
     final raw = await SharedPreference.readStr('venue_details');
-    if (!mounted || raw == null || raw.isEmpty) return;
+    if (!mounted) return;
+    if (raw == null || raw.isEmpty) {
+      await _fetchCommission(cityController.text);
+      return;
+    }
     final details = jsonDecode(raw) as Map<String, dynamic>;
     venueNameController.text = details['venue_name']?.toString() ?? '';
     descriptionController.text = details['venue_description']?.toString() ?? '';
@@ -135,7 +139,7 @@ class _State extends State<VenueScreen> {
     setState(() {
       _commissionPct = null;
       _commissionError = null;
-      _commissionLoading = cityController.text.trim().isNotEmpty;
+      _commissionLoading = true;
     });
     _debounce = Timer(const Duration(milliseconds: 500), () {
       _fetchCommission(cityController.text);
@@ -147,14 +151,6 @@ class _State extends State<VenueScreen> {
     final version = ++_commissionVersion;
     final requestCity = city.trim();
     final requestState = stateController.text.trim();
-    if (requestCity.isEmpty) {
-      setState(() {
-        _commissionPct = null;
-        _commissionLoading = false;
-        _commissionError = null;
-      });
-      return;
-    }
     setState(() {
       _commissionLoading = true;
       _commissionPct = null;
@@ -162,8 +158,10 @@ class _State extends State<VenueScreen> {
     });
     try {
       final response = await (widget.client?.get ?? http.get)(
-        Uri.parse('$COMMISSION_BY_CITY_URL/${Uri.encodeComponent(requestCity)}')
-            .replace(queryParameters: {'state': requestState}),
+        requestCity.isEmpty
+            ? Uri.parse(GLOBAL_COMMISSION_URL)
+            : Uri.parse('$COMMISSION_BY_CITY_URL/${Uri.encodeComponent(requestCity)}')
+                .replace(queryParameters: {'state': requestState}),
         headers: {'accept': '*/*'},
       ).timeout(const Duration(seconds: 15));
       if (!mounted || version != _commissionVersion) return;

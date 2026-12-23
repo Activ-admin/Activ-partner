@@ -2632,6 +2632,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('venue commission shows the global estimate before city entry', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final requests = <http.Request>[];
+    await showScreen(tester, VenueScreen(client: MockClient((request) async {
+      requests.add(request);
+      return http.Response(jsonEncode({'data': {'commissionPercentage': 15}}), 200);
+    })));
+    expect(requests.single.url.path, endsWith('/commissions/global'));
+    await tester.scrollUntilVisible(find.text("Activ's Commission Structure"), 300,
+        scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    expect(find.text('15%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('venue commission uses city and state and shows the admin 5 percent rate', (tester) async {
     SharedPreferences.setMockInitialValues({
       'venue_details': jsonEncode({'venue_city': 'Mumbai', 'venue_state': 'Maharashtra'}),
