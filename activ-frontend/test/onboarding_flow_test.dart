@@ -1663,6 +1663,10 @@ void main() {
     await tester.tap(find.text('Learn more about how commissions work'));
     await tester.pumpAndSettle();
     expect(find.text('Commission Structure'), findsOneWidget);
+    expect(find.text('Commission per activity'), findsOneWidget);
+    expect(find.text('−₹100'), findsOneWidget);
+    expect(find.text('−₹18'), findsOneWidget);
+    expect(find.text('₹882'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm'));

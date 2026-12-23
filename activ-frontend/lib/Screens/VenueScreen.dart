@@ -1,3 +1,4 @@
+import 'commission_guide.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -419,11 +420,11 @@ class _State extends State<VenueScreen> {
                                                   Row(
                                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                                     children: [
-                                                      Container(
+                                                      Flexible(child: Container(
                                                         alignment: Alignment.centerLeft,
                                                         margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
                                                         child: const Text(
-                                                          "For your venue",
+                                                          "Commission per activity",
                                                           style: TextStyle(
                                                               fontSize: AppSize.size_14,
                                                               fontFamily: 'Satoshi',
@@ -432,7 +433,7 @@ class _State extends State<VenueScreen> {
                                                           ),
                                                           textAlign: TextAlign.left,
                                                         ),
-                                                      ),
+                                                      )),
                                                       Text(
                                                         _commissionLabel,
                                                         style: TextStyle(
@@ -460,7 +461,7 @@ class _State extends State<VenueScreen> {
                                                           alignment: Alignment.centerLeft,
                                                           margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
                                                           child: const Text(
-                                                            "Standard rate",
+                                                            "Estimated rate",
                                                             style: TextStyle(
                                                                 fontSize: AppSize.size_12,
                                                                 fontFamily: 'Satoshi',
@@ -519,7 +520,7 @@ class _State extends State<VenueScreen> {
                                                     Container(
                                                       alignment: Alignment.centerLeft,
                                                       child: const Text(
-                                                        "Note: Commission rates vary by city to ensure pricing and operational coverage across India.",
+                                                        commissionNote,
                                                         style: TextStyle(
                                                             fontSize: AppSize.size_14,
                                                             fontFamily: 'Satoshi',
@@ -531,7 +532,7 @@ class _State extends State<VenueScreen> {
                                                     ),
 
                                                     GestureDetector(
-                                                      onTap: _showCommissionInfoDialog,
+                                                      onTap: () => showCommissionGuide(context),
                                                       child: Container(
                                                         margin: EdgeInsets.only(top: 5),
                                                         alignment: Alignment.centerLeft,
@@ -1635,89 +1636,6 @@ class _State extends State<VenueScreen> {
       setState(() => _pincodeError = true);
       CommonUtilities.createSnackBarLong(context, "Incorrect pin code. Please enter a valid 6-digit pin code.");
     }
-  }
-
-  // ─── Commission info popup ─────────────────────────────────────────────────
-
-  static const String _commissionInfoText = '''
-How Commission Works
-
-ACTIV charges a small commission on each booking made at your venue through our platform. This helps us maintain and grow the services we offer to you and your customers.
-
-What is Commission?
-Commission is a percentage of the booking amount that ACTIV retains as a fee for providing the platform, payment processing, customer support, and marketing services.
-
-How is it Calculated?
-Example: If a customer books your venue for ₹500 and the commission rate is 12%, ACTIV retains ₹60 and you receive ₹440.
-
-When Do I Get Paid?
-Earnings are credited to your registered bank account within 3–5 business days after a booking is completed and confirmed.
-
-City-Based Rates
-Commission rates may vary by city based on operational costs, demand levels, and local market conditions. Your rate is determined at the time of venue registration and is shown clearly during onboarding.
-
-Transparency
-You will always see the exact commission rate and your estimated net earnings before confirming your listing. This rate is locked in for your venue and will only change with prior written notice from ACTIV.
-
-GST & Taxes
-All applicable taxes are calculated on top of the booking amount as per government regulations and are displayed separately to the customer.
-
-For any queries regarding commission or payouts, please reach out to ACTIV support through the Help & Support section in the app.
-''';
-
-  void _showCommissionInfoDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 8, 12),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'How Commission Works',
-                      style: TextStyle(
-                        fontSize: AppSize.size_16,
-                        fontFamily: 'Satoshi',
-                        color: AppColors.darkBlack,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx),
-                    color: AppColors.darkBlack,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  _commissionInfoText.trim(),
-                  style: const TextStyle(
-                    fontSize: AppSize.size_14,
-                    fontFamily: 'Satoshi',
-                    color: AppColors.darkBlack,
-                    height: 1.6,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   bool validation(BuildContext context) {

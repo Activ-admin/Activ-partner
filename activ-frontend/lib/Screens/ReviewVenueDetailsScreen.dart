@@ -1,3 +1,4 @@
+import 'commission_guide.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -447,62 +448,12 @@ class _State extends State<ReviewVenueDetailsScreen> {
         ])),
       ]);
 
-  void _commissionInfo() => showDialog<void>(
-      context: context,
-      barrierColor: Colors.black54,
-      builder: (context) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 18),
-              decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [AppColors.yellowTop, AppColors.yellowBottom]),
-                  borderRadius: BorderRadius.circular(30)),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Commission Structure',
-                        style: TextStyle(
-                            fontFamily: 'Satoshi',
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.darkBlack))),
-                const SizedBox(height: 24),
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                        commissionPct == null
-                            ? 'The commission rate for your venue is currently unavailable. Please try refreshing the rate.'
-                            : 'The commission for your venue in $city is $commissionLabel per booking. Rates vary by city.',
-                        style: const TextStyle(
-                            fontFamily: 'Satoshi',
-                            fontSize: 16,
-                            height: 1.45,
-                            color: AppColors.darkBlack))),
-                const SizedBox(height: 22),
-                Center(
-                    child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF6D4CB3),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8),
-                            textStyle: const TextStyle(
-                                fontFamily: 'Satoshi',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500)),
-                        child: const Text('Close')))
-              ]))));
-
   Widget _commission() => _section(
       "ACTIV's Commission Structure",
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _commissionRow(
-            'For your venue in ${city.isEmpty ? 'your city' : city}',
-            'Standard rate',
+            'Commission per activity',
+            'Estimated rate',
             commissionLabel,
             'Per booking'),
         const Divider(height: 24, color: AppColors.gray),
@@ -520,11 +471,11 @@ class _State extends State<ReviewVenueDetailsScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text(
-                  'Note: Commission rates vary by city to ensure pricing and operational coverage across India.',
+                  commissionNote,
                   style:
                       TextStyle(fontSize: 13, color: _editColor, height: 1.5)),
               TextButton(
-                  onPressed: _commissionInfo,
+                  onPressed: () => showCommissionGuide(context),
                   style: TextButton.styleFrom(
                       foregroundColor: _editColor,
                       padding: EdgeInsets.zero,
