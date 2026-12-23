@@ -225,6 +225,7 @@ class _State extends State<ListActivityTypeScreen> {
       SharedPreference.readStr("owner_mobile_number"),
       SharedPreference.readStr("same_as_owner_number_checked"),
       SharedPreference.readStr("same_as_owner_number"),
+      SharedPreference.readStr("venue_commission"),
       SharedPreference.readStr("place_offer"),
     ]);
 
@@ -269,9 +270,12 @@ class _State extends State<ListActivityTypeScreen> {
         ? ownerPhone
         : venueContactRaw.replaceAll("-", "");
 
+    // Read commission percentage saved from VenueScreen
+    final commissionStr = checkString(storedValues[7]);
+    final double commissionPct = double.tryParse(commissionStr) ?? 0.0;
 
     // Read selected amenities from CustomerPlacesOffer
-    final placeOfferStr = checkString(storedValues[7]);
+    final placeOfferStr = checkString(storedValues[8]);
     List<String> amenities = [];
     if (placeOfferStr.isNotEmpty) {
       final placeOfferJson = jsonDecode(placeOfferStr);
@@ -318,6 +322,7 @@ class _State extends State<ListActivityTypeScreen> {
         "phone": ownerPhone,
         "venuePhone": venuePhone,
         "amenities": amenities,
+        "commission": commissionPct,
       };
       final response = existingVenueId.isEmpty
           ? await (widget.client?.post(
@@ -885,21 +890,13 @@ class _State extends State<ListActivityTypeScreen> {
     );
   }
 
-  String setTypeImages(VenueTypeModel model) {
-    return activityLogoAsset(model.title);
-  }
-
   /// Image Layout.
   Widget getImage(VenueTypeModel model, BuildContext context) {
     return Container(
       width: 72,
       height: 72,
-      child: _activityArtwork(model),
+      child: categoryArtwork(model.title, model.image),
     );
-  }
-
-  Widget _activityArtwork(VenueTypeModel model) {
-    return Image.asset(setTypeImages(model), fit: BoxFit.contain);
   }
 
   Widget getTitle(VenueTypeModel model, BuildContext context) {

@@ -115,10 +115,9 @@ export const CategoriesList: React.FC = () => {
       type: CategoryType | '';
       order: number;
       isActive: boolean;
-      bookingConfigDefaultsJson: string;
-      bookingConfigRestrictionsJson: string;
     },
     imageFile: File | null,
+    removeImage: boolean,
   ) => {
     const fd = new FormData();
     fd.append('name', formData.name);
@@ -127,9 +126,8 @@ export const CategoriesList: React.FC = () => {
     fd.append('type', formData.type);
     fd.append('order', String(formData.order));
     fd.append('isActive', String(formData.isActive));
-    fd.append('bookingConfigDefaultsJson', formData.bookingConfigDefaultsJson);
-    fd.append('bookingConfigRestrictionsJson', formData.bookingConfigRestrictionsJson);
     if (imageFile) fd.append('image', imageFile);
+    else if (removeImage) fd.append('imageUrl', '');
 
     if (editItem) {
       updateMutation.mutate({ id: editItem.id, formData: fd });
@@ -184,7 +182,9 @@ export const CategoriesList: React.FC = () => {
               {/* Image */}
               <div className="h-36 bg-gray-50 relative">
                 <img
-                  src={activityLogoUrl(cat.name)}
+                  src={cat.imageUrl || activityLogoUrl(cat.name)} onError={event => {
+                    if (event.currentTarget.getAttribute('src') === cat.imageUrl) event.currentTarget.src = activityLogoUrl(cat.name);
+                  }}
                   alt={cat.name}
                   className="w-full h-full object-contain p-4"
                 />
@@ -262,7 +262,9 @@ export const CategoriesList: React.FC = () => {
             <div key={cat.id} className="bg-white rounded-lg border border-gray-100 p-3">
               <div className="flex gap-3">
                 <div className="relative h-16 w-16 shrink-0 rounded-lg bg-gray-50">
-                  <img src={activityLogoUrl(cat.name)} alt={cat.name} className="h-full w-full object-contain p-2" />
+                  <img src={cat.imageUrl || activityLogoUrl(cat.name)} onError={event => {
+                    if (event.currentTarget.getAttribute('src') === cat.imageUrl) event.currentTarget.src = activityLogoUrl(cat.name);
+                  }} alt={cat.name} className="h-full w-full object-contain p-2" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">

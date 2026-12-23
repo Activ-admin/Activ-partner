@@ -618,6 +618,7 @@ model partner_service_categories {
   slug                        String                       @unique
   name                        String
   description                 String?
+  image_url                   String?
   status                      PartnerVenueServiceStatus    @default(PENDING)
   sort_order                  Int                          @default(0)
   created_at                  DateTime                     @default(now())

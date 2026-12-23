@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../Utills/activity_categories.dart';
 
 String activityLogoAsset(String name, {String? category}) {
@@ -77,4 +79,15 @@ String activityLogoAsset(String name, {String? category}) {
     logo = 'arts';
   }
   return 'assets/activities/$logo.png';
+}
+
+Widget categoryArtwork(String name, String imageUrl) {
+  Widget fallback() => Image.asset(activityLogoAsset(name), fit: BoxFit.contain);
+  final uri = Uri.tryParse(imageUrl.trim());
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return fallback();
+  return Image.network(
+    uri.toString(),
+    fit: BoxFit.contain,
+    errorBuilder: (_, __, ___) => fallback(),
+  );
 }

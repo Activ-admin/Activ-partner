@@ -152,6 +152,7 @@ class _State extends State<AddListActivityTypeScreen> {
           .map((c) => VenueTypeModel(
               id: c['id'].toString(),
               title: c['name'].toString(),
+              image: c['imageUrl']?.toString() ?? '',
               type: c['type']?.toString() ?? '',
               description: c['description']?.toString() ?? ''))
           .toList();
@@ -610,10 +611,6 @@ class _State extends State<AddListActivityTypeScreen> {
     );
   }
 
-  String setTypeImages(VenueTypeModel model) {
-    return activityLogoAsset(model.title);
-  }
-
   /// Image Layout.
   Widget getImage(VenueTypeModel model, BuildContext context) {
     return Container(
@@ -621,10 +618,7 @@ class _State extends State<AddListActivityTypeScreen> {
       child: SizedBox(
         width: 72,
         height: 72,
-        child: Image.asset(
-          setTypeImages(model),
-          fit: BoxFit.contain,
-        ),
+        child: categoryArtwork(model.title, model.image),
       ),
     );
   }

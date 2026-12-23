@@ -61,8 +61,13 @@ class _State extends State<VenueScreen> {
   bool _isGoingBack = false;
   String phoneCode = "", userMobileNumber = "";
 
+  double? _commissionPct;
+  bool _commissionLoading = false;
+  String? _commissionError;
+  int _commissionVersion = 0;
   bool _pincodeResolved = false;
   bool _pincodeError = false;
+  Timer? _debounce;
 
   int currentStep = onboardingVenueStep;
   final int totalSteps = totalSetup;
@@ -86,6 +91,8 @@ class _State extends State<VenueScreen> {
   @override
   void initState() {
     super.initState();
+    cityController.addListener(_locationChanged);
+    stateController.addListener(_locationChanged);
     getData().whenComplete(() {
       if (!mounted || !isBrowserSession || widget.reviewMode) return;
       for (final controller in [venueNameController, descriptionController,
@@ -118,10 +125,74 @@ class _State extends State<VenueScreen> {
     _selectedLon = double.tryParse(details['venue_longitude']?.toString() ?? '');
     _pincodeResolved = cityController.text.isNotEmpty;
     setState(() {});
+    _fetchCommission(cityController.text);
+  }
+
+  void _locationChanged() {
+    _debounce?.cancel();
+    _commissionVersion++;
+    setState(() {
+      _commissionPct = null;
+      _commissionError = null;
+      _commissionLoading = cityController.text.trim().isNotEmpty;
+    });
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      _fetchCommission(cityController.text);
+    });
+  }
+
+  Future<void> _fetchCommission(String city) async {
+    _debounce?.cancel();
+    final version = ++_commissionVersion;
+    final requestCity = city.trim();
+    final requestState = stateController.text.trim();
+    if (requestCity.isEmpty) {
+      setState(() {
+        _commissionPct = null;
+        _commissionLoading = false;
+        _commissionError = null;
+      });
+      return;
+    }
+    setState(() {
+      _commissionLoading = true;
+      _commissionPct = null;
+      _commissionError = null;
+    });
+    try {
+      final response = await (widget.client?.get ?? http.get)(
+        Uri.parse('$COMMISSION_BY_CITY_URL/${Uri.encodeComponent(requestCity)}')
+            .replace(queryParameters: {'state': requestState}),
+        headers: {'accept': '*/*'},
+      ).timeout(const Duration(seconds: 15));
+      if (!mounted || version != _commissionVersion) return;
+      final body = jsonDecode(response.body);
+      final pct = double.tryParse(body['data']?['commissionPercentage']?.toString() ?? '');
+      if (response.statusCode != 200 || pct == null || !pct.isFinite || pct < 0 || pct > 100) {
+        throw const FormatException('Invalid commission response');
+      }
+      setState(() => _commissionPct = pct);
+    } catch (_) {
+      if (mounted && version == _commissionVersion) {
+        setState(() => _commissionError = 'Unable to load the commission rate.');
+      }
+    } finally {
+      if (mounted && version == _commissionVersion) {
+        setState(() => _commissionLoading = false);
+      }
+    }
+  }
+
+  String get _commissionLabel {
+    if (_commissionPct == null) {
+      return _commissionLoading ? 'Loading…' : '-';
+    }
+    return '${_commissionPct!.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}%';
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchDebounce?.cancel();
     venueNameController.dispose();
     descriptionController.dispose();
@@ -148,6 +219,7 @@ class _State extends State<VenueScreen> {
       'venue_latitude': _selectedLat,
       'venue_longitude': _selectedLon,
     }));
+    await SharedPreference.addStringToSF('venue_commission', _commissionPct?.toString() ?? '');
   }
 
   Future<void> _goBack() async {
@@ -277,6 +349,215 @@ class _State extends State<VenueScreen> {
 
                                     getStateLabel(),
                                     getStateField(context),
+
+                                    Container(
+                                      margin: EdgeInsets.fromLTRB(0, 20, 0, 15),
+                                      decoration: BoxDecoration(
+                                          color: AppColors.white,
+                                          borderRadius: const BorderRadius.only(
+                                            topLeft: Radius.circular(8),
+                                            topRight: Radius.circular(8),
+                                            bottomLeft: Radius.circular(8),
+                                            bottomRight: Radius.circular(8),
+                                          ),
+                                          border: Border.all(color: AppColors.gray, width: 1)
+                                      ),
+                                      child: Container(
+                                        margin: EdgeInsets.fromLTRB(10, 10, 10, 15),
+                                        child: Column(
+                                          children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Expanded(
+                                                child: Container(
+                                                  margin: EdgeInsets.only(right: 2),
+                                                  alignment: Alignment.centerLeft,
+                                                  child: const Text(
+                                                    "Activ's Commission Structure",
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                        fontSize: AppSize.size_16,
+                                                        fontFamily: 'Satoshi',
+                                                        fontWeight: FontWeight.w700,
+                                                        color: AppColors.darkBlack,
+                                                    ),
+                                                    textAlign: TextAlign.left,
+                                                  ),
+                                                ),
+                                              ),
+                                              Container(
+                                                padding: const EdgeInsets.fromLTRB(5, 2, 5, 2),
+                                                margin: const EdgeInsets.only(top: 2),
+                                                decoration: BoxDecoration(
+                                                    color: AppColors.redBG,
+                                                    borderRadius: const BorderRadius.only(
+                                                      topLeft: Radius.circular(25),
+                                                      topRight: Radius.circular(25),
+                                                      bottomLeft: Radius.circular(25),
+                                                      bottomRight: Radius.circular(25),
+                                                    ),
+                                                    border: Border.all(color: AppColors.redBG, width: 1)
+                                                ),
+                                                child: const Text(
+                                                  "IMPORTANT",
+                                                  style: TextStyle(
+                                                      fontSize: AppSize.size_10,
+                                                      fontFamily: 'Satoshi',
+                                                      color: AppColors.red,
+                                                  ),
+                                                  textAlign: TextAlign.left,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                            Container(
+                                              margin: EdgeInsets.only(top: 15),
+                                              child: Column(
+                                                children: [
+                                                  Row(
+                                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                    children: [
+                                                      Container(
+                                                        alignment: Alignment.centerLeft,
+                                                        margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
+                                                        child: const Text(
+                                                          "For your venue",
+                                                          style: TextStyle(
+                                                              fontSize: AppSize.size_14,
+                                                              fontFamily: 'Satoshi',
+                                                              color: AppColors.darkBlack,
+                                                              height: 1
+                                                          ),
+                                                          textAlign: TextAlign.left,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        _commissionLabel,
+                                                        style: TextStyle(
+                                                          fontSize: AppSize.size_14,
+                                                          fontFamily: 'Satoshi',
+                                                          color: AppColors.purple,
+                                                          height: 1,
+                                                        ),
+                                                        textAlign: TextAlign.right,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  if (_commissionError != null)
+                                                    TextButton.icon(
+                                                      onPressed: () => _fetchCommission(cityController.text),
+                                                      icon: const Icon(Icons.refresh),
+                                                      label: Text(_commissionError!),
+                                                    ),
+                                                  Container(
+                                                    margin: EdgeInsets.only(top: 8),
+                                                    child: Row(
+                                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                      children: [
+                                                        Container(
+                                                          alignment: Alignment.centerLeft,
+                                                          margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
+                                                          child: const Text(
+                                                            "Standard rate",
+                                                            style: TextStyle(
+                                                                fontSize: AppSize.size_12,
+                                                                fontFamily: 'Satoshi',
+                                                                color: AppColors.hintColor,
+                                                                height: 1
+                                                            ),
+                                                            textAlign: TextAlign.left,
+                                                          ),
+                                                        ),
+
+                                                        Container(
+                                                          alignment: Alignment.centerLeft,
+                                                          margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
+                                                          child: const Text(
+                                                            "Per booking",
+                                                            style: TextStyle(
+                                                                fontSize: AppSize.size_12,
+                                                                fontFamily: 'Satoshi',
+                                                                color: AppColors.hintColor,
+                                                                height: 1
+                                                            ),
+                                                            textAlign: TextAlign.left,
+                                                          ),
+                                                        )
+                                                      ],
+                                                    ),
+                                                  ),
+
+                                                  Container(
+                                                    margin: EdgeInsets.only(top: 15),
+                                                    color: AppColors.gray,
+                                                    height: 1,
+                                                  ),
+
+                                                ],
+                                              )
+                                            ),
+
+                                            // Note Text Layout
+                                            Container(
+                                              decoration: BoxDecoration(
+                                                  color: AppColors.white,
+                                                  borderRadius: const BorderRadius.only(
+                                                    topLeft: Radius.circular(8),
+                                                    topRight: Radius.circular(8),
+                                                    bottomLeft: Radius.circular(8),
+                                                    bottomRight: Radius.circular(8),
+                                                  ),
+                                                  border: Border.all(color: AppColors.purple1, width: 1)
+                                              ),
+                                              margin: EdgeInsets.only(top: 15),
+                                              child: Container(
+                                                margin: EdgeInsets.fromLTRB(10, 10, 10, 10),
+                                                child: Column(
+                                                  children: [
+                                                    Container(
+                                                      alignment: Alignment.centerLeft,
+                                                      child: const Text(
+                                                        "Note: Commission rates vary by city to ensure pricing and operational coverage across India.",
+                                                        style: TextStyle(
+                                                            fontSize: AppSize.size_14,
+                                                            fontFamily: 'Satoshi',
+                                                            color: AppColors.purple1,
+                                                            height: 1.4
+                                                        ),
+                                                        textAlign: TextAlign.left,
+                                                      ),
+                                                    ),
+
+                                                    GestureDetector(
+                                                      onTap: _showCommissionInfoDialog,
+                                                      child: Container(
+                                                        margin: EdgeInsets.only(top: 5),
+                                                        alignment: Alignment.centerLeft,
+                                                        child: const Text(
+                                                          "Learn more about how commissions work →",
+                                                          style: TextStyle(
+                                                              fontSize: AppSize.size_13,
+                                                              fontFamily: 'Satoshi',
+                                                              fontWeight: FontWeight.w700,
+                                                              color: AppColors.purple,
+                                                              height: 1
+                                                          ),
+                                                          textAlign: TextAlign.left,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                )
+                                              ),
+                                            ),
+
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+
                                   ],
                                 ),
                               ),
@@ -308,10 +589,15 @@ class _State extends State<VenueScreen> {
                                               if(validation(context))
                                               {
                                                 if (widget.reviewMode) {
+                                                  await _fetchCommission(cityController.text);
+                                                  if (!mounted || _commissionPct == null || _commissionLoading) return;
                                                   await _saveDraft();
-                                                  if (mounted) Navigator.pop(context, true);
+                                                  Navigator.pop(context, true);
                                                 } else {
+                                                  // Persist and refresh the commission in the background so the
+                                                  // next onboarding page opens without waiting for the network.
                                                   unawaited(_saveDraft());
+                                                  unawaited(_fetchCommission(cityController.text));
                                                   CommonUtilities.NavigateWithPush(context, CustomerPlacesOffer());
                                                 }
                                               }else{}
@@ -617,6 +903,7 @@ class _State extends State<VenueScreen> {
             _pincodeError = false;
           }
         });
+        if (city.isNotEmpty) _fetchCommission(city);
       }
     } catch (e) {
       CommonUtilities.showLog("Place details error: $e");
@@ -684,6 +971,9 @@ class _State extends State<VenueScreen> {
             stateController.text = place.administrativeArea!;
           }
         });
+        if (place.locality?.isNotEmpty == true) {
+          _fetchCommission(place.locality!);
+        }
         CommonUtilities.showLog(
             "Reverse geocode: ${place.locality}, ${place.administrativeArea}, ${place.postalCode}");
       }
@@ -1329,6 +1619,7 @@ class _State extends State<VenueScreen> {
             _pincodeError = false;
           }
         });
+        if (city.isNotEmpty) _fetchCommission(city);
       } else {
         setState(() {
           _pincodeError = true;
@@ -1344,6 +1635,89 @@ class _State extends State<VenueScreen> {
       setState(() => _pincodeError = true);
       CommonUtilities.createSnackBarLong(context, "Incorrect pin code. Please enter a valid 6-digit pin code.");
     }
+  }
+
+  // ─── Commission info popup ─────────────────────────────────────────────────
+
+  static const String _commissionInfoText = '''
+How Commission Works
+
+ACTIV charges a small commission on each booking made at your venue through our platform. This helps us maintain and grow the services we offer to you and your customers.
+
+What is Commission?
+Commission is a percentage of the booking amount that ACTIV retains as a fee for providing the platform, payment processing, customer support, and marketing services.
+
+How is it Calculated?
+Example: If a customer books your venue for ₹500 and the commission rate is 12%, ACTIV retains ₹60 and you receive ₹440.
+
+When Do I Get Paid?
+Earnings are credited to your registered bank account within 3–5 business days after a booking is completed and confirmed.
+
+City-Based Rates
+Commission rates may vary by city based on operational costs, demand levels, and local market conditions. Your rate is determined at the time of venue registration and is shown clearly during onboarding.
+
+Transparency
+You will always see the exact commission rate and your estimated net earnings before confirming your listing. This rate is locked in for your venue and will only change with prior written notice from ACTIV.
+
+GST & Taxes
+All applicable taxes are calculated on top of the booking amount as per government regulations and are displayed separately to the customer.
+
+For any queries regarding commission or payouts, please reach out to ACTIV support through the Help & Support section in the app.
+''';
+
+  void _showCommissionInfoDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'How Commission Works',
+                      style: TextStyle(
+                        fontSize: AppSize.size_16,
+                        fontFamily: 'Satoshi',
+                        color: AppColors.darkBlack,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                    color: AppColors.darkBlack,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _commissionInfoText.trim(),
+                  style: const TextStyle(
+                    fontSize: AppSize.size_14,
+                    fontFamily: 'Satoshi',
+                    color: AppColors.darkBlack,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   bool validation(BuildContext context) {

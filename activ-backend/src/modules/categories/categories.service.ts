@@ -62,7 +62,7 @@ export class CategoriesService {
       name: category.name,
       description: category.description,
       icon: null,
-      imageUrl: null,
+      imageUrl: category.image_url ?? null,
       type: fromActivityType(activity?.type),
       isActive: category.status === PartnerVenueServiceStatus.APPROVED,
       order: category.sort_order,
@@ -84,6 +84,7 @@ export class CategoriesService {
         slug,
         name: dto.name,
         description: dto.description,
+        image_url: dto.imageUrl === '' ? null : dto.imageUrl,
         sort_order: dto.order ?? 0,
         status: dto.isActive === false
           ? PartnerVenueServiceStatus.ARCHIVED
@@ -190,6 +191,7 @@ export class CategoriesService {
         name,
         slug,
         description: dto.description,
+        image_url: dto.imageUrl === '' ? null : dto.imageUrl,
         sort_order: dto.order,
         status,
         updated_at: new Date(),

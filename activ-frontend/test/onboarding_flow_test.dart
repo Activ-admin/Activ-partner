@@ -1649,7 +1649,7 @@ void main() {
     expect(find.text('+91 98-0123-4567'), findsOneWidget);
     expect(find.text('+91 98-7654-3210'), findsOneWidget);
     expect(find.text('Sports Arena Complex'), findsOneWidget);
-    expect(find.text("ACTIV's Commission Structure"), findsNothing);
+    expect(find.text('12%'), findsOneWidget);
     expect(find.text('Your earnings'), findsNothing);
     expect(find.text('Net amount'), findsNothing);
     expect(find.text('88'), findsNothing);
@@ -1660,7 +1660,11 @@ void main() {
     expect(find.text('10/10'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await capture(tester, 'venue-review-430x2342');
-    expect(find.text('Learn more about how commissions work'), findsNothing);
+    await tester.tap(find.text('Learn more about how commissions work'));
+    await tester.pumpAndSettle();
+    expect(find.text('Commission Structure'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(find.byType(ReviewSignAgreement), findsOneWidget);
@@ -1699,7 +1703,6 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator)).pop(true);
     await tester.pumpAndSettle();
     expect(find.text('Updated Partner'), findsOneWidget);
-    expect(update?.containsKey('commission'), isFalse);
     expect(update?['venuePhone'], '9876543210');
     expect(update?['name'], 'Sports Arena Complex');
     expect(update?['address'], 'Vijay Nagar, Indore, Madhya Pradesh');
@@ -1707,17 +1710,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('venue review ignores cached commission and skips city rate lookup', (tester) async {
-    seedVenueReview(commission: '12');
-    final requests = <Uri>[];
-    final client = MockClient((request) async {
-      requests.add(request.url);
-      return http.Response('{}', 500);
+  testWidgets('commission request failure does not invent a rate and supports retry', (tester) async {
+    seedVenueReview();
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return calls == 1
+          ? http.Response('{}', 500)
+          : http.Response(
+              jsonEncode({
+                'data': {'commissionPercentage': 12}
+              }),
+              200);
     });
     await showScreen(tester, testVenueReview(client), size: const Size(430, 2342));
-    expect(find.text('Free Parking'), findsOneWidget);
-    expect(find.text('12%'), findsNothing);
-    expect(requests.where((url) => url.path.contains('commission')), isEmpty);
+    expect(find.text('10%'), findsNothing);
+    expect(find.text('Unable to refresh the rate.'), findsOneWidget);
+    await tester.tap(find.text('Unable to refresh the rate.'));
+    await tester.pumpAndSettle();
+    expect(find.text('12%'), findsOneWidget);
+    expect(find.text('88'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('venue review fits small and wide layouts with large text', (tester) async {
@@ -2615,7 +2628,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('venue address skips city commission lookup and hides the old card', (tester) async {
+  testWidgets('venue commission uses city and state and shows the admin 5 percent rate', (tester) async {
     SharedPreferences.setMockInitialValues({
       'venue_details': jsonEncode({'venue_city': 'Mumbai', 'venue_state': 'Maharashtra'}),
     });
@@ -2624,11 +2637,60 @@ void main() {
       requests.add(request);
       return http.Response(jsonEncode({'data': {'commissionPercentage': 5}}), 200);
     })));
-    expect(requests.where((r) => r.url.path.contains('commission')), isEmpty);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -1600));
+    expect(requests.single.url.path, endsWith('/commissions/city/Mumbai'));
+    expect(requests.single.url.queryParameters['state'], 'Maharashtra');
+    await tester.scrollUntilVisible(find.text("Activ's Commission Structure"), 300, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    expect(find.text('5%'), findsOneWidget);
+    expect(find.text('10%'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('venue commission failures show retry instead of a static rate', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'venue_details': jsonEncode({'venue_city': 'Mumbai', 'venue_state': 'Maharashtra'}),
+    });
+    var calls = 0;
+    await showScreen(tester, VenueScreen(client: MockClient((request) async {
+      calls++;
+      return calls == 1 ? http.Response('{}', 503)
+          : http.Response(jsonEncode({'data': {'commissionPercentage': 5}}), 200);
+    })));
+    await tester.scrollUntilVisible(find.text('Unable to load the commission rate.'), 300, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    expect(find.text('10%'), findsNothing);
+    expect(find.text('Unable to load the commission rate.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Unable to load the commission rate.'));
+    await tester.tap(find.text('Unable to load the commission rate.'));
     await tester.pumpAndSettle();
-    expect(find.text("Activ's Commission Structure"), findsNothing);
-    expect(find.text('Learn more about how commissions work \u2192'), findsNothing);
+    expect(find.text('5%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('venue commission ignores responses for an old state', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'venue_details': jsonEncode({'venue_city': 'Mumbai', 'venue_state': 'Maharashtra'}),
+    });
+    final stale = Completer<http.Response>();
+    final requests = <http.Request>[];
+    await tester.pumpWidget(MaterialApp(home: VenueScreen(client: MockClient((request) {
+      requests.add(request);
+      return requests.length == 1 ? stale.future
+          : Future.value(http.Response(jsonEncode({'data': {'commissionPercentage': 5.25}}), 200));
+    }))));
+    await tester.pump();
+    await tester.pump();
+    final stateField = find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.hintText == 'Select State');
+    await tester.scrollUntilVisible(stateField, 300, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    tester.widget<TextField>(stateField).controller!.text = 'Gujarat';
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(requests.last.url.queryParameters['state'], 'Gujarat');
+    await tester.scrollUntilVisible(find.text("Activ's Commission Structure"), 100, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    expect(find.text('5.25%'), findsOneWidget);
+    stale.complete(http.Response(jsonEncode({'data': {'commissionPercentage': 10}}), 200));
+    await tester.pumpAndSettle();
+    expect(find.text('5.25%'), findsOneWidget);
+    expect(find.text('10%'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('venue Back from root opens profile and saves partial draft', (tester) async {
