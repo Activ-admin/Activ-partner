@@ -862,12 +862,12 @@ class _State extends State<ListActivityTypeScreen> {
                 .map((item) => {
                       "id": item.id,
                       "title": item.title,
+                      "imageUrl": item.image,
                       "description": item.description
                     })
                 .toList();
             final jsonString = jsonEncode(selectedCategories);
             await SharedPreference.addStringToSF("operate_value", jsonString);
-            CommonUtilities.showLog("Saved operate_value => $jsonString");
             if (!mounted) return;
             setState(() {});
           },

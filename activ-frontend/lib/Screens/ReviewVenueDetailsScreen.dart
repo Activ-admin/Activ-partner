@@ -530,8 +530,6 @@ class _State extends State<ReviewVenueDetailsScreen> {
             ]),
       onEdit: () => _editSection(CustomerPlacesOffer(reviewMode: true)));
 
-  String _activityImage(String title) => activityLogoAsset(title);
-
   String _activityDescription(Map<String, dynamic> activity) {
     for (final q in questions) {
       final matches = (q['categoryId'] != null &&
@@ -575,11 +573,13 @@ class _State extends State<ReviewVenueDetailsScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Image.asset(
-                    _activityImage(activity['title']?.toString() ?? ''),
-                    width: compact ? 44 : 56,
-                    height: compact ? 44 : 56,
-                    fit: BoxFit.contain),
+                SizedBox.square(
+                  dimension: compact ? 44 : 56,
+                  child: categoryArtwork(
+                    activity['title']?.toString() ?? '',
+                    activity['imageUrl']?.toString() ?? '',
+                  ),
+                ),
                 const SizedBox(width: 14),
                 Expanded(child: details),
                 const SizedBox(width: 8),

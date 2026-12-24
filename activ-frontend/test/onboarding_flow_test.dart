@@ -1632,6 +1632,23 @@ void main() {
 
   Widget testVenueReview(http.Client client) => ReviewVenueDetailsScreen(client: client, mapBuilder: (position) => ColoredBox(color: const Color(0xFFE7EEF0), child: Center(child: Text('Venue location: ${position.latitude}, ${position.longitude}'))));
 
+  testWidgets('selected category logo carries from step 6 to step 10', (tester) async {
+    const url = 'https://example.com/custom-logo.jpg';
+    final client = MockClient((_) async => http.Response(jsonEncode({
+      'data': [
+        {'id': 'custom', 'name': 'Custom sport', 'imageUrl': url, 'isActive': true}
+      ]
+    }), 200));
+    await showScreen(tester, ListActivityTypeScreen(client: client));
+    expect(find.image(const NetworkImage(url)), findsOneWidget);
+    await tester.tap(find.text('Custom sport'));
+    await tester.pumpAndSettle();
+    await showScreen(tester, testVenueReview(client), size: const Size(390, 2200));
+    expect(find.text('10/10'), findsOneWidget);
+    expect(find.text('Custom sport'), findsOneWidget);
+    expect(find.image(const NetworkImage(url)), findsOneWidget);
+  });
+
   testWidgets('venue review always shows partner and distinct venue contact details', (tester) async {
     seedVenueReview();
     await showScreen(

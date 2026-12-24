@@ -34,6 +34,7 @@ Future<void> restoreVenueOnboardingDraft(Map<String, dynamic> venue) async {
         .map((category) => {
               'id': category['id'],
               'title': category['name'],
+              'imageUrl': category['imageUrl'],
               'description': category['description'],
             })
         .toList();
