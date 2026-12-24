@@ -515,6 +515,9 @@ void main() {
           jsonEncode({
             'data': [
               {
+                'categories': [
+                  {'id': 'custom', 'name': 'Padel', 'imageUrl': 'https://example.com/padel.png'},
+                ],
                 'services': [
                   {'id': 'tennis', 'categoryId': 'tennis', 'name': 'Tennis', 'status': 'approved'},
                   {
@@ -531,7 +534,7 @@ void main() {
                       }
                     ]
                   },
-                  {'id': 'draft', 'name': 'Draft Activity', 'status': 'draft'},
+                  {'id': 'draft', 'categoryId': 'custom', 'name': 'Draft Activity', 'status': 'draft'},
                 ],
               }
             ]
@@ -543,6 +546,8 @@ void main() {
     expect(find.text('Badminton'), findsOneWidget);
     expect(find.text('Tennis'), findsOneWidget);
     expect(find.text('Draft Activity'), findsOneWidget);
+    expect(find.image(const NetworkImage('https://example.com/padel.png')), findsOneWidget);
+    expect(find.image(const AssetImage('assets/activities/tennis.png')), findsOneWidget);
     expect(tester.getTopLeft(find.text('Badminton')).dy, lessThan(tester.getTopLeft(find.text('Tennis')).dy));
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);

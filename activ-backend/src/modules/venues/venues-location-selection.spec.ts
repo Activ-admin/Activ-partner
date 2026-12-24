@@ -81,7 +81,8 @@ describe('venue location rates and selected categories', () => {
 
   it('keeps archived activities separate from selectable admin services and partner details', async () => {
     const activity = (id: string, status: string) => ({
-      id, status, service_category_id: id, partner_service_categories: { id, name: id },
+      id, status, service_category_id: id,
+      partner_service_categories: { id, name: id, image_url: 'https://example.com/sport.png' },
       partner_venue_images: [], partner_service_amenities: [],
     });
     const reader = Object.assign(Object.create(VenuesService.prototype), {
@@ -95,6 +96,7 @@ describe('venue location rates and selected categories', () => {
       }) } },
     });
     const result = await reader.findOne(venue.id);
+    expect(result.categories[0].imageUrl).toBe('https://example.com/sport.png');
     expect(result.categories.map((category) => category.id)).toEqual(['volleyball']);
     expect(result.services.map((activity) => activity.categoryId)).toEqual(['volleyball']);
     expect(result.archivedServices).toBeUndefined();

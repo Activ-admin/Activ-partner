@@ -138,7 +138,8 @@ class _State extends State<VenueActivityListScreen> {
             'operate_value': {
               'id': categoryId,
               'title': title,
-              'categoryName': category?['name']
+              'categoryName': category?['name'],
+              'categoryImageUrl': category?['imageUrl'],
             },
             'activity_status': 'true',
             'description': service['description'] ?? '',
@@ -639,18 +640,13 @@ class _State extends State<VenueActivityListScreen> {
       'In Review' => const Color(0xFFDC9300),
       _ => purple,
     };
-    final cover = activity.images
-        .whereType<Map>()
-        .where((i) => i['coverPhoto'] == true)
-        .firstOrNull;
-    final first = activity.images.whereType<Map>().firstOrNull;
-    final url = (cover?['url'] ?? first?['url'])?.toString();
     final bookings = num.tryParse(info['bookings']?.toString() ?? '') ?? 0;
     final earnings = num.tryParse(info['earnings']?.toString() ?? '') ?? 0;
-    final fallback = Image.asset(
-        activityLogoAsset(activity.title,
-            category: activity.operateValue['categoryName']?.toString()),
-        fit: BoxFit.contain);
+    final categoryName = activity.operateValue['categoryName']?.toString().trim() ?? '';
+    final logo = categoryArtwork(
+      categoryName.isEmpty ? activity.title : categoryName,
+      activity.operateValue['categoryImageUrl']?.toString() ?? '',
+    );
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -688,7 +684,7 @@ class _State extends State<VenueActivityListScreen> {
                       padding: const EdgeInsets.all(14),
                       child: Center(
                           child: SizedBox(
-                              width: 52, height: 52, child: fallback)))),
+                              width: 52, height: 52, child: logo)))),
               const SizedBox(width: 12),
               Expanded(
                   child: Column(

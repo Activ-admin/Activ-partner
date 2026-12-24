@@ -1939,6 +1939,7 @@ export class VenuesService {
         .map((service) => ({
           id: service.partner_service_categories.id,
           name: service.partner_service_categories.name,
+          imageUrl: service.partner_service_categories.image_url,
           description: service.partner_service_categories.description,
         })) as Category[],
       name: profile?.display_name || venue.name,
