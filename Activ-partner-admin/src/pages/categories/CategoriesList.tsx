@@ -66,6 +66,8 @@ export const CategoriesList: React.FC = () => {
     mutationFn: (id: string) => categoriesApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['categories-active'] });
+      queryClient.invalidateQueries({ queryKey: ['venue-filter-categories'] });
       success('Category deleted');
       setDeleteId(null);
     },
@@ -315,7 +317,7 @@ export const CategoriesList: React.FC = () => {
       <ConfirmDialog
         open={!!deleteId}
         title="Delete Category"
-        message="Are you sure you want to delete this category? This action cannot be undone."
+        message="Remove this category from the catalogue and new selections? Existing venue activities and bookings will be preserved. This action cannot be undone."
         confirmLabel="Delete"
         variant="danger"
         onConfirm={() => deleteId && deleteMutation.mutate(deleteId)}

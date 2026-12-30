@@ -73,6 +73,7 @@ export async function seedCategories(prisma: PrismaClient) {
       },
     );
 
+    if (existingCategory?.deleted_at) continue;
     await prisma.partner_service_categories.upsert({
       where: { slug },
       create: {

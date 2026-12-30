@@ -110,7 +110,7 @@ export class CategoriesService {
 
   async findAll(pagination: PaginationDto, activeOnly = false) {
     const fetcher = async () => {
-      const where: any = {};
+      const where: Prisma.partner_service_categoriesWhereInput = { deleted_at: null };
       if (activeOnly) where.status = PartnerVenueServiceStatus.APPROVED;
       if (pagination.search) {
         where.name = { contains: pagination.search, mode: 'insensitive' };
@@ -166,7 +166,7 @@ export class CategoriesService {
   }
 
   async findOne(id: string) {
-    const category = await this.prisma.partner_service_categories.findUnique({ where: { id } });
+    const category = await this.prisma.partner_service_categories.findUnique({ where: { id, deleted_at: null } });
     if (!category) throw new NotFoundException(`Category with id ${id} not found`);
     const activity = await this.prisma.activities.findFirst({
       where: { sport_code: category.slug },
@@ -175,7 +175,7 @@ export class CategoriesService {
   }
 
   async update(id: string, dto: UpdateCategoryDto) {
-    const current = await this.prisma.partner_service_categories.findUnique({ where: { id } });
+    const current = await this.prisma.partner_service_categories.findUnique({ where: { id, deleted_at: null } });
     if (!current) throw new NotFoundException(`Category with id ${id} not found`);
 
     const name = dto.name ?? current.name;
@@ -187,7 +187,7 @@ export class CategoriesService {
         : PartnerVenueServiceStatus.ARCHIVED;
 
     const category = await this.prisma.partner_service_categories.update({
-      where: { id },
+      where: { id, deleted_at: null },
       data: {
         name,
         slug,
@@ -229,19 +229,19 @@ export class CategoriesService {
   }
 
   async remove(id: string): Promise<void> {
-    try {
-      await this.prisma.partner_service_categories.delete({ where: { id } });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2003') {
-          throw new ConflictException('This category is still in use. Choose Disable to hide it from new selections.');
-        }
-        if (error.code === 'P2025') {
-          throw new NotFoundException(`Category with id ${id} not found`);
-        }
-      }
-      throw error;
-    }
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const [category] = await tx.partner_service_categories.updateManyAndReturn({
+        where: { id, deleted_at: null },
+        data: { deleted_at: now, updated_at: now, status: PartnerVenueServiceStatus.ARCHIVED },
+        select: { slug: true, name: true },
+      });
+      if (!category) throw new NotFoundException(`Category with id ${id} not found`);
+      await tx.activities.updateMany({
+        where: { sport_code: category.slug, name: category.name },
+        data: { status: CatalogueStatus.ARCHIVED },
+      });
+    });
     await this.cache?.invalidateTags('categories');
   }
 

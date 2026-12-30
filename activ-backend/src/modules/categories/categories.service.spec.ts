@@ -1,40 +1,70 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client';
+import { NotFoundException } from '@nestjs/common';
+import { QuestionsService } from '../questions/questions.service';
 import { CategoriesService } from './categories.service';
 import { CategoryType } from '../../common/enums/category-type.enum';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
 describe('category deletion', () => {
-  const remove = jest.fn();
+  const archive = jest.fn();
+  const updateMany = jest.fn();
+  const tx = {
+    partner_service_categories: { updateManyAndReturn: archive },
+    activities: { updateMany },
+  };
   const invalidateTags = jest.fn();
   const service = new CategoriesService(
-    { partner_service_categories: { delete: remove } } as any,
+    { $transaction: (run: (client: typeof tx) => unknown) => run(tx) } as any,
     { invalidateTags } as any,
   );
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('deletes an unused category and refreshes the catalogue', async () => {
-    await service.remove('unused');
-    expect(remove).toHaveBeenCalledWith({ where: { id: 'unused' } });
+  it('archives only the catalogue pair without touching venue records', async () => {
+    archive.mockResolvedValueOnce([{ slug: 'court', name: 'Court' }]);
+    await service.remove('category');
+    expect(archive).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'category', deleted_at: null },
+      data: { deleted_at: expect.any(Date), updated_at: expect.any(Date), status: 'ARCHIVED' },
+    }));
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { sport_code: 'court', name: 'Court' }, data: { status: 'ARCHIVED' },
+    });
     expect(invalidateTags).toHaveBeenCalledWith('categories');
   });
 
-  it.each([
-    ['P2003', ConflictException],
-    ['P2025', NotFoundException],
-  ] as const)('handles %s without invalidating the catalogue', async (code, expected) => {
-    remove.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('Rejected', {
-      code, clientVersion: 'test',
-    }));
-    await expect(service.remove('category')).rejects.toBeInstanceOf(expected);
+  it('rejects repeated deletion', async () => {
+    archive.mockResolvedValueOnce([]);
+    await expect(service.remove('category')).rejects.toBeInstanceOf(NotFoundException);
+    expect(updateMany).not.toHaveBeenCalled();
     expect(invalidateTags).not.toHaveBeenCalled();
   });
 
   it('propagates unrelated database failures', async () => {
     const failure = new Error('Unavailable');
-    remove.mockRejectedValueOnce(failure);
+    archive.mockRejectedValueOnce(failure);
     await expect(service.remove('category')).rejects.toBe(failure);
+  });
+
+  it('excludes deleted categories from both lists, counts, edits and question assignments', async () => {
+    const categories = {
+      findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0),
+      findUnique: jest.fn().mockResolvedValue(null),
+    };
+    const db = { partner_service_categories: categories, activities: { findMany: async () => [] } } as any;
+    const catalogue = new CategoriesService(db);
+    await catalogue.findAll(new PaginationDto());
+    await catalogue.findAllActive();
+    for (const query of [categories.findMany, categories.count]) {
+      expect(query.mock.calls.map(([args]) => args.where)).toEqual([
+        { deleted_at: null }, { deleted_at: null, status: 'APPROVED' },
+      ]);
+    }
+    await expect(catalogue.toggleStatus('gone')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(catalogue.update('gone', { isActive: true })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(new QuestionsService(db).create({ categoryId: 'gone' } as any)).rejects.toBeInstanceOf(NotFoundException);
+    for (const [args] of categories.findUnique.mock.calls) {
+      expect(args.where).toEqual({ id: 'gone', deleted_at: null });
+    }
   });
 });
 

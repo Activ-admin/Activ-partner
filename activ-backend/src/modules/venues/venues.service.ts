@@ -237,7 +237,7 @@ export class VenuesService {
           : {}),
       }),
       this.prisma.partner_service_categories.findMany({
-        where: { id: { in: categoryIds }, status: "APPROVED" },
+        where: { id: { in: categoryIds }, status: "APPROVED", deleted_at: null },
         orderBy: { sort_order: "asc" },
       }),
     ]);
@@ -2712,7 +2712,7 @@ export class VenuesService {
         partner_venue_services: currentServices,
       } }),
       addedIds.length ? this.prisma.partner_service_categories.findMany({
-        where: { id: { in: addedIds }, status: "APPROVED" },
+        where: { id: { in: addedIds }, status: "APPROVED", deleted_at: null },
         select: { id: true, name: true },
       }) : [],
       addedIds.length ? this.prisma.partner_amenity_catalog.findMany({
@@ -2912,7 +2912,7 @@ export class VenuesService {
           throw new BadRequestException("At least one categoryId is required");
         }
         const categories = await tx.partner_service_categories.findMany({
-          where: { id: { in: categoryIds }, status: "APPROVED" },
+          where: { id: { in: categoryIds }, status: "APPROVED", deleted_at: null },
         });
         if (categories.length !== new Set(categoryIds).size)
           throw new BadRequestException("Invalid categories");
@@ -3533,10 +3533,10 @@ export class VenuesService {
     if (!service) {
       const category = categoryId
         ? await this.prisma.partner_service_categories.findUnique({
-            where: { id: categoryId },
+            where: { id: categoryId, status: "APPROVED", deleted_at: null },
           })
         : await this.prisma.partner_service_categories.findFirst({
-            where: { name: { equals: serviceName, mode: "insensitive" } },
+            where: { name: { equals: serviceName, mode: "insensitive" }, status: "APPROVED", deleted_at: null },
           });
       if (!category) {
         throw new BadRequestException(
@@ -3792,6 +3792,7 @@ export class VenuesService {
           ? { id: serviceDto.categoryId }
           : { name: { equals: serviceDto.name, mode: "insensitive" } }),
         status: "APPROVED",
+        deleted_at: null,
       },
     });
     if (!category)
@@ -5175,7 +5176,7 @@ export class VenuesService {
         "Activities can only be added to an approved venue",
       );
     const category = await this.prisma.partner_service_categories.findFirst({
-      where: { id: dto.categoryId, status: "APPROVED" },
+      where: { id: dto.categoryId, status: "APPROVED", deleted_at: null },
     });
     if (!category) throw new NotFoundException("Category not found");
     let record = await this.prisma.partner_venue_services.findFirst({

@@ -42,6 +42,15 @@ describe('venue creation retries', () => {
     });
   });
 
+  it('rejects a deleted category submitted from a stale selection', async () => {
+    prisma.partner_service_categories.findMany.mockResolvedValueOnce([]);
+    await expect(service.create(input, 'partner-1')).rejects.toThrow('Invalid or inactive categoryIds');
+    expect(prisma.partner_service_categories.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: { in: input.categoryIds }, status: 'APPROVED', deleted_at: null },
+    }));
+    expect(tx.venues.create).not.toHaveBeenCalled();
+  });
+
   it('concurrent creation requests return the same venue ID', async () => {
     const [first, second] = await Promise.all([service.create(input, 'partner-1'), service.create(input, 'partner-1')]);
     expect(first.id).toBe(second.id);

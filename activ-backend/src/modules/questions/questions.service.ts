@@ -46,7 +46,17 @@ export class QuestionsService {
     };
   }
 
+  private async checkCategory(categoryId?: string | null) {
+    if (!categoryId) return;
+    const category = await this.prisma.partner_service_categories.findUnique({
+      where: { id: categoryId, deleted_at: null },
+      select: { id: true },
+    });
+    if (!category) throw new NotFoundException("Category not found");
+  }
+
   async create(dto: CreateQuestionDto) {
+    await this.checkCategory(dto.categoryId);
     const question = await this.prisma.partner_service_questions.create({
       data: {
         id: randomUUID(),
@@ -132,7 +142,8 @@ export class QuestionsService {
   }
 
   async update(id: string, dto: UpdateQuestionDto) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    if (dto.categoryId !== current.categoryId) await this.checkCategory(dto.categoryId);
     const question = await this.prisma.partner_service_questions.update({
       where: { id },
       data: {

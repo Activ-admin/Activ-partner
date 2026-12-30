@@ -51,7 +51,7 @@ export class AdminSearchService {
         orderBy: { created_at: 'desc' }, take: 5,
       }),
       this.prisma.partner_service_categories.findMany({
-        where: { OR: [{ name: match }, { description: match }] },
+        where: { deleted_at: null, OR: [{ name: match }, { description: match }] },
         select: { id: true, name: true, description: true },
         orderBy: { name: 'asc' }, take: 5,
       }),

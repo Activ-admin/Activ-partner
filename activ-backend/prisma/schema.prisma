@@ -613,6 +613,7 @@ model partner_gst_verification_requests {
 }
 
 model partner_service_categories {
+  deleted_at                  DateTime?                     @db.Timestamptz(3)
   partner_venue_availability  partner_venue_availability[]
   id                          String                       @id @db.Uuid
   slug                        String                       @unique
