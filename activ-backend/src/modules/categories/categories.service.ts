@@ -5,6 +5,7 @@ import {
   ActivityType,
   CatalogueStatus,
   PartnerVenueServiceStatus,
+  Prisma,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CACHE_TTL_SECONDS } from '../../common/redis/redis-cache.keys';
@@ -228,8 +229,19 @@ export class CategoriesService {
   }
 
   async remove(id: string): Promise<void> {
-    await this.findOne(id);
-    await this.prisma.partner_service_categories.delete({ where: { id } });
+    try {
+      await this.prisma.partner_service_categories.delete({ where: { id } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2003') {
+          throw new ConflictException('This category is still in use. Choose Disable to hide it from new selections.');
+        }
+        if (error.code === 'P2025') {
+          throw new NotFoundException(`Category with id ${id} not found`);
+        }
+      }
+      throw error;
+    }
     await this.cache?.invalidateTags('categories');
   }
 
