@@ -98,7 +98,7 @@ it('category type dropdown stays bounded and its pinned submit button saves the 
   fireEvent.click(save);
   await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({
     name: 'Swimming', type: 'court_booking',
-  }), null));
+  }), null, false));
 });
 
 it('question category dropdown and pinned footer preserve the submitted category', async () => {
