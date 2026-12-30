@@ -80,7 +80,7 @@ export class PayoutsService {
     const { items: [row] } = await this.history(partnerId, query, id);
     if (!row) throw new NotFoundException("Payout not found.");
 
-    const gross = row.amount + row.commission;
+    const gross = row.grossBookingAmount ?? row.amount + row.commission;
     return renderStatement({
       status: row.status,
       payoutDate: row.payoutDate,
@@ -130,6 +130,21 @@ export class PayoutsService {
             ELSE 'pending' END status,
           batch.status raw_status, batch.eligibility_at expected_at,
           batch.hold_reason,
+          batch.cycle_date settlement_cycle,
+          batch.provider,
+          batch.finalization_cutoff_at,
+          batch.finalized_at,
+          batch.closing_evidence,
+          attempt.provider_payload->>'mode' transfer_mode,
+          COALESCE((SELECT sum((entry.policy_snapshot #>> '{financial,partnerNetBasePaise}')::bigint)
+            FROM settlement_allocations allocation
+            JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
+            WHERE allocation.batch_id = batch.id), batch.amount_paise)::bigint gross_booking_amount_paise,
+          COALESCE((SELECT sum((entry.policy_snapshot #>> '{financial,discount,amountPaise}')::bigint)
+            FROM settlement_allocations allocation
+            JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
+            WHERE allocation.batch_id = batch.id), 0)::bigint discount_paise,
+          batch.eligibility_at recorded_at,
           (SELECT count(DISTINCT allocation.booking_id)::int
             FROM settlement_allocations allocation
             WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) allocated_booking_count,
@@ -142,9 +157,9 @@ export class PayoutsService {
             LEFT JOIN partner_venue_legal_documents legal ON legal.venue_id = allocation.venue_id
             WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) venue_gst_registered,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) payout_at,
+            WHERE entry.source_event_key = 'payout_completed:' || attempt.id::text) payout_at,
           (SELECT entry.occurred_at FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout-reversed:' || attempt.id::text) reversal_at,
+            WHERE entry.source_event_key = 'payout_reversed:' || attempt.id::text) reversal_at,
           attempt.provider_reference, attempt.bank_utr, attempt.error failure_reason,
           bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
           bank.account_holder_name, bank.ifsc_code, bank.status::text bank_status, bank.is_primary bank_is_primary,
@@ -163,8 +178,30 @@ export class PayoutsService {
               AND entry.event_type IN ('ENTITLEMENT_ADJUSTED', 'ADJUSTMENT_APPROVED')), 0)::bigint adjustments_paise,
           CASE WHEN batch.status = 'COMPLETED' AND EXISTS (
             SELECT 1 FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text
-          ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise
+            WHERE entry.source_event_key = 'payout_completed:' || attempt.id::text
+          ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'venueId', venue.id, 'venueName', venue.name,
+              'amountPaise', totals.amount_paise, 'bookingCount', totals.booking_count)
+            ORDER BY venue.name)
+            FROM (
+              SELECT allocation.venue_id, sum(allocation.amount_paise)::bigint amount_paise,
+                count(DISTINCT allocation.booking_id)::int booking_count
+              FROM settlement_allocations allocation
+              WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL
+              GROUP BY allocation.venue_id
+            ) totals JOIN venues venue ON venue.id = totals.venue_id), '[]'::jsonb) venue_breakdown,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'bookingId', allocation.booking_id,
+              'bookingReference', booking.booking_reference,
+              'venueId', allocation.venue_id,
+              'venueName', venue.name,
+              'amountPaise', allocation.amount_paise)
+            ORDER BY venue.name, booking.booking_reference, allocation.booking_id)
+            FROM settlement_allocations allocation
+            LEFT JOIN bookings booking ON booking.id = allocation.booking_id
+            LEFT JOIN venues venue ON venue.id = allocation.venue_id
+            WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL), '[]'::jsonb) booking_allocations
         FROM settlement_batches batch
         JOIN partner_bank_accounts bank ON bank.id = batch.bank_account_id
         LEFT JOIN LATERAL (SELECT * FROM payout_attempts
@@ -173,23 +210,33 @@ export class PayoutsService {
         SELECT payout.id, payout.partner_id, 'manual', payout.reference,
           payout.amount_paise, CASE payout.status
             WHEN 'SUCCESS' THEN 'success' WHEN 'FAILED' THEN 'failed' ELSE 'pending' END,
-          payout.status::text, payout.payout_date, NULL::text, 0, NULL::boolean,
+          payout.status::text, payout.payout_date, NULL::text, NULL::date,
+          NULL::text, NULL::timestamptz, NULL::timestamptz, NULL::jsonb, NULL::text,
+          payout.amount_paise, 0::bigint, payout.payout_date, 0, NULL::boolean,
           payout.payout_date, NULL::timestamptz, NULL::text, NULL::text,
           payout.failure_reason, bank.bank_name,
           COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
           bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
           0::bigint, 0::bigint, 0::bigint,
-          CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint
+          CASE WHEN payout.status = 'SUCCESS' THEN payout.amount_paise ELSE 0 END::bigint,
+          '[]'::jsonb, '[]'::jsonb
         FROM partner_payouts payout
         LEFT JOIN partner_bank_accounts bank ON bank.id = payout.bank_account_id
         UNION ALL
         SELECT b.id, v.partner_id, 'booking', b.booking_reference,
-          b.total_paise, 'pending', 'PENDING', b.created_at, NULL::text, 0,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerEntitlementPaise}')::bigint, b.total_paise),
+          'pending', 'PENDING', NULL::timestamptz, NULL::text, NULL::date,
+          NULL::text, NULL::timestamptz, NULL::timestamptz, NULL::jsonb, NULL::text,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerNetBasePaise}')::bigint, b.subtotal_paise),
+          COALESCE((b.financial_snapshot #>> '{financial,discount,amountPaise}')::bigint, 0),
+          b.created_at, 0,
           NULL::boolean,
           NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text, NULL::text,
           bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
           bank.account_holder_name, bank.ifsc_code, bank.status::text, bank.is_primary,
-          0::bigint, 0::bigint, 0::bigint, 0::bigint
+          COALESCE((b.financial_snapshot #>> '{financial,partnerCommission,amountPaise}')::bigint, 0),
+          COALESCE((b.financial_snapshot #>> '{gst,partnerCommission,totalPaise}')::bigint, 0),
+          0::bigint, 0::bigint, '[]'::jsonb, '[]'::jsonb
         FROM bookings b
         JOIN slots s ON s.id = b.slot_id
         JOIN facilities f ON f.id = s.facility_id
@@ -208,12 +255,48 @@ export class PayoutsService {
       )
       SELECT *, count(*) OVER() total_count FROM payout_records
       WHERE partner_id = ${partnerId}::uuid
+        AND source IN ('automated', 'manual')
         ${payoutId ? Prisma.sql`AND id = ${payoutId}::uuid AND source IN ('automated', 'manual')` : Prisma.empty}
-        ${start ? Prisma.sql`AND COALESCE(payout_at, expected_at) >= ${start}` : Prisma.empty}
-        ${end ? Prisma.sql`AND COALESCE(payout_at, expected_at) < ${end}` : Prisma.empty}
+        ${start ? Prisma.sql`AND COALESCE(payout_at, expected_at, recorded_at) >= ${start}` : Prisma.empty}
+        ${end ? Prisma.sql`AND COALESCE(payout_at, expected_at, recorded_at) < ${end}` : Prisma.empty}
         ${query.status && query.status !== "all" ? Prisma.sql`AND status = ${query.status}` : Prisma.empty}
-      ORDER BY COALESCE(payout_at, expected_at) DESC, id DESC
+      ORDER BY COALESCE(payout_at, expected_at, recorded_at) DESC, id DESC
       LIMIT ${limit} OFFSET ${(page - 1) * limit}`);
+    const upcomingRows = query.status && query.status !== "all" && query.status !== "pending"
+      ? []
+      : await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+        SELECT b.id, b.booking_reference, b.created_at, v.name venue_name,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerEntitlementPaise}')::bigint, b.total_paise) amount_paise,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerNetBasePaise}')::bigint, b.subtotal_paise) gross_booking_amount_paise,
+          COALESCE((b.financial_snapshot #>> '{financial,discount,amountPaise}')::bigint, 0) discount_paise,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerCommission,amountPaise}')::bigint, 0) commission_paise,
+          COALESCE((b.financial_snapshot #>> '{gst,partnerCommission,totalPaise}')::bigint, 0) commission_gst_paise
+        FROM bookings b
+        JOIN slots s ON s.id = b.slot_id
+        JOIN facilities f ON f.id = s.facility_id
+        JOIN venues v ON v.id = f.venue_id
+        JOIN LATERAL (
+          SELECT j.id FROM financial_journal_entries j
+          JOIN payments pay ON pay.id = j.payment_id AND pay.gateway_settled_at IS NOT NULL
+          WHERE j.booking_id = b.id AND j.event_type = 'PAYMENT_CAPTURED'
+            AND j.payout_eligible = true AND j.capture_at IS NOT NULL
+          ORDER BY j.created_at DESC LIMIT 1
+        ) capture ON true
+        WHERE v.partner_id = ${partnerId}::uuid
+          AND b.status IN ('CONFIRMED', 'COMPLETED')
+          AND EXISTS (SELECT 1 FROM partner_bank_accounts pba
+            WHERE pba.partner_id = v.partner_id AND pba.status = 'APPROVED'
+              AND pba.is_primary = true AND pba.beneficiary_approved_at IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.booking_id = b.id
+            AND r.status IN ('PENDING', 'PROCESSING', 'PROCESSED', 'EXCEPTION_REVIEW'))
+          AND NOT EXISTS (SELECT 1 FROM settlement_allocations allocation
+            WHERE allocation.booking_id = b.id AND allocation.recovered_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM financial_exceptions exception
+            WHERE exception.entity_type = 'booking' AND exception.entity_id = b.id::text
+              AND exception.category = 'FULL_DISCOUNT_CANCELLATION' AND exception.status = 'OPEN')
+          ${start ? Prisma.sql`AND b.created_at >= ${start}` : Prisma.empty}
+          ${end ? Prisma.sql`AND b.created_at < ${end}` : Prisma.empty}
+        ORDER BY b.created_at DESC, b.id DESC`);
     const total = Number(rows[0]?.total_count ?? 0);
     return {
       items: rows.map((row) => ({
@@ -221,19 +304,44 @@ export class PayoutsService {
         source: row.source,
         reference: row.reference,
         amount: Number(row.amount_paise) / 100,
+        discounts: Number(row.discount_paise ?? 0) / 100,
         commission: Number(row.commission_paise) / 100,
         commissionGst: Number(row.commission_gst_paise ?? 0) / 100,
         adjustments: Number(row.adjustments_paise) / 100,
         status: row.status,
         rawStatus: row.raw_status,
         holdReason: row.hold_reason,
+        provider: row.provider ?? null,
+        transferMode: row.transfer_mode ?? null,
+        isSimulated:
+          String(row.provider ?? "").toUpperCase() === "FAKE" ||
+          String(row.reference ?? "").toLowerCase().startsWith("fake:") ||
+          String(row.bank_utr ?? "").toUpperCase().startsWith("FAKE"),
+        isEstimatedUpcoming: row.source === "booking",
         allocatedBookingCount: Number(row.allocated_booking_count ?? 0),
+        includedVenueCount: Array.isArray(row.venue_breakdown)
+          ? row.venue_breakdown.length
+          : 0,
+        finalizationCutoffAt: row.finalization_cutoff_at ?? null,
+        finalizedAt: row.finalized_at ?? null,
+        closingEvidence: row.closing_evidence ?? null,
         isGstRegistered:
           row.venue_gst_registered == null
             ? null
             : Boolean(row.venue_gst_registered),
         settlementAmount: Number(row.amount_paise) / 100,
         creditedAmount: Number(row.credited_paise ?? 0) / 100,
+        grossBookingAmount:
+          row.gross_booking_amount_paise == null
+            ? (Number(row.amount_paise) + Number(row.commission_paise ?? 0)) / 100
+            : Number(row.gross_booking_amount_paise) / 100,
+        settlementCycle: row.settlement_cycle,
+        venueBreakdown: Array.isArray(row.venue_breakdown)
+          ? row.venue_breakdown
+          : [],
+        bookingAllocations: Array.isArray(row.booking_allocations)
+          ? row.booking_allocations
+          : [],
         expectedSettlementDate: row.expected_at,
         payoutDate: row.payout_at,
         payoutCompletionDate: row.payout_at,
@@ -248,6 +356,23 @@ export class PayoutsService {
         bankVerified: row.bank_status === "APPROVED",
         isPrimary: Boolean(row.bank_is_primary),
       })),
+      upcoming: {
+        totalAmount: upcomingRows.reduce((sum, row) => sum + Number(row.amount_paise), 0) / 100,
+        count: upcomingRows.length,
+        items: upcomingRows.map((row) => ({
+          id: row.id,
+          reference: row.booking_reference,
+          venueName: row.venue_name,
+          amount: Number(row.amount_paise) / 100,
+          grossBookingAmount: Number(row.gross_booking_amount_paise) / 100,
+          discounts: Number(row.discount_paise) / 100,
+          commission: Number(row.commission_paise) / 100,
+          commissionGst: Number(row.commission_gst_paise) / 100,
+          status: "pending",
+          isEstimatedUpcoming: true,
+          recordedAt: row.created_at,
+        })),
+      },
       total,
       page,
       limit,
@@ -365,7 +490,8 @@ export class PayoutsService {
         )
         SELECT l.id, l.allocated, v.public_reference venue, v.name venue_name,
           legal.gst_number, v.commission_percent, b.booking_reference, b.created_at,
-          b.total_paise, b.financial_snapshot, u.name customer, act.name activity,
+          COALESCE((b.financial_snapshot #>> '{financial,partnerNetBasePaise}')::bigint, b.subtotal_paise),
+          b.financial_snapshot, u.name customer, act.name activity,
           COALESCE((SELECT sum(r.amount_paise)::bigint FROM refunds r
             WHERE r.booking_id = b.id AND r.status = 'PROCESSED'),
             CASE WHEN payment.status = 'REFUNDED' THEN b.total_paise END) refunded,

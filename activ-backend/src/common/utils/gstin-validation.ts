@@ -11,3 +11,10 @@ export function isValidGstin(value: unknown): boolean {
   }
   return gstin[14] === alphabet[(36 - sum % 36) % 36];
 }
+
+/** Structural validation plus the GSTIN/state consistency rule. This does not
+ * perform an external registration lookup or imply official verification. */
+export function isValidGstinForState(value: unknown, stateCode: unknown): boolean {
+  if (!isValidGstin(value) || typeof value !== 'string' || typeof stateCode !== 'string') return false;
+  return value.trim().slice(0, 2) === stateCode.trim().padStart(2, '0');
+}

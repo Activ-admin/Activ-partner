@@ -7,10 +7,13 @@ const net = require("net");
 const { randomUUID } = require("crypto");
 const { Client } = require("pg");
 const root = path.resolve(__dirname, "..");
-const directory = fs.mkdtempSync(
-  path.join(os.tmpdir(), "activ-pg-integration-"),
-);
+const persistentRoot = process.env.ACTIV_PG_PERSISTENT_ROOT;
+const directory = persistentRoot
+  ? path.resolve(persistentRoot)
+  : fs.mkdtempSync(path.join(os.tmpdir(), "activ-pg-integration-"));
 const data = path.join(directory, "data");
+const persistent = Boolean(persistentRoot);
+const keepRunning = persistent && process.env.ACTIV_PG_KEEP_RUNNING !== "false";
 const binary = (name) =>
   path.join(
     process.env.PG_BIN ||
@@ -88,34 +91,30 @@ async function main() {
     throw new Error(
       "PostgreSQL binaries unavailable: set PG_BIN to a directory containing initdb and pg_ctl",
     );
-  const port = await new Promise((resolve) => {
+  const port = Number(process.env.ACTIV_PG_PERSISTENT_PORT) || await new Promise((resolve) => {
     const server = net.createServer();
     server.listen(0, "127.0.0.1", () => {
-      const port = server.address().port;
-      server.close(() => resolve(port));
+      const selectedPort = server.address().port;
+      server.close(() => resolve(selectedPort));
     });
   });
-  await run(binary("initdb"), [
-    "-D",
-    data,
-    "-U",
-    "activ_integration",
-    "--auth-local=trust",
-    "--auth-host=trust",
-    "--encoding=UTF8",
-    "--locale=C",
-  ]);
-  await control([
-    "-D",
-    data,
-    "-l",
-    path.join(directory, "postgres.log"),
-    "-o",
-    `-h 127.0.0.1 -p ${port}`,
-    "-w",
-    "start",
-  ]);
-  started = true;
+  const initialized = fs.existsSync(path.join(data, "PG_VERSION"));
+  if (!initialized) {
+    fs.mkdirSync(directory, { recursive: true });
+    await run(binary("initdb"), [
+      "-D", data, "-U", "activ_integration", "--auth-local=trust",
+      "--auth-host=trust", "--encoding=UTF8", "--locale=C",
+    ]);
+  }
+  const status = await new Promise((resolve) => {
+    const child = spawn(binary("pg_ctl"), ["-D", data, "status"], { stdio: "ignore" });
+    child.once("exit", (code) => resolve(code === 0));
+    child.once("error", () => resolve(false));
+  });
+  if (!status) {
+    await control(["-D", data, "-l", path.join(directory, "postgres.log"), "-o", `-h 127.0.0.1 -p ${port}`, "-w", "start"]);
+    started = true;
+  }
   const connectionString = `postgresql://activ_integration@127.0.0.1:${port}/activ_integration_test`;
   client = new Client({
     host: "127.0.0.1",
@@ -124,20 +123,23 @@ async function main() {
     database: "postgres",
   });
   await client.connect();
-  await client.query("CREATE DATABASE activ_integration_test");
+  const databaseName = process.env.ACTIV_PG_PERSISTENT_DATABASE || "activ_integration_test";
+  const databaseExists = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [databaseName]);
+  if (!databaseExists.rowCount) await client.query(`CREATE DATABASE ${databaseName}`);
   await client.end();
-  client = new Client({ connectionString });
+  const databaseConnectionString = connectionString.replace("/activ_integration_test", `/${databaseName}`);
+  client = new Client({ connectionString: databaseConnectionString });
   await client.connect();
   const env = {
     ...process.env,
     APP_ENV: "production",
     NODE_ENV: "test",
-    DATABASE_URL: connectionString,
-    DIRECT_URL: connectionString,
+    DATABASE_URL: databaseConnectionString,
+    DIRECT_URL: databaseConnectionString,
     DB_HOST: "127.0.0.1",
     DB_PORT: String(port),
     DB_SSL: "false",
-    ACTIV_PG_TEST_URL: connectionString,
+    ACTIV_PG_TEST_URL: databaseConnectionString,
     ACTIV_PG_TEST_MARKER: marker,
     JWT_SECRET: "isolated-http-test-secret",
     JWT_EXPIRY: "1h",
@@ -148,13 +150,37 @@ async function main() {
     MSG91_AUTHKEY: "isolated-msg91-auth-key",
     MSG91_OTP_TEMPLATE_ID: "abcdefabcdefabcdefabcdef",
     MSG91_TEAM_INVITE_TEMPLATE_ID: "fedcbafedcbafedcbafedcba",
-    // Keep legacy/non-GST scenarios deterministic. GST-specific tests opt in
-    // explicitly and restore this value when they finish.
-    FINANCIAL_GST_ENABLED: "false",
-    GST_TAX_JURISDICTION: "INTRA_STATE",
-    GST_RECIPIENT_CLASSIFICATION: "B2C",
-    GST_SUPPLIER_TAX_PROFILE_VERSION: "isolated-gst-disabled",
+    ...(persistent
+      ? {
+          FINANCIAL_GST_ENABLED: "true",
+          GST_SUPPLIER_TAX_PROFILE_VERSION: "activ-gst-v1",
+          DEMO_PAYMENT: "false",
+          FINANCIAL_WORKER_ENABLED: "false",
+          SETTLEMENT_PROVIDER: "DISABLED",
+          PAYOUT_AUTOMATION_ENABLED: "false",
+          PAYOUT_KILL_SWITCH: "true",
+          RAZORPAYX_MODE: "TEST",
+          MSG91_OTP_ENABLED: "false",
+          MSG91_AUTHKEY: "",
+          SMTP_HOST: "",
+          SMTP_USER: "",
+          SMTP_PASS: "",
+          FCM_ENABLED: "false",
+          WHATSAPP_ENABLED: "false",
+        }
+      : {
+          // Keep legacy/non-GST scenarios deterministic. GST-specific tests opt in
+          // explicitly and restore this value when they finish.
+          FINANCIAL_GST_ENABLED: "false",
+          GST_TAX_JURISDICTION: "INTRA_STATE",
+          GST_RECIPIENT_CLASSIFICATION: "B2C",
+          GST_SUPPLIER_TAX_PROFILE_VERSION: "isolated-gst-disabled",
+        }),
   };
+  if (persistent) {
+    delete env.GST_TAX_JURISDICTION;
+    delete env.GST_RECIPIENT_CLASSIFICATION;
+  }
   const prisma = (args) =>
     run(
       process.execPath,
@@ -166,6 +192,9 @@ async function main() {
       ],
       env,
     );
+  const guard = await client.query("SELECT to_regclass('public.activ_integration_guard') AS table_name");
+  const alreadyPrepared = Boolean(guard.rows[0]?.table_name);
+  if (!alreadyPrepared) {
   // The repository starts with ALTER TABLE migrations, not an initial baseline.
   // Build a synthetic prior schema, then apply the actual additive email migration.
   let schema = fs
@@ -341,10 +370,16 @@ async function main() {
   ]);
   await client.end();
   client = null;
+  } else {
+    await client.query("SELECT 1");
+    await client.end();
+    client = null;
+    console.log("Persistent isolated PostgreSQL schema already prepared; migrations were not rerun.");
+  }
   console.log(
     "Isolated PostgreSQL ready; additive migration applied and repeat deploy verified.",
   );
-  if (process.env.ACTIV_USER_POSTGRES_TEST_ROOT && process.env.ACTIV_SKIP_USER_POSTGRES_TESTS !== "true") {
+  if (!process.env.ACTIV_SKIP_PG_TESTS && process.env.ACTIV_USER_POSTGRES_TEST_ROOT && process.env.ACTIV_SKIP_USER_POSTGRES_TESTS !== "true") {
     const userRoot = path.resolve(process.env.ACTIV_USER_POSTGRES_TEST_ROOT);
     const userResult = await run(
       process.execPath,
@@ -360,7 +395,7 @@ async function main() {
       userRoot,
     );
   }
-  const result = await run(
+  if (!process.env.ACTIV_SKIP_PG_TESTS) await run(
     process.execPath,
     [
       "node_modules/jest/bin/jest.js",
@@ -380,7 +415,7 @@ main()
   })
   .finally(async () => {
     if (client) await client.end().catch(() => {});
-    if (started) {
+    if (started && !keepRunning) {
       try {
         await control(["-D", data, "-m", "fast", "-w", "stop"]);
       } catch {
@@ -391,5 +426,5 @@ main()
       }
     }
     // Keep logs/data for inspection. Never delete or stop an existing service.
-    console.log(`Temporary cluster files (stopped after tests): ${directory}`);
+    console.log(`${persistent ? "Persistent" : "Temporary"} cluster files${started && !keepRunning ? " (stopped)" : ""}: ${directory}`);
   });

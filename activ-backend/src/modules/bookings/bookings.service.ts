@@ -760,9 +760,9 @@ export class BookingsService {
         bank.account_holder_name, bank.bank_name, bank.ifsc_code, bank.status bank_status,
         COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
         (SELECT entry.occurred_at FROM financial_journal_entries entry
-          WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) completion_at,
+          WHERE entry.source_event_key = 'payout_completed:' || attempt.id::text) completion_at,
         (SELECT entry.occurred_at FROM financial_journal_entries entry
-          WHERE entry.source_event_key = 'payout-reversed:' || attempt.id::text) reversal_at
+          WHERE entry.source_event_key = 'payout_reversed:' || attempt.id::text) reversal_at
       FROM settlement_allocations allocation
       JOIN settlement_batches batch ON batch.id = allocation.batch_id
       JOIN partner_bank_accounts bank ON bank.id = batch.bank_account_id
@@ -796,12 +796,18 @@ export class BookingsService {
         month: "2-digit",
         day: "2-digit",
       }).format(value);
+    const financialSnapshot = booking.financial_snapshot as {
+      financial?: { partnerNetBasePaise?: number };
+    } | null;
 
     return {
       status: payoutStatus,
       rawStatus: settlement?.status ?? 'NOT_ALLOCATED',
       isGstRegistered,
-      grossBookingAmount: Number(booking.total_paise) / 100,
+      grossBookingAmount: Number(
+        financialSnapshot?.financial?.partnerNetBasePaise ??
+        booking.subtotal_paise ?? booking.total_paise,
+      ) / 100,
       commissionPercent,
       activCommission,
       gstOnCommission,

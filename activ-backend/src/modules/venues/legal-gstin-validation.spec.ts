@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { isValidGstin } from '../../common/utils/gstin-validation';
+import { isValidGstin, isValidGstinForState } from '../../common/utils/gstin-validation';
 import { SubmitGstVerificationDto } from '../partners/dto/submit-gst-verification.dto';
 import { VenuesController } from './venues.controller';
 
@@ -15,6 +15,11 @@ describe('legal GSTIN validation', () => {
 
   it.each(['27AAPFU0939F1ZV', '33ABCCA3430E1ZD', ' 27aapfu0939f1zv '])('accepts valid GSTIN %s', value => {
     expect(isValidGstin(value)).toBe(true);
+  });
+  it('checks GSTIN state consistency separately from checksum validation', () => {
+    expect(isValidGstinForState('33ABCCA3430E1ZD', '33')).toBe(true);
+    expect(isValidGstinForState('33ABCCA3430E1ZD', '27')).toBe(false);
+    expect(isValidGstin('33ABCCA3430E1ZD')).toBe(true);
   });
   it.each(['Heueueieieieidu', '27AAPFU0939F1ZA', '00AAPFU0939F1ZV',
     '27AAPFU0939F0ZV', '27AAPFU0939F1YV', '27AAPFU0939F1Z',
