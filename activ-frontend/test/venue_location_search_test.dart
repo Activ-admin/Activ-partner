@@ -46,6 +46,9 @@ void main() {
   testWidgets('venue address lookup sends the valid India filter and displays places', (tester) async {
     var calls = 0;
     await show(tester, MockClient((request) async {
+      if (request.url.path != '/v1/places:autocomplete') {
+        return http.Response('{}', 200);
+      }
       calls++;
       expect(request.headers['X-Goog-Api-Key'], 'test-key');
       final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -64,8 +67,13 @@ void main() {
 
   testWidgets('failed location search shows an error and search button retries', (tester) async {
     var calls = 0;
-    await show(tester, MockClient((_) async =>
-      ++calls == 1 ? http.Response('{}', 403) : suggestions()));
+    await show(tester, MockClient((request) async {
+      if (request.url.path != '/v1/places:autocomplete') {
+        return http.Response('{}', 200);
+      }
+      calls++;
+      return calls == 1 ? http.Response('{}', 403) : suggestions();
+    }));
     await tester.enterText(addressField(), 'ajmer');
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pumpAndSettle();
