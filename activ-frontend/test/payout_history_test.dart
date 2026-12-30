@@ -98,9 +98,9 @@ void main() {
         RepaintBoundary(
             key: key,
             child: PayoutHistoryScreen(client: client, initialRange: range)));
-    expect(find.text('No payout records found'), findsOneWidget);
+    expect(find.text('No finalized payout records found'), findsOneWidget);
     void expectEmptyStateCentered() => expect(
-        tester.getCenter(find.text('No payout records found')).dy,
+        tester.getCenter(find.text('No finalized payout records found')).dy,
         closeTo(400, 30));
     expectEmptyStateCentered();
     await capture(tester, key, 'empty');
@@ -211,11 +211,14 @@ void main() {
             initialRange: range));
     await tester.tap(find.text('10 Oct 2026'));
     await tester.pumpAndSettle();
-    expect(find.text('Transaction Details'), findsOneWidget);
-    expect(find.text('Payout & Settlement Details'), findsOneWidget);
+    expect(find.text('Settlement Details'), findsOneWidget);
+    expect(find.text('Settlement information'), findsOneWidget);
     expect(find.text('GST Registered Venue'), findsOneWidget);
     expect(find.text('Payout details'), findsNothing);
-    expect(find.text('₹2,560.00'), findsOneWidget);
+    expect(find.text('₹2,560.00'), findsNWidgets(3));
+    expect(find.text('Expected Payout'), findsOneWidget);
+    expect(find.text('Partner entitlement'), findsOneWidget);
+    expect(find.text('Net Payable'), findsOneWidget);
     expect(find.textContaining('640.00'), findsOneWidget);
     expect(find.text('Allocated bookings'), findsOneWidget);
     await tester.tap(find.byTooltip('Download statement'));

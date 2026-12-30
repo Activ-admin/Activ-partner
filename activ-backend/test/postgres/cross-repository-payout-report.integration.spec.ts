@@ -9,7 +9,7 @@ describePostgres('cross-repository payout reporting', () => {
 
   beforeAll(async () => {
     const url = new URL(process.env.ACTIV_PG_TEST_URL ?? '');
-    if (url.hostname !== '127.0.0.1' || url.pathname !== '/activ_integration_test' ||
+    if (url.hostname !== '127.0.0.1' || url.pathname !== `/${process.env.ACTIV_PG_EXPECTED_DATABASE ?? "activ_integration_test"}` ||
         url.username !== 'activ_integration' || !process.env.ACTIV_PG_TEST_MARKER) {
       throw new Error('Isolated test database required');
     }
@@ -45,7 +45,7 @@ describePostgres('cross-repository payout reporting', () => {
       ORDER BY batch.created_at DESC
       LIMIT 1`;
     expect(row).toHaveLength(1);
-    expect(row[0]).toMatchObject({ amount_paise: 95_000n, status: 'HELD' });
+    expect(row[0]).toMatchObject({ amount_paise: 94_100n, status: 'HELD' });
 
     const service = new PayoutsService(prisma);
     const query = new PayoutQueryDto();
@@ -56,7 +56,7 @@ describePostgres('cross-repository payout reporting', () => {
     const report = history.items.find((item) => item.source === 'automated' && item.id === row[0].batch_id);
     expect(report).toMatchObject({
       id: row[0].batch_id,
-      amount: 950,
+      amount: 941,
       commission: 50,
       allocatedBookingCount: 1,
       status: 'pending',

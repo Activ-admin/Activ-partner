@@ -10,7 +10,7 @@ describePostgres("financial ledger account constraint", () => {
 
   beforeAll(async () => {
     const url = new URL(process.env.ACTIV_PG_TEST_URL ?? "");
-    if (url.hostname !== "127.0.0.1" || url.pathname !== "/activ_integration_test" || !process.env.ACTIV_PG_TEST_MARKER)
+    if (url.hostname !== "127.0.0.1" || url.pathname !== `/${process.env.ACTIV_PG_EXPECTED_DATABASE ?? "activ_integration_test"}` || !process.env.ACTIV_PG_TEST_MARKER)
       throw new Error("Isolated PostgreSQL database required");
     db = new Client({ connectionString: url.toString() });
     await db.connect();

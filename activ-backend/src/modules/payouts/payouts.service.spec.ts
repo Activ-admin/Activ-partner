@@ -27,7 +27,7 @@ describe('database payout history', () => {
     prisma.$queryRaw.mockResolvedValueOnce([]);
     await expect(service.statement('owner', 'selected')).rejects.toThrow('Payout not found');
     const sql = prisma.$queryRaw.mock.calls[0][0];
-    expect(sql.text).toMatch(/WHERE partner_id = \$2::uuid\s+AND id = \$3::uuid/);
+    expect(sql.text).toMatch(/WHERE partner_id = \$2::uuid\s+AND source IN \('automated', 'manual'\)\s+AND id = \$3::uuid/);
     expect(sql.values).toEqual(['owner', 'owner', 'selected', 1, 0]);
   });
 
@@ -63,6 +63,57 @@ describe('database payout history', () => {
     ]));
     expect(result.items[0]).toMatchObject({ amount: 125.5, status: 'success', accountLast4: '7890' });
     expect(JSON.stringify(result)).not.toContain('1234567890');
+  });
+
+  it('separates frozen upcoming entitlement from completed payout evidence', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    prisma.$queryRaw.mockResolvedValueOnce([{
+      ...canonical,
+      id: 'booking-id',
+      source: 'booking',
+      reference: 'ACT-261230-0095',
+      amount_paise: 105840n,
+      status: 'pending',
+      raw_status: 'PENDING',
+      gross_booking_amount_paise: 120000n,
+      commission_paise: 12000n,
+      commission_gst_paise: 2160n,
+      credited_paise: 0n,
+      payout_at: null,
+      expected_at: null,
+      recorded_at: new Date('2026-12-30T00:00:00Z'),
+      total_count: 1n,
+    }]);
+    const pending = await service.history('partner', { ...query, status: 'all' });
+    expect(pending.items).toEqual([]);
+    expect(pending.upcoming).toMatchObject({ totalAmount: 1058.4, count: 1 });
+    expect(pending.upcoming.items[0]).toMatchObject({
+      amount: 1058.4,
+      grossBookingAmount: 1200,
+      commission: 120,
+      commissionGst: 21.6,
+      status: 'pending',
+      isEstimatedUpcoming: true,
+    });
+
+    prisma.$queryRaw.mockResolvedValueOnce([{
+      ...canonical,
+      source: 'automated',
+      amount_paise: 270000n,
+      gross_booking_amount_paise: 300000n,
+      credited_paise: 270000n,
+      payout_at: new Date('2026-12-30T10:00:00Z'),
+      venue_breakdown: [{ venueName: 'Venue A', amountPaise: 270000, bookingCount: 3 }],
+      booking_allocations: [{ bookingId: 'booking-id', amountPaise: 270000 }],
+      total_count: 1n,
+    }]);
+    const completed = await service.history('partner', query);
+    expect(completed.items[0]).toMatchObject({
+      amount: 2700,
+      grossBookingAmount: 3000,
+      creditedAmount: 2700,
+      venueBreakdown: [{ venueName: 'Venue A', amountPaise: 270000 }],
+    });
   });
 
   it('rejects reversed date ranges before querying', async () => {

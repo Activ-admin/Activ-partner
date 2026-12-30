@@ -11,7 +11,7 @@ describe("financial ledger PostgreSQL invariants", () => {
     const url = new URL(process.env.ACTIV_PG_TEST_URL || "");
     if (
       url.hostname !== "127.0.0.1" ||
-      url.pathname !== "/activ_integration_test" ||
+      url.pathname !== `/${process.env.ACTIV_PG_EXPECTED_DATABASE ?? "activ_integration_test"}` ||
       url.username !== "activ_integration" ||
       !process.env.ACTIV_PG_TEST_MARKER
     ) {
@@ -285,15 +285,16 @@ describe("financial ledger PostgreSQL invariants", () => {
   it("isolates RazorpayX beneficiary identifiers by test/live mode", async () => {
     const testBank = randomUUID();
     const liveBank = randomUUID();
+    const fundAccountId = `fa_isolated_${randomUUID()}`;
     await db.query(
       `INSERT INTO partner_bank_accounts
       (id, partner_id, account_holder_name, bank_name, account_number, account_number_last4, ifsc_code,
        status, is_primary, updated_at, razorpayx_mode, razorpayx_fund_account_id)
       VALUES ($1, $3, 'Test Holder', 'Test Bank', '1000000001', '0001', 'TEST0000001',
-        'APPROVED', false, now(), 'TEST', 'fa_isolated'),
+        'APPROVED', false, now(), 'TEST', $4),
        ($2, $3, 'Live Holder', 'Test Bank', '1000000002', '0002', 'TEST0000001',
-        'APPROVED', false, now(), 'LIVE', 'fa_isolated')`,
-      [testBank, liveBank, partnerId],
+        'APPROVED', false, now(), 'LIVE', $4)`,
+      [testBank, liveBank, partnerId, fundAccountId],
     );
     await expect(
       db.query(
@@ -301,8 +302,8 @@ describe("financial ledger PostgreSQL invariants", () => {
         (id, partner_id, account_holder_name, bank_name, account_number, account_number_last4, ifsc_code,
          status, is_primary, updated_at, razorpayx_mode, razorpayx_fund_account_id)
         VALUES ($1, $2, 'Duplicate', 'Test Bank', '1000000003', '0003', 'TEST0000001',
-          'APPROVED', false, now(), 'TEST', 'fa_isolated')`,
-        [randomUUID(), partnerId],
+          'APPROVED', false, now(), 'TEST', $3)`,
+        [randomUUID(), partnerId, fundAccountId],
       ),
     ).rejects.toMatchObject({ code: "23505" });
   });

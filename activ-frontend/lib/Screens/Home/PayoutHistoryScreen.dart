@@ -176,6 +176,8 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
   bool _loading = true, _loadingMore = false;
   String? _error;
   List<Map<String, dynamic>> _records = [];
+  List<Map<String, dynamic>> _upcoming = [];
+  double _upcomingTotal = 0;
   int _page = 1, _totalPages = 1, _request = 0;
   @override
   void initState() {
@@ -193,12 +195,11 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
     });
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
-      final uri = Uri.parse('$BASE_URL/payouts/my').replace(
-          queryParameters: {
-            ..._filters(_range, _status),
-            'page': '$page',
-            'limit': '20'
-          });
+      final uri = Uri.parse('$BASE_URL/payouts/my').replace(queryParameters: {
+        ..._filters(_range, _status),
+        'page': '$page',
+        'limit': '20'
+      });
       final response = await (widget.client?.get ?? http.get)(uri,
               headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 20));
@@ -208,9 +209,20 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      final upcomingData = data['upcoming'] is Map
+          ? Map<String, dynamic>.from(data['upcoming'] as Map)
+          : <String, dynamic>{};
+      final upcoming = (upcomingData['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       if (!mounted || request != _request) return;
       setState(() {
         _records = more ? [..._records, ...records] : records;
+        if (!more) {
+          _upcoming = upcoming;
+          _upcomingTotal = (upcomingData['totalAmount'] as num?)?.toDouble() ?? 0;
+        }
         _page = page;
         _totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
       });
@@ -234,6 +246,39 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
     if (range == null || !mounted) return;
     setState(() => _range = range);
     await _load();
+  }
+
+  String _money(dynamic value) => NumberFormat('#,##0.00', 'en_IN')
+      .format((value as num?)?.toDouble() ?? 0);
+
+  Widget _upcomingSummary() {
+    if (_upcoming.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(top: 12, bottom: 4),
+      color: const Color(0xFFFFF8E8),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ExpansionTile(
+        title: Text('Estimated Upcoming Payouts', style: _text(15, bold: true)),
+        subtitle: Text(
+            '${_upcoming.length} eligible booking${_upcoming.length == 1 ? '' : 's'} · ₹${_money(_upcomingTotal)}',
+            style: _text(13, color: const Color(0xFF8A6200))),
+        children: [
+          for (final item in _upcoming)
+            ListTile(
+              dense: true,
+              title: Text(item['reference']?.toString() ?? '-', style: _text(13, bold: true)),
+              subtitle: Text(item['venueName']?.toString() ?? 'Venue', style: _text(12)),
+              trailing: Text('₹${_money(item['amount'])}', style: _text(14, bold: true)),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Text('Estimated entitlement only; not a finalized settlement or bank transfer.',
+                style: _text(12, color: const Color(0xFF8A6200))),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -297,6 +342,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
                       ]);
               }),
               const SizedBox(height: 12),
+              _upcomingSummary(),
               Expanded(
                   child: _loading
                       ? const Center(
@@ -330,7 +376,7 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
                                                             const Alignment(
                                                                 0, -0.35),
                                                         child: Text(
-                                                            'No payout records found',
+                                                            'No finalized payout records found',
                                                             style: _text(16))))
                                               ])))
                               : RefreshIndicator(
@@ -376,8 +422,18 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
 
   Widget _record(Map<String, dynamic> record) {
     final status = record['status'].toString().toLowerCase(),
-        date = DateTime.tryParse((record['payoutDate'] ?? record['expectedSettlementDate'] ?? '').toString());
+        date = DateTime.tryParse(
+            (record['settlementCycle'] ?? record['payoutDate'] ?? record['expectedSettlementDate'] ?? '')
+                .toString());
     final statusLabel = _payoutStatusLabel(status);
+    final isSimulated = record['isSimulated'] == true ||
+        record['provider']?.toString().toUpperCase() == 'FAKE' ||
+        record['reference']?.toString().toLowerCase().startsWith('fake:') == true;
+    final bookingsCount = (record['allocatedBookingCount'] as num?)?.toInt() ?? 0;
+    final venues = record['venueBreakdown'] is List
+        ? (record['venueBreakdown'] as List).length
+        : (record['includedVenueCount'] as num?)?.toInt() ?? 0;
+    final cycleDate = DateTime.tryParse((record['settlementCycle'] ?? '').toString());
     final statusColor = status == 'success'
         ? const Color(0xFF12D000)
         : status == 'failed'
@@ -391,7 +447,8 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
                   bookingId: record['id'].toString(),
                   client: widget.client,
                 )
-              : PayoutSettlementDetailsScreen(record: record, client: widget.client))),
+              : PayoutSettlementDetailsScreen(
+                  record: record, client: widget.client))),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
@@ -404,11 +461,35 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
             Expanded(
                 child: Text(
                     date == null
-                        ? '-'
+                        ? (cycleDate == null ? '-' : formatIndiaDate(cycleDate, 'd MMM yyyy'))
                         : formatIndiaDate(date, 'd MMM yyyy'),
                     style: _text(18, bold: true))),
+            if (isSimulated)
+              Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEDE7F6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text('Simulated',
+                    style: _text(11, bold: true, color: _purple)),
+              ),
             const Icon(Icons.chevron_right, size: 28),
           ]),
+          if (record['source'] == 'automated' && (bookingsCount > 0 || venues > 0)) ...[
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (bookingsCount > 0)
+                  '$bookingsCount ${bookingsCount == 1 ? 'booking' : 'bookings'}',
+                if (venues > 0) '$venues ${venues == 1 ? 'venue' : 'venues'}',
+                if (cycleDate != null)
+                  'Cycle ${formatIndiaDate(cycleDate, 'd MMM yyyy')}',
+              ].join(' · '),
+              style: _text(12, color: const Color(0xFF666666)),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(children: [
             Text('₹ ', style: _text(16)),
@@ -430,7 +511,6 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
       ),
     );
   }
-
 }
 
 class _StatementDownload extends StatefulWidget {
@@ -451,14 +531,12 @@ class _StatementDownloadState extends State<_StatementDownload> {
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
       final response = await (widget.client?.get ?? http.get)(
-        Uri.parse(
-            '$BASE_URL/${widget.path}'),
+        Uri.parse('$BASE_URL/${widget.path}'),
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 45));
       _check(response);
       final data = Map<String, dynamic>.from(jsonDecode(response.body)['data']);
-      final filename = data['filename'] as String? ??
-          'ACTIV_Transaction.pdf';
+      final filename = data['filename'] as String? ?? 'ACTIV_Transaction.pdf';
       final bytes = base64Decode(data['base64'] as String);
       final saved = await FilePicker.platform.saveFile(
             dialogTitle: 'Save transaction statement',
@@ -486,14 +564,14 @@ class _StatementDownloadState extends State<_StatementDownload> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-          tooltip: 'Download statement',
-          onPressed: _downloading ? null : _downloadStatement,
-          icon: _downloading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.file_download_outlined, size: 30));
+      tooltip: 'Download statement',
+      onPressed: _downloading ? null : _downloadStatement,
+      icon: _downloading
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.file_download_outlined, size: 30));
 }
 
 class PayoutSettlementDetailsScreen extends StatefulWidget {
@@ -547,17 +625,16 @@ class _PayoutSettlementDetailsScreenState
                 color: _purple.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text('Primary',
-                  style: _text(10, bold: true, color: _purple)),
+              child:
+                  Text('Primary', style: _text(10, bold: true, color: _purple)),
             ),
             const SizedBox(width: 6),
           ],
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: verified
-                  ? const Color(0xFF12D000)
-                  : const Color(0xFFE39700),
+              color:
+                  verified ? const Color(0xFF12D000) : const Color(0xFFE39700),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
@@ -583,9 +660,16 @@ class _PayoutSettlementDetailsScreenState
   String _money(dynamic value) => NumberFormat('#,##0.00', 'en_IN')
       .format((value as num?)?.toDouble() ?? 0);
 
+  String _paiseMoney(dynamic paise, dynamic fallback) {
+    final value = paise is num ? paise.toDouble() : double.tryParse('$paise');
+    return _money(value == null ? fallback : value / 100);
+  }
+
   String _date(dynamic value) {
     final parsed = DateTime.tryParse(value?.toString() ?? '');
-    return parsed == null ? '-' : formatIndiaDateTime(parsed, 'd MMM yyyy, hh:mm a');
+    return parsed == null
+        ? '-'
+        : formatIndiaDateTime(parsed, 'd MMM yyyy, hh:mm a');
   }
 
   String _holdReason(String reason) => switch (reason.toUpperCase()) {
@@ -602,11 +686,13 @@ class _PayoutSettlementDetailsScreenState
         _ => 'This settlement is on hold for review.',
       };
 
-  Widget _card(Widget child, {Color color = Colors.white, EdgeInsets? padding}) =>
+  Widget _card(Widget child,
+          {Color color = Colors.white, EdgeInsets? padding}) =>
       Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 12),
-        padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding:
+            padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(14),
@@ -614,7 +700,8 @@ class _PayoutSettlementDetailsScreenState
         child: child,
       );
 
-  Widget _line(String label, dynamic value, {Color? valueColor, bool bold = false}) =>
+  Widget _line(String label, dynamic value,
+          {Color? valueColor, bool bold = false}) =>
       Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -624,7 +711,8 @@ class _PayoutSettlementDetailsScreenState
                 child: Text(value?.toString() ?? '-',
                     textAlign: TextAlign.right,
                     style: _text(15,
-                        bold: bold, color: valueColor ?? const Color(0xFF202020))))
+                        bold: bold,
+                        color: valueColor ?? const Color(0xFF202020))))
           ]));
 
   Widget _chip(String label, Color color,
@@ -654,7 +742,80 @@ class _PayoutSettlementDetailsScreenState
       chip = _chip('Venue classification unavailable', const Color(0xFF8A8A8A),
           fontSize: 11, horizontalPadding: 11);
     }
-    return FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: chip);
+    return FittedBox(
+        fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: chip);
+  }
+
+  Widget _allocationBreakdown() {
+    final venues =
+        (record['venueBreakdown'] as List?)?.whereType<Map>().toList() ??
+            const [];
+    final allocations =
+        (record['bookingAllocations'] as List?)?.whereType<Map>().toList() ??
+            const [];
+    if (venues.isEmpty && allocations.isEmpty) return const SizedBox.shrink();
+    return _card(
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Included settlement allocations', style: _text(16, bold: true)),
+      const SizedBox(height: 8),
+      for (final venue in venues)
+        _line(
+            '${venue['venueName'] ?? 'Venue'} (${venue['bookingCount'] ?? 0} bookings)',
+            '₹${_paiseMoney(venue['amountPaise'], venue['amount'])}'),
+      if (allocations.isNotEmpty) ...[
+        const Divider(),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(
+            'View all ${allocations.length} included ${allocations.length == 1 ? 'booking' : 'bookings'}',
+            style: _text(14, bold: true),
+          ),
+          children: [
+            for (final allocation in allocations)
+              InkWell(
+                onTap: allocation['bookingId'] == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => PayoutTransactionDetailsScreen(
+                              bookingId: allocation['bookingId'].toString(),
+                              client: widget.client,
+                            ))),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (allocation['bookingReference'] ??
+                                    allocation['bookingId'] ??
+                                    '-')
+                                .toString(),
+                            style: _text(13, bold: true),
+                          ),
+                          if (allocation['venueName'] != null)
+                            Text(
+                              allocation['venueName'].toString(),
+                              style: _text(11, color: const Color(0xFF666666)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '₹${_paiseMoney(allocation['amountPaise'], allocation['amount'])}',
+                      style: _text(13, bold: true),
+                    ),
+                    if (allocation['bookingId'] != null)
+                      const Icon(Icons.chevron_right,
+                          size: 18, color: Color(0xFF8A8A8A)),
+                  ]),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ]));
   }
 
   String _formatPercent(num percent) {
@@ -794,6 +955,7 @@ class _PayoutSettlementDetailsScreenState
   @override
   Widget build(BuildContext context) {
     final status = record['status']?.toString().toLowerCase() ?? 'pending';
+    final completed = status == 'success';
     final statusColor = status == 'success'
         ? const Color(0xFF12D000)
         : status == 'failed'
@@ -801,8 +963,10 @@ class _PayoutSettlementDetailsScreenState
             : const Color(0xFFE39700);
     final amount = (record['amount'] as num?)?.toDouble() ?? 0;
     final commission = (record['commission'] as num?)?.toDouble() ?? 0;
+    final discounts = (record['discounts'] as num?)?.toDouble() ?? 0;
     final adjustments = (record['adjustments'] as num?)?.toDouble() ?? 0;
     final credited = (record['creditedAmount'] as num?)?.toDouble() ?? 0;
+    final tdsNum = record['tdsAmount'] is num ? (record['tdsAmount'] as num).toDouble() : null;
     final grossAmount = (record['grossBookingAmount'] as num?)?.toDouble() ??
         (amount + commission);
     final num? rawCommissionPercent = record['commissionPercent'] is num
@@ -813,13 +977,20 @@ class _PayoutSettlementDetailsScreenState
     final commissionLabel = rawCommissionPercent != null
         ? ' (${_formatPercent(rawCommissionPercent)}%)'
         : '';
-    final hasGstAmount = record['gstOnCommission'] is num;
-    final gstValueText = hasGstAmount
-        ? '-  ₹${_money(record['gstOnCommission'])}'
-        : '-';
+    final rawGst = record['commissionGst'] ?? record['gstOnCommission'];
+    final hasGstAmount = rawGst is num;
+    final gstValueText = hasGstAmount ? '-  ₹${_money(rawGst)}' : '-';
+    final isSimulated = record['isSimulated'] == true ||
+        record['provider']?.toString().toUpperCase() == 'FAKE' ||
+        record['reference']?.toString().toLowerCase().startsWith('fake:') == true;
+    final cycleParsed =
+        DateTime.tryParse((record['settlementCycle'] ?? '').toString());
+    final cycleLabel = cycleParsed != null
+        ? formatIndiaDate(cycleParsed, 'd MMM yyyy')
+        : (record['settlementCycle']?.toString() ?? '-');
     return _shell(
         context,
-        'Transaction Details',
+        'Settlement Details',
         ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
           _card(
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -829,30 +1000,42 @@ class _PayoutSettlementDetailsScreenState
                   _chip(_payoutStatusLabel(status), statusColor,
                       fontSize: 12, horizontalPadding: 16),
                   const SizedBox(width: 8),
-                  Flexible(child: _venueChip()),
+                  if (isSimulated)
+                    _chip('Simulated (FAKE)', _purple,
+                        fontSize: 11, horizontalPadding: 11)
+                  else
+                    Flexible(child: _venueChip()),
                 ],
               ),
               const SizedBox(height: 12),
-              Text(credited > 0 ? 'Amount Received' : 'Settlement Amount',
+              Text(completed ? 'Final amount received' : 'Expected Payout',
                   style: _text(12)),
               const SizedBox(height: 2),
-              Text('₹${_money(credited > 0 ? credited : amount)}',
+              Text('₹${_money(completed ? credited : amount)}',
                   style: _text(24, bold: true)),
               const SizedBox(height: 10),
-              Text('Payout Date', style: _text(12, bold: true)),
+              Text(completed ? 'Payout Date' : 'Expected settlement',
+                  style: _text(12, bold: true)),
               const SizedBox(height: 2),
-              Text(_date(record['payoutDate'] ?? record['expectedSettlementDate']),
+              Text(
+                  _date(
+                      record['payoutDate'] ?? record['expectedSettlementDate']),
                   style: _text(12)),
             ]),
             color: Colors.transparent,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
           _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Payout Breakdown', style: _text(16, bold: true)),
+            Text('Full-day payout breakdown', style: _text(16, bold: true)),
             const SizedBox(height: 8),
-            _breakdownLine('Total Booking Amount', '+  ₹${_money(grossAmount)}',
+            _breakdownLine('Total eligible booking amount',
+                '+  ₹${_money(grossAmount)}',
                 valueColor: const Color(0xFF12C900)),
-            _breakdownLine('ACTIV Commission$commissionLabel', '-  ₹${_money(commission)}',
+            if (discounts != 0)
+              _breakdownLine('Discounts & subsidies', '-  ₹${_money(discounts)}',
+                  valueColor: const Color(0xFFFF5757)),
+            _breakdownLine(
+                'ACTIV Commission$commissionLabel', '-  ₹${_money(commission)}',
                 valueColor: const Color(0xFFFF5757)),
             _gstBreakdownRow(
               context,
@@ -863,25 +1046,44 @@ class _PayoutSettlementDetailsScreenState
               _breakdownLine('Adjustments', '₹${_money(adjustments)}',
                   valueColor: _purple),
             const Divider(color: Color(0xFF8BC48B)),
-            _breakdownLine('Net Received', credited > 0 ? '₹${_money(credited)}' : '-',
+            _breakdownLine('Partner entitlement', '₹${_money(amount)}',
+                bold: true),
+            if (tdsNum != null && tdsNum > 0) ...[
+              _breakdownLine('TDS', '-  ₹${_money(tdsNum)}',
+                  valueColor: const Color(0xFFFF5757)),
+              const Divider(color: Color(0xFF8BC48B)),
+            ],
+            _breakdownLine(completed ? 'Net Received' : 'Net Payable',
+                completed ? '₹${_money(credited)}' : '₹${_money(amount)}',
                 bold: true),
           ])),
           _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Payout & Settlement Details', style: _text(20, bold: true)),
+            Text('Settlement information', style: _text(18, bold: true)),
             const SizedBox(height: 8),
             _line('Status', _payoutStatusLabel(status)),
-            _line('Expected settlement', _date(record['expectedSettlementDate'])),
-            _line('Completed at', _date(record['payoutCompletionDate'] ?? record['payoutDate'])),
+            _line('Settlement cycle (T+2)', cycleLabel),
+            if (record['transferMode'] != null)
+              _line('Transfer mode', record['transferMode']),
+            if (record['finalizationCutoffAt'] != null)
+              _line('Settlement cutoff', _date(record['finalizationCutoffAt'])),
+            _line(
+                'Expected settlement', _date(record['expectedSettlementDate'])),
+            _line('Completed at',
+                _date(record['payoutCompletionDate'] ?? record['payoutDate'])),
             _line('Reversed at', _date(record['reversalDate'])),
             _line('Allocated bookings', record['allocatedBookingCount'] ?? 0),
-            _line('Provider reference', record['providerReference'] ?? record['reference'] ?? '-'),
+            _line('Provider reference',
+                record['providerReference'] ?? record['reference'] ?? '-'),
             _line('UTR', record['utr'] ?? '-'),
-            _line('Bank', '${record['bankName'] ?? '-'} •••• ${record['accountLast4'] ?? '-'}'),
+            _line('Bank',
+                '${record['bankName'] ?? '-'} •••• ${record['accountLast4'] ?? '-'}'),
             if (record['holdReason'] != null)
-              _line('Why it is on hold', _holdReason(record['holdReason'].toString())),
+              _line('Why it is on hold',
+                  _holdReason(record['holdReason'].toString())),
             if (record['failureReason'] != null)
               _line('Failure / reversal', record['failureReason']),
           ])),
+          _allocationBreakdown(),
           _creditedBankCard(),
         ]),
         action: _StatementDownload(
@@ -993,7 +1195,8 @@ class _PayoutTransactionDetailsScreenState
             'Service Fee (Commission). Since this venue is not registered '
             'under GST, this amount is not eligible for Input Tax Credit (ITC).';
     final richMessage = TextSpan(children: [
-      const TextSpan(text: heading, style: TextStyle(fontWeight: FontWeight.w700)),
+      const TextSpan(
+          text: heading, style: TextStyle(fontWeight: FontWeight.w700)),
       TextSpan(text: message.substring(heading.length)),
     ]);
     return Padding(
@@ -1125,27 +1328,39 @@ class _PayoutTransactionDetailsScreenState
                                       MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                _statusChip(data['status']),
-                                Flexible(
-                                    child: _statusChip(
-                                        data['isGstRegistered'] == true
-                                            ? 'GST Registered Venue'
-                                            : 'Non-GST Registered Venue',
-                                        color: data['isGstRegistered'] == true
-                                            ? _purple
-                                            : const Color(0xFFFF5757)))
-                              ]),
+                                    _statusChip(data['status']),
+                                    Flexible(
+                                        child: _statusChip(
+                                            data['isGstRegistered'] == true
+                                                ? 'GST Registered Venue'
+                                                : 'Non-GST Registered Venue',
+                                            color:
+                                                data['isGstRegistered'] == true
+                                                    ? _purple
+                                                    : const Color(0xFFFF5757)))
+                                  ]),
                               const SizedBox(height: 12),
-                              Text('Amount Received', style: _text(10)),
+                              Text(
+                                _payoutStatusLabel(data['status']) == 'Success'
+                                    ? 'Amount Received'
+                                    : 'Expected Payout',
+                                style: _text(10),
+                              ),
                               const SizedBox(height: 3),
-                              Text('₹${_money(data['amountReceived'])}',
-                                  style: _text(18, bold: true)),
+                              Text(
+                                '₹${_money(_payoutStatusLabel(data['status']) == 'Success' ? data['amountReceived'] : (data['netReceived'] ?? data['amountReceived']))}',
+                                style: _text(18, bold: true),
+                              ),
                               const SizedBox(height: 12),
-                              _line('Expected settlement', _date(data['expectedSettlementDate'])),
-                              _line('Completed at', _date(data['payoutCompletionDate'])),
+                              _line('Expected settlement',
+                                  _date(data['expectedSettlementDate'])),
+                              _line('Completed at',
+                                  _date(data['payoutCompletionDate'])),
                               if (data['reversalDate'] != null)
-                                _line('Reversed at', _date(data['reversalDate'])),
-                              if (data['utr'] != null) _line('UTR', data['utr']),
+                                _line(
+                                    'Reversed at', _date(data['reversalDate'])),
+                              if (data['utr'] != null)
+                                _line('UTR', data['utr']),
                             ])),
                         _card(Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1153,11 +1368,13 @@ class _PayoutTransactionDetailsScreenState
                               Text('Payout Breakdown',
                                   style: _text(12, bold: true)),
                               const SizedBox(height: 5),
-                              _line('Total Booking Amount',
+                              _line('Base Booking Amount',
                                   '+  ₹${_money(data['grossBookingAmount'])}',
                                   valueColor: const Color(0xFF12C900)),
                               _line(
-                                  'ACTIV Commission (${data['commissionPercent']}%)',
+                                  data['commissionPercent'] != null
+                                      ? 'ACTIV Commission (${data['commissionPercent']}%)'
+                                      : 'ACTIV Commission',
                                   '-  ₹${_money(data['activCommission'])}',
                                   valueColor: const Color(0xFFFF5757)),
                               _gstLine(
@@ -1166,7 +1383,10 @@ class _PayoutTransactionDetailsScreenState
                                   value:
                                       '-  ₹${_money(data['gstOnCommission'])}'),
                               const Divider(color: Color(0xFF8BC48B)),
-                              _line('Net Received',
+                              _line(
+                                  _payoutStatusLabel(data['status']) == 'Success'
+                                      ? 'Net Received'
+                                      : 'Net Payable',
                                   '₹${_money(data['netReceived'])}',
                                   bold: true)
                             ])),
@@ -1248,7 +1468,10 @@ class _ExportPayoutReportScreenState extends State<ExportPayoutReportScreen> {
     try {
       final token = await SharedPreference.readStr('jwt_token') ?? '';
       final uri = Uri.parse('$BASE_URL/payouts/download').replace(
-          queryParameters: {..._filters(_range, widget.status), 'format': 'csv'});
+          queryParameters: {
+            ..._filters(_range, widget.status),
+            'format': 'csv'
+          });
       final response = await (widget.client?.get ?? http.get)(uri,
               headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 45));
