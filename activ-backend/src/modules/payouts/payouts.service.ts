@@ -96,6 +96,11 @@ export class PayoutsService {
       settlement: [
         ["Payout ID", row.id],
         ["Bookings", String(row.allocatedBookingCount)],
+        ["Gross partner entitlement", `Rs. ${(row.grossEntitlement ?? row.amount).toFixed(2)}`],
+        ...(row.tdsRateBps == null
+          ? []
+          : [[`TDS (${row.tdsRateBps} bps)`, `Rs. ${(row.tdsAmount ?? 0).toFixed(2)}`] as [string, string]]),
+        ["Net payout", `Rs. ${row.amount.toFixed(2)}`],
         ["Adjustments", `Rs. ${row.adjustments.toFixed(2)}`],
         ["Status", row.rawStatus],
         ["UTR", row.utr || "-"],
@@ -124,7 +129,8 @@ export class PayoutsService {
       WITH payout_records AS (
         SELECT batch.id, batch.partner_id, 'automated' source,
           COALESCE(attempt.provider_reference, batch.idempotency_key) reference,
-          batch.amount_paise, CASE
+          batch.amount_paise, batch.gross_entitlement_paise, batch.tds_rate_bps,
+          batch.tds_paise, batch.net_payout_paise, CASE
             WHEN batch.status = 'COMPLETED' THEN 'success'
             WHEN batch.status IN ('FAILED','REVERSED') THEN 'failed'
             ELSE 'pending' END status,
@@ -156,10 +162,20 @@ export class PayoutsService {
             FROM settlement_allocations allocation
             LEFT JOIN partner_venue_legal_documents legal ON legal.venue_id = allocation.venue_id
             WHERE allocation.batch_id = batch.id AND allocation.recovered_at IS NULL) venue_gst_registered,
-          (SELECT entry.occurred_at FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout_completed:' || attempt.id::text) payout_at,
-          (SELECT entry.occurred_at FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout_reversed:' || attempt.id::text) reversal_at,
+          (SELECT MIN(entry.occurred_at) FROM financial_journal_entries entry
+            WHERE entry.source_event_key IN (
+              'payout_completed:' || attempt.id::text,
+              'payout-completed:' || attempt.id::text
+            )
+            OR entry.source_event_key LIKE 'payout_completed:' || attempt.id::text || ':%'
+            OR entry.source_event_key LIKE 'payout-completed:' || attempt.id::text || ':%') payout_at,
+          (SELECT MIN(entry.occurred_at) FROM financial_journal_entries entry
+            WHERE entry.source_event_key IN (
+              'payout_reversed:' || attempt.id::text,
+              'payout-reversed:' || attempt.id::text
+            )
+            OR entry.source_event_key LIKE 'payout_reversed:' || attempt.id::text || ':%'
+            OR entry.source_event_key LIKE 'payout-reversed:' || attempt.id::text || ':%') reversal_at,
           attempt.provider_reference, attempt.bank_utr, attempt.error failure_reason,
           bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
           bank.account_holder_name, bank.ifsc_code, bank.status::text bank_status, bank.is_primary bank_is_primary,
@@ -178,7 +194,12 @@ export class PayoutsService {
               AND entry.event_type IN ('ENTITLEMENT_ADJUSTED', 'ADJUSTMENT_APPROVED')), 0)::bigint adjustments_paise,
           CASE WHEN batch.status = 'COMPLETED' AND EXISTS (
             SELECT 1 FROM financial_journal_entries entry
-            WHERE entry.source_event_key = 'payout_completed:' || attempt.id::text
+            WHERE entry.source_event_key IN (
+              'payout_completed:' || attempt.id::text,
+              'payout-completed:' || attempt.id::text
+            )
+            OR entry.source_event_key LIKE 'payout_completed:' || attempt.id::text || ':%'
+            OR entry.source_event_key LIKE 'payout-completed:' || attempt.id::text || ':%'
           ) THEN batch.amount_paise ELSE 0 END::bigint credited_paise,
           COALESCE((SELECT jsonb_agg(jsonb_build_object(
               'venueId', venue.id, 'venueName', venue.name,
@@ -208,7 +229,8 @@ export class PayoutsService {
           WHERE batch_id = batch.id ORDER BY attempt_number DESC LIMIT 1) attempt ON true
         UNION ALL
         SELECT payout.id, payout.partner_id, 'manual', payout.reference,
-          payout.amount_paise, CASE payout.status
+          payout.amount_paise, NULL::bigint, NULL::int, NULL::bigint, NULL::bigint,
+          CASE payout.status
             WHEN 'SUCCESS' THEN 'success' WHEN 'FAILED' THEN 'failed' ELSE 'pending' END,
           payout.status::text, payout.payout_date, NULL::text, NULL::date,
           NULL::text, NULL::timestamptz, NULL::timestamptz, NULL::jsonb, NULL::text,
@@ -225,6 +247,7 @@ export class PayoutsService {
         UNION ALL
         SELECT b.id, v.partner_id, 'booking', b.booking_reference,
           COALESCE((b.financial_snapshot #>> '{financial,partnerEntitlementPaise}')::bigint, b.total_paise),
+          NULL::bigint, NULL::int, NULL::bigint, NULL::bigint,
           'pending', 'PENDING', NULL::timestamptz, NULL::text, NULL::date,
           NULL::text, NULL::timestamptz, NULL::timestamptz, NULL::jsonb, NULL::text,
           COALESCE((b.financial_snapshot #>> '{financial,partnerNetBasePaise}')::bigint, b.subtotal_paise),
@@ -303,10 +326,12 @@ export class PayoutsService {
         id: row.id,
         source: row.source,
         reference: row.reference,
-        amount: Number(row.amount_paise) / 100,
+        amount: Number(row.net_payout_paise ?? row.amount_paise) / 100,
         discounts: Number(row.discount_paise ?? 0) / 100,
         commission: Number(row.commission_paise) / 100,
         commissionGst: Number(row.commission_gst_paise ?? 0) / 100,
+        tdsRateBps: row.tds_rate_bps == null ? null : Number(row.tds_rate_bps),
+        tdsAmount: row.tds_paise == null ? null : Number(row.tds_paise) / 100,
         adjustments: Number(row.adjustments_paise) / 100,
         status: row.status,
         rawStatus: row.raw_status,
@@ -329,8 +354,11 @@ export class PayoutsService {
           row.venue_gst_registered == null
             ? null
             : Boolean(row.venue_gst_registered),
-        settlementAmount: Number(row.amount_paise) / 100,
+        settlementAmount: Number(row.net_payout_paise ?? row.amount_paise) / 100,
         creditedAmount: Number(row.credited_paise ?? 0) / 100,
+        grossEntitlement: row.gross_entitlement_paise == null
+          ? null
+          : Number(row.gross_entitlement_paise) / 100,
         grossBookingAmount:
           row.gross_booking_amount_paise == null
             ? (Number(row.amount_paise) + Number(row.commission_paise ?? 0)) / 100

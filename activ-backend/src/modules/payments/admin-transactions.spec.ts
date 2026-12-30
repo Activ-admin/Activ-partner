@@ -104,7 +104,9 @@ describe('admin transactions API', () => {
     ] } } });
     expect(data.items[0].commission).toEqual({
       commissionPercent: 7.5, grossPlatformFee: 75, gstOnCommission: 13.5,
-      partnerEntitlement: 911.5, settlementStatus: 'NOT_TRACKED', financialAmountsVerified: false,
+      partnerEntitlement: 911.5, estimatedTdsRateBps: 10,
+      estimatedTdsPaise: 91, estimatedNetPayoutPaise: 91059,
+      settlementStatus: 'NOT_TRACKED', financialAmountsVerified: false,
     });
   });
 
@@ -115,5 +117,36 @@ describe('admin transactions API', () => {
     const { data } = await (await request(`?view=${view}`)).json();
     expect(data.total).toBe(1);
     expect(data.items[0]).toMatchObject({ reference, amount, status, partner: 'Venue Partner' });
+  });
+
+  it('matches current and historical completion/reversal journal keys across allocations', async () => {
+    prisma.$queryRaw.mockReset()
+      .mockResolvedValueOnce([{ id: 'payout', reference: 'UTR123', amount_paise: 91150n,
+        status: 'SUCCESS', date, partner: 'Venue Partner', source: 'automated', utr: null,
+        failure_reason: null, bank_name: 'Test Bank', account_last4: '7890',
+        completion_date: date, reversal_date: null }])
+      .mockResolvedValueOnce([{ total: 1n }]);
+    const response = await request('?view=payouts');
+    expect(response.status).toBe(200);
+    const sql = prisma.$queryRaw.mock.calls[0][0].join(' ');
+    expect(sql).toContain('MIN(entry.occurred_at)');
+    expect(sql).toContain("'payout_completed:' || attempt.id::text");
+    expect(sql).toContain("'payout-completed:' || attempt.id::text");
+    expect(sql).toContain("'payout_reversed:' || attempt.id::text");
+    expect(sql).toContain("'payout-reversed:' || attempt.id::text");
+  });
+
+  it('keeps historical payout TDS fields unrecorded when the snapshot is null', async () => {
+    prisma.$queryRaw.mockReset()
+      .mockResolvedValueOnce([{ id: 'payout', reference: 'UTR123', amount_paise: 91150n,
+        gross_entitlement_paise: null, tds_rate_bps: null, tds_paise: null,
+        net_payout_paise: null, status: 'SUCCESS', date, partner: 'Venue Partner',
+        source: 'automated', utr: null, failure_reason: null, bank_name: 'Test Bank',
+        account_last4: '7890' }])
+      .mockResolvedValueOnce([{ total: 1n }]);
+    const { data } = await (await request('?view=payouts')).json();
+    expect(data.items[0]).toMatchObject({
+      grossEntitlement: null, tdsRateBps: null, tdsAmount: null, netPayout: null,
+    });
   });
 });

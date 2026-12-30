@@ -151,12 +151,28 @@ export class BookingsService {
         ? BookingStatus.PENDING
         : (String(record.status).toLowerCase() as BookingStatus);
     const paymentStatus = record.payments?.[0]?.status;
-    const financial = record.financial_snapshot?.financial;
+    const snapshot = record.financial_snapshot as any;
+    const financial = snapshot?.financial;
     const appliedCommission = financial?.partnerCommission;
+    const isSchema3 = snapshot?.schemaVersion === 3;
+    const frozenCommissionGst = snapshot?.gst?.partnerCommission?.totalPaise;
     const hasVerifiedFinancials =
       Number.isSafeInteger(financial?.partnerNetBasePaise) &&
       Number.isSafeInteger(appliedCommission?.amountPaise) &&
-      Number.isInteger(appliedCommission?.rateBps);
+      Number.isInteger(appliedCommission?.rateBps) &&
+      (!isSchema3 || Number.isSafeInteger(frozenCommissionGst));
+    const frozenEntitlement = financial?.partnerEntitlementPaise;
+    const authoritativeEntitlement = Number.isSafeInteger(frozenEntitlement)
+      ? Math.max(frozenEntitlement, 0)
+      : record.financial_snapshot?.schemaVersion === 3 &&
+          Number.isSafeInteger(frozenCommissionGst)
+        ? Math.max(
+            financial.partnerNetBasePaise -
+              appliedCommission.amountPaise -
+              frozenCommissionGst,
+            0,
+          )
+        : null;
     return {
       id: record.id,
       userId: record.user_id,
@@ -191,18 +207,16 @@ export class BookingsService {
       partnerCommissionAmount: hasVerifiedFinancials
         ? appliedCommission.amountPaise / 100
         : null,
-      partnerCommissionGst: hasVerifiedFinancials && financial.gst?.partnerCommission?.totalPaise != null
-        ? Number(financial.gst.partnerCommission.totalPaise) / 100
+      partnerCommissionGst: hasVerifiedFinancials && frozenCommissionGst != null
+        ? Number(frozenCommissionGst) / 100
         : null,
       partnerCommissionRatePercent: hasVerifiedFinancials
         ? appliedCommission.rateBps / 100
         : null,
-      partnerEntitlement: hasVerifiedFinancials
-        ? Math.max(
-          financial.partnerNetBasePaise - appliedCommission.amountPaise,
-          0,
-        ) / 100
-        : null,
+      partnerEntitlement:
+        hasVerifiedFinancials && authoritativeEntitlement !== null
+          ? authoritativeEntitlement / 100
+          : null,
       financialAmountsVerified: hasVerifiedFinancials,
       status,
       paymentStatus: paymentStatus ? String(paymentStatus).toLowerCase() : null,

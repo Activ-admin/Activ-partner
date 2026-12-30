@@ -94,15 +94,26 @@ export class AdminTransactionsService {
         this.prisma.$queryRaw<Array<any>>`
           WITH records AS (
             SELECT batch.id, COALESCE(attempt.provider_reference, batch.idempotency_key) reference,
-              batch.amount_paise, batch.status, batch.eligibility_at date,
+              batch.amount_paise, batch.gross_entitlement_paise, batch.tds_rate_bps,
+              batch.tds_paise, batch.net_payout_paise, batch.status, batch.eligibility_at date,
               partner.legal_name partner, 'automated' source, attempt.bank_utr utr,
               attempt.error failure_reason, bank.bank_name,
               COALESCE(bank.account_number_last4, right(bank.account_number, 4)) account_last4,
               batch.eligibility_at expected_date,
-              (SELECT entry.occurred_at FROM financial_journal_entries entry
-                WHERE entry.source_event_key = 'payout-completed:' || attempt.id::text) completion_date,
-              (SELECT entry.occurred_at FROM financial_journal_entries entry
-                WHERE entry.source_event_key = 'payout-reversed:' || attempt.id::text) reversal_date,
+              (SELECT MIN(entry.occurred_at) FROM financial_journal_entries entry
+                WHERE entry.source_event_key IN (
+                  'payout_completed:' || attempt.id::text,
+                  'payout-completed:' || attempt.id::text
+                )
+                OR entry.source_event_key LIKE 'payout_completed:' || attempt.id::text || ':%'
+                OR entry.source_event_key LIKE 'payout-completed:' || attempt.id::text || ':%') completion_date,
+              (SELECT MIN(entry.occurred_at) FROM financial_journal_entries entry
+                WHERE entry.source_event_key IN (
+                  'payout_reversed:' || attempt.id::text,
+                  'payout-reversed:' || attempt.id::text
+                )
+                OR entry.source_event_key LIKE 'payout_reversed:' || attempt.id::text || ':%'
+                OR entry.source_event_key LIKE 'payout-reversed:' || attempt.id::text || ':%') reversal_date,
               COALESCE((SELECT sum(allocation.amount_paise)
                 FROM settlement_allocations allocation
                 JOIN financial_journal_entries entry ON entry.id = allocation.journal_entry_id
@@ -113,7 +124,8 @@ export class AdminTransactionsService {
             LEFT JOIN LATERAL (SELECT * FROM payout_attempts WHERE batch_id = batch.id
               ORDER BY attempt_number DESC LIMIT 1) attempt ON true
             UNION ALL
-            SELECT payout.id, payout.reference, payout.amount_paise, payout.status::text,
+            SELECT payout.id, payout.reference, payout.amount_paise, NULL::bigint, NULL::int,
+              NULL::bigint, NULL::bigint, payout.status::text,
               payout.payout_date, partner.legal_name, 'manual', NULL, payout.failure_reason,
               bank.bank_name, COALESCE(bank.account_number_last4, right(bank.account_number, 4)),
               payout.payout_date, CASE WHEN payout.status = 'SUCCESS' THEN payout.payout_date END,
@@ -132,6 +144,10 @@ export class AdminTransactionsService {
           id: payout.id,
           reference: payout.reference,
           amount: Number(payout.amount_paise) / 100,
+          grossEntitlement: payout.gross_entitlement_paise == null ? null : Number(payout.gross_entitlement_paise) / 100,
+          tdsRateBps: payout.tds_rate_bps == null ? null : Number(payout.tds_rate_bps),
+          tdsAmount: payout.tds_paise == null ? null : Number(payout.tds_paise) / 100,
+          netPayout: payout.net_payout_paise == null ? null : Number(payout.net_payout_paise) / 100,
           currency: "INR",
           status: payout.status,
           date: payout.date,

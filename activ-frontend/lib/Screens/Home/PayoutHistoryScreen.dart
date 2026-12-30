@@ -221,7 +221,8 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
         _records = more ? [..._records, ...records] : records;
         if (!more) {
           _upcoming = upcoming;
-          _upcomingTotal = (upcomingData['totalAmount'] as num?)?.toDouble() ?? 0;
+          _upcomingTotal =
+              (upcomingData['totalAmount'] as num?)?.toDouble() ?? 0;
         }
         _page = page;
         _totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
@@ -267,13 +268,17 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
           for (final item in _upcoming)
             ListTile(
               dense: true,
-              title: Text(item['reference']?.toString() ?? '-', style: _text(13, bold: true)),
-              subtitle: Text(item['venueName']?.toString() ?? 'Venue', style: _text(12)),
-              trailing: Text('₹${_money(item['amount'])}', style: _text(14, bold: true)),
+              title: Text(item['reference']?.toString() ?? '-',
+                  style: _text(13, bold: true)),
+              subtitle: Text(item['venueName']?.toString() ?? 'Venue',
+                  style: _text(12)),
+              trailing: Text('₹${_money(item['amount'])}',
+                  style: _text(14, bold: true)),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Text('Estimated entitlement only; not a finalized settlement or bank transfer.',
+            child: Text(
+                'Estimated entitlement only; not a finalized settlement or bank transfer.',
                 style: _text(12, color: const Color(0xFF8A6200))),
           ),
         ],
@@ -422,18 +427,23 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
 
   Widget _record(Map<String, dynamic> record) {
     final status = record['status'].toString().toLowerCase(),
-        date = DateTime.tryParse(
-            (record['settlementCycle'] ?? record['payoutDate'] ?? record['expectedSettlementDate'] ?? '')
-                .toString());
+        date = DateTime.tryParse((record['settlementCycle'] ??
+                record['payoutDate'] ??
+                record['expectedSettlementDate'] ??
+                '')
+            .toString());
     final statusLabel = _payoutStatusLabel(status);
     final isSimulated = record['isSimulated'] == true ||
         record['provider']?.toString().toUpperCase() == 'FAKE' ||
-        record['reference']?.toString().toLowerCase().startsWith('fake:') == true;
-    final bookingsCount = (record['allocatedBookingCount'] as num?)?.toInt() ?? 0;
+        record['reference']?.toString().toLowerCase().startsWith('fake:') ==
+            true;
+    final bookingsCount =
+        (record['allocatedBookingCount'] as num?)?.toInt() ?? 0;
     final venues = record['venueBreakdown'] is List
         ? (record['venueBreakdown'] as List).length
         : (record['includedVenueCount'] as num?)?.toInt() ?? 0;
-    final cycleDate = DateTime.tryParse((record['settlementCycle'] ?? '').toString());
+    final cycleDate =
+        DateTime.tryParse((record['settlementCycle'] ?? '').toString());
     final statusColor = status == 'success'
         ? const Color(0xFF12D000)
         : status == 'failed'
@@ -461,7 +471,9 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
             Expanded(
                 child: Text(
                     date == null
-                        ? (cycleDate == null ? '-' : formatIndiaDate(cycleDate, 'd MMM yyyy'))
+                        ? (cycleDate == null
+                            ? '-'
+                            : formatIndiaDate(cycleDate, 'd MMM yyyy'))
                         : formatIndiaDate(date, 'd MMM yyyy'),
                     style: _text(18, bold: true))),
             if (isSimulated)
@@ -477,7 +489,8 @@ class _PayoutHistoryScreenState extends State<PayoutHistoryScreen> {
               ),
             const Icon(Icons.chevron_right, size: 28),
           ]),
-          if (record['source'] == 'automated' && (bookingsCount > 0 || venues > 0)) ...[
+          if (record['source'] == 'automated' &&
+              (bookingsCount > 0 || venues > 0)) ...[
             const SizedBox(height: 4),
             Text(
               [
@@ -966,7 +979,12 @@ class _PayoutSettlementDetailsScreenState
     final discounts = (record['discounts'] as num?)?.toDouble() ?? 0;
     final adjustments = (record['adjustments'] as num?)?.toDouble() ?? 0;
     final credited = (record['creditedAmount'] as num?)?.toDouble() ?? 0;
-    final tdsNum = record['tdsAmount'] is num ? (record['tdsAmount'] as num).toDouble() : null;
+    final tdsNum = record['tdsAmount'] is num
+        ? (record['tdsAmount'] as num).toDouble()
+        : null;
+    final tdsRateBps = (record['tdsRateBps'] as num?)?.toDouble() ?? 10;
+    final partnerEntitlement =
+        (record['grossEntitlement'] as num?)?.toDouble() ?? amount;
     final grossAmount = (record['grossBookingAmount'] as num?)?.toDouble() ??
         (amount + commission);
     final num? rawCommissionPercent = record['commissionPercent'] is num
@@ -982,7 +1000,8 @@ class _PayoutSettlementDetailsScreenState
     final gstValueText = hasGstAmount ? '-  ₹${_money(rawGst)}' : '-';
     final isSimulated = record['isSimulated'] == true ||
         record['provider']?.toString().toUpperCase() == 'FAKE' ||
-        record['reference']?.toString().toLowerCase().startsWith('fake:') == true;
+        record['reference']?.toString().toLowerCase().startsWith('fake:') ==
+            true;
     final cycleParsed =
         DateTime.tryParse((record['settlementCycle'] ?? '').toString());
     final cycleLabel = cycleParsed != null
@@ -1028,11 +1047,12 @@ class _PayoutSettlementDetailsScreenState
           _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Full-day payout breakdown', style: _text(16, bold: true)),
             const SizedBox(height: 8),
-            _breakdownLine('Total eligible booking amount',
-                '+  ₹${_money(grossAmount)}',
+            _breakdownLine(
+                'Total eligible booking amount', '+  ₹${_money(grossAmount)}',
                 valueColor: const Color(0xFF12C900)),
             if (discounts != 0)
-              _breakdownLine('Discounts & subsidies', '-  ₹${_money(discounts)}',
+              _breakdownLine(
+                  'Discounts & subsidies', '-  ₹${_money(discounts)}',
                   valueColor: const Color(0xFFFF5757)),
             _breakdownLine(
                 'ACTIV Commission$commissionLabel', '-  ₹${_money(commission)}',
@@ -1046,11 +1066,16 @@ class _PayoutSettlementDetailsScreenState
               _breakdownLine('Adjustments', '₹${_money(adjustments)}',
                   valueColor: _purple),
             const Divider(color: Color(0xFF8BC48B)),
-            _breakdownLine('Partner entitlement', '₹${_money(amount)}',
+            _breakdownLine(
+                'Partner entitlement', '₹${_money(partnerEntitlement)}',
                 bold: true),
-            if (tdsNum != null && tdsNum > 0) ...[
-              _breakdownLine('TDS', '-  ₹${_money(tdsNum)}',
+            if (tdsNum != null) ...[
+              _breakdownLine('TDS (${_formatPercent(tdsRateBps / 100)}%)',
+                  '-  ₹${_money(tdsNum)}',
                   valueColor: const Color(0xFFFF5757)),
+              const Divider(color: Color(0xFF8BC48B)),
+            ] else if (record['source'] == 'automated') ...[
+              _breakdownLine('TDS deduction', 'Not recorded for this historical settlement'),
               const Divider(color: Color(0xFF8BC48B)),
             ],
             _breakdownLine(completed ? 'Net Received' : 'Net Payable',
@@ -1384,7 +1409,8 @@ class _PayoutTransactionDetailsScreenState
                                       '-  ₹${_money(data['gstOnCommission'])}'),
                               const Divider(color: Color(0xFF8BC48B)),
                               _line(
-                                  _payoutStatusLabel(data['status']) == 'Success'
+                                  _payoutStatusLabel(data['status']) ==
+                                          'Success'
                                       ? 'Net Received'
                                       : 'Net Payable',
                                   '₹${_money(data['netReceived'])}',

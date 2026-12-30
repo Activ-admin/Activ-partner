@@ -116,6 +116,55 @@ describe('database payout history', () => {
     });
   });
 
+  it('maps frozen consolidated TDS and net payout without recomputation', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{
+      ...canonical,
+      source: 'automated',
+      amount_paise: 98661n,
+      gross_entitlement_paise: 98760n,
+      tds_rate_bps: 10,
+      tds_paise: 99n,
+      net_payout_paise: 98661n,
+    }]);
+    const result = await service.history('partner', query);
+    expect(result.items[0]).toMatchObject({
+      amount: 986.61,
+      grossEntitlement: 987.6,
+      tdsRateBps: 10,
+      tdsAmount: 0.99,
+      settlementAmount: 986.61,
+    });
+  });
+
+  it('uses allocation-safe completion and reversal evidence while preserving null historical TDS', async () => {
+    prisma.$queryRaw.mockReset().mockResolvedValueOnce([{
+      ...canonical,
+      source: 'automated',
+      payout_at: new Date('2026-10-09T20:00:00Z'),
+      reversal_at: new Date('2026-10-10T20:00:00Z'),
+      gross_entitlement_paise: null,
+      tds_rate_bps: null,
+      tds_paise: null,
+      net_payout_paise: null,
+      allocated_booking_count: 3,
+    }]);
+    const result = await service.history('partner', query);
+    expect(result.items[0]).toMatchObject({
+      payoutCompletionDate: new Date('2026-10-09T20:00:00Z'),
+      reversalDate: new Date('2026-10-10T20:00:00Z'),
+      tdsRateBps: null,
+      tdsAmount: null,
+      allocatedBookingCount: 3,
+    });
+    const sql = prisma.$queryRaw.mock.calls[0][0].strings.join(' ');
+    expect(sql).toContain('MIN(entry.occurred_at)');
+    expect(sql).toContain("'payout_completed:' || attempt.id::text");
+    expect(sql).toContain("'payout-completed:' || attempt.id::text");
+    expect(sql).toContain("'payout_reversed:' || attempt.id::text");
+    expect(sql).toContain("'payout-reversed:' || attempt.id::text");
+    expect(sql).toContain('LIKE');
+  });
+
   it('rejects reversed date ranges before querying', async () => {
     await expect(service.history('partner', { ...query, startDate: '2026-10-11' })).rejects.toThrow('valid date range');
     expect(prisma.$queryRaw).not.toHaveBeenCalled();

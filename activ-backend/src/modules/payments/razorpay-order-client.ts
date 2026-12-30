@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { RazorpayOrderClient, RazorpayOrderLookup } from './normalized-razorpay-order.service';
+import { assertExternalFinancialOperationEnabled, EXTERNAL_FINANCIAL_OPERATIONS_ENABLED } from '../../common/external-financial-operations';
 
 export function createRazorpayOrderClient(config: ConfigService): RazorpayOrderClient {
   const keyId = config.get<string>('RAZORPAY_KEY_ID');
@@ -8,6 +9,11 @@ export function createRazorpayOrderClient(config: ConfigService): RazorpayOrderC
   const timeoutMs = Number(config.get<string>('RAZORPAY_TIMEOUT_MS', '10000'));
   if (!keyId || !keySecret || !Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ConflictException('Razorpay configuration is incomplete');
   return async ({ amountPaise, currency, receipt }) => {
+    try {
+      assertExternalFinancialOperationEnabled(config.get<string>(EXTERNAL_FINANCIAL_OPERATIONS_ENABLED), 'Razorpay order creation');
+    } catch (error) {
+      throw new ServiceUnavailableException(error instanceof Error ? error.message : 'External payment operations are disabled');
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {

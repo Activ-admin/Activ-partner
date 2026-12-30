@@ -25,12 +25,19 @@ export interface Transaction {
   payoutCompletionDate?: string;
   reversalDate?: string;
   adjustments?: number;
+  grossEntitlement?: number | null;
+  tdsRateBps?: number | null;
+  tdsAmount?: number | null;
+  netPayout?: number | null;
   commission?: {
     commissionPercent: number;
     grossPlatformFee: number;
     gstOnCommission: number;
     totalCommissionInclGst?: number;
     partnerEntitlement: number;
+    estimatedTdsRateBps?: number | null;
+    estimatedTdsPaise?: number | null;
+    estimatedNetPayoutPaise?: number | null;
     settlementStatus: 'NOT_TRACKED';
     financialAmountsVerified: boolean;
   };

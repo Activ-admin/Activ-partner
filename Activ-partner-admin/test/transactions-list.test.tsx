@@ -18,7 +18,8 @@ it('paginates payments and opens each transaction type at page one', async () =>
       amount: 1000, currency: 'INR', status: 'CAPTURED', partner: 'Venue Partner',
       financialAmountsVerified: true,
       commission: { commissionPercent: 5, grossPlatformFee: 50, gstOnCommission: 9,
-        partnerEntitlement: 941, settlementStatus: 'NOT_TRACKED' },
+        partnerEntitlement: 941, estimatedTdsRateBps: 10, estimatedTdsPaise: 94,
+        estimatedNetPayoutPaise: 94006, settlementStatus: 'NOT_TRACKED' },
     }],
   }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
@@ -38,6 +39,8 @@ it('paginates payments and opens each transaction type at page one', async () =>
   expect(await screen.findByText('ACTIV commission excl. GST (5%) · 50.00 INR · frozen snapshot')).toBeTruthy();
   expect(screen.getByText('Total commission incl. GST · 59.00 INR')).toBeTruthy();
   expect(screen.getByText('Calculated partner entitlement (not a completed bank payout) · 941.00 INR')).toBeTruthy();
+  expect(screen.getByText('Estimated TDS deduction (0.1%) · 0.94 INR')).toBeTruthy();
+  expect(screen.getByText('Estimated net partner payout · 940.06 INR')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Partner payouts' }));
   expect(await screen.findByText('payouts-1')).toBeTruthy();
 });

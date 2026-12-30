@@ -82,6 +82,11 @@ export function TransactionsList() {
                         {view === 'payouts' && row.failureReason && <div className="text-xs text-red-600">{row.failureReason}</div>}
                         {view === 'payouts' && row.adjustments !== undefined && row.adjustments !== 0 &&
                           <div className="text-xs text-gray-500">Adjustments · {formatAmount(row.adjustments, row.currency)}</div>}
+                        {view === 'payouts' && <div className="text-xs text-gray-500">
+                          Gross entitlement · {row.grossEntitlement == null ? 'Not recorded' : formatAmount(row.grossEntitlement, row.currency)}
+                          {' · '}TDS {row.tdsRateBps == null ? 'not recorded' : `${row.tdsRateBps / 100}%`} · {row.tdsAmount == null ? '—' : formatAmount(row.tdsAmount, row.currency)}
+                          {' · '}Net payout · {row.netPayout == null ? formatAmount(row.amount, row.currency) : formatAmount(row.netPayout, row.currency)}
+                        </div>}
                       </td>
                       <td className="px-4 py-3">
                         {row.customer && <div className="text-gray-600">Customer · {row.customer}</div>}
@@ -97,6 +102,10 @@ export function TransactionsList() {
                               <div>GST on commission · {formatAmount(row.commission.gstOnCommission, row.currency)}</div>
                               <div>Total commission incl. GST · {formatAmount(row.commission.totalCommissionInclGst ?? (row.commission.grossPlatformFee + row.commission.gstOnCommission), row.currency)}</div>
                               <div>Calculated partner entitlement (not a completed bank payout) · {formatAmount(row.commission.partnerEntitlement, row.currency)}</div>
+                              {row.commission.estimatedTdsPaise != null && <>
+                                <div>Estimated TDS deduction (0.1%) · {formatAmount(row.commission.estimatedTdsPaise / 100, row.currency)}</div>
+                                <div>Estimated net partner payout · {formatAmount((row.commission.estimatedNetPayoutPaise ?? 0) / 100, row.currency)}</div>
+                              </>}
                             </>
                           )}
                         </td>
