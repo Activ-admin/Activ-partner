@@ -26,18 +26,54 @@ describe('MSG91 provider boundaries', () => {
     await expect(otp.resendOtp(invite.phone)).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
   });
+  it.each([
+    { NODE_ENV: 'production', APP_ENV: 'local' },
+    { NODE_ENV: 'test', APP_ENV: 'production' },
+    { NODE_ENV: 'development', APP_ENV: 'production' },
+  ])('never enables mock OTP when either environment marker is production', async environment => {
+    settings = {
+      ...settings,
+      ...environment,
+      MSG91_OTP_ENABLED: 'false',
+      MSG91_OTP_MODE: 'mock',
+      OTP_MOCK_AUTHORIZED: 'true',
+      OTP_MOCK_CODE: '2468',
+    };
+    expect(() => otp.onModuleInit()).toThrow('MSG91_OTP_ENABLED=true');
+    await expect(otp.verifyOtp(invite.phone, '2468')).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it.each(['MSG91_AUTHKEY', 'MSG91_OTP_TEMPLATE_ID', 'MSG91_TEAM_INVITE_TEMPLATE_ID'])('rejects missing production %s at startup', key => {
     delete settings[key];
     expect(() => otp.onModuleInit()).toThrow();
   });
   it('keeps explicit non-production mock mode offline', async () => {
-    settings.NODE_ENV = 'development'; settings.MSG91_OTP_ENABLED = 'false';
+    settings.NODE_ENV = 'test'; settings.MSG91_OTP_ENABLED = 'false';
+    settings.MSG91_OTP_MODE = 'mock'; settings.OTP_MOCK_AUTHORIZED = 'true'; settings.OTP_MOCK_CODE = '2468';
     otp.onModuleInit();
     await otp.sendOtp(invite.phone);
     await otp.resendOtp(invite.phone);
-    expect(await otp.verifyOtp(invite.phone, '3210')).toBe(true);
-    expect(await otp.verifyOtp(invite.phone, '0000')).toBe(false);
+    expect(await otp.verifyOtp(invite.phone, '2468')).toBe(true);
+    expect(await otp.verifyOtp(invite.phone, '3210')).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it('rejects disabled provider mode instead of reporting a false send success', async () => {
+    settings.NODE_ENV = 'development'; settings.MSG91_OTP_ENABLED = 'false';
+    await expect(otp.sendOtp(invite.phone)).rejects.toThrow('OTP delivery is disabled');
+    await expect(otp.resendOtp(invite.phone)).rejects.toThrow('OTP delivery is disabled');
+    await expect(otp.verifyOtp(invite.phone, '3210')).rejects.toThrow('OTP delivery is disabled');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('rejects mock mode without explicit isolated authorization', async () => {
+    settings.NODE_ENV = 'development'; settings.MSG91_OTP_ENABLED = 'false'; settings.MSG91_OTP_MODE = 'mock';
+    await expect(otp.sendOtp(invite.phone)).rejects.toThrow('OTP delivery is disabled');
+  });
+  it('does not use a phone-number-derived mock OTP', async () => {
+    settings.NODE_ENV = 'test'; settings.MSG91_OTP_ENABLED = 'false';
+    settings.MSG91_OTP_MODE = 'mock'; settings.OTP_MOCK_AUTHORIZED = 'true'; settings.OTP_MOCK_CODE = '2468';
+    otp.onModuleInit();
+    expect(await otp.verifyOtp(invite.phone, '3210')).toBe(false);
+    expect(await otp.verifyOtp(invite.phone, '2468')).toBe(true);
   });
   it.each([
     response({ type: 'error', message: 'Mobile already verified' }),
@@ -54,6 +90,23 @@ describe('MSG91 provider boundaries', () => {
   it('requires the send request ID', async () => {
     (fetch as jest.Mock).mockResolvedValue(response({ type: 'success' }));
     await expect(otp.sendOtp(invite.phone)).rejects.toThrow('Failed to send OTP');
+  });
+  it('emits secret-safe runtime diagnostics for provider submission', async () => {
+    const logs: string[] = [];
+    const log = jest.spyOn((otp as any).logger, 'log').mockImplementation((message: string) => logs.push(message));
+    settings.MSG91_OTP_ENABLED = 'true';
+    (fetch as jest.Mock).mockResolvedValue(response({ type: 'success', request_id: 'req/abc-123' }));
+    try {
+      await otp.sendOtp(invite.phone);
+      const output = logs.join('\n');
+      expect(output).toContain('mode=msg91');
+      expect(output).toContain('request_id=reqabc-123');
+      expect(output).not.toContain('synthetic-key');
+      expect(output).not.toContain(invite.phone);
+      expect(output).not.toContain('1234');
+    } finally {
+      log.mockRestore();
+    }
   });
   it.each(['9876543210', '919876543210', '+91 98765-43210'])('formats invitation mobile %s', async phone => {
     (fetch as jest.Mock).mockResolvedValue(response({ type: 'success', message: 'bbbbbbbbbbbbbbbbbbbbbbbb' }));
